@@ -33,6 +33,8 @@ import { TradeFleet } from './entities/Trade';
 import { GOD_NAME, randomIslandName } from './world/names';
 import { FAUNA, SPECIES, TIME } from './config';
 import { MONKEY_BASE } from './entities/Monkeys';
+import { DOG_BASE, Dogs } from './entities/Dogs';
+import { JAG_BASE, Jaguar, Jaguars } from './entities/Jaguars';
 import type { Islander } from './entities/Islander';
 
 const _pathP = new THREE.Vector3();
@@ -113,6 +115,9 @@ export class Game {
   ui: UI;
   audio: AudioEngine;
   wildlife: Wildlife;
+  dogs!: Dogs;
+  jaguars!: Jaguars;
+  private lastDanger = -999;
   boats: Boats;
   marine: Marine;
   powers: Powers;
@@ -223,6 +228,11 @@ export class Game {
     this.scene.add(this.boats.group);
     this.trade = new TradeFleet(this.world, this.water, this.buildings, this.eco, this.boats);
     this.scene.add(this.trade.group);
+    this.dogs = new Dogs(this.world, this.buildings, this.eco);
+    this.jaguars = new Jaguars(this.world);
+    this.dogs.jaguars = this.jaguars;
+    this.jaguars.dogs = this.dogs;
+    this.scene.add(this.dogs.meshes.group, this.jaguars.meshes.group);
     this.boats.blockCells(this.wildlife.coral.cells());
     this.marine = new Marine(this.world, this.water);
     this.scene.add(this.marine.group);
@@ -339,14 +349,46 @@ export class Game {
     this.buildings.onRemove = (b) => {
       this.wildlife.releasePen(b.id);
       if (b.key === 'tradedock') this.trade.removeDock(b);
+      if (b.key === 'kennel') this.dogs.onKennelRemoved(b);
     };
     this.trade.notify = (t) => this.ui?.toast(t);
+    // Dogs and jaguars.
+    const alarm = (x: number, z: number, r: number) => void this.colony.alarm(x, z, r);
+    const danger = (j: Jaguar, by: 'dogs' | 'villagers') => {
+      if (this.time.elapsed - this.lastDanger < 50) return;
+      this.lastDanger = this.time.elapsed;
+      this.ui?.toast(by === 'dogs' ? 'The dogs are barking: a jaguar is prowling near the village!' : 'A jaguar! Villagers are running for shelter.', 'warn');
+      void j;
+    };
+    const sfx = (n: string, x: number, z: number) => this.audio?.sfx(n, x, z);
+    this.dogs.hooks = {
+      villagers: () => this.colony.list,
+      byId: (id) => this.colony.byId(id),
+      animals: () => this.wildlife.animals.list.filter((a) => a.alive && a.pen < 0 && !a.heldBy).map((a) => ({ x: a.x, z: a.z })),
+      alarm, danger, sfx,
+      notify: (m, k) => this.ui?.toast(m, k ?? 'info'),
+      godMode: () => this.eco.godMode,
+      path: (x, z, tx, tz) => this.pathfinder.find(x, z, tx, tz, { goalRadius: 1 }),
+    };
+    this.jaguars.hooks = {
+      villagers: () => this.colony.list,
+      byId: (id) => this.colony.byId(id),
+      alarm, danger, sfx,
+      maul: (isl, killed) => this.colony.maul(isl, killed),
+      godMode: () => this.eco.godMode,
+    };
+    this.colony.onRemoved = (isl) => {
+      this.dogs.onVillagerGone(isl.id);
+      if (this.selectedIslander === isl.id) this.select(null);
+      if (this.followId === isl.id) this.followId = -1;
+    };
     this.buildings.onMoved = (b) => {
       this.wildlife.animals.movePen(b);
       this.tufts.refresh();
     };
     this.completeHandler = (b) => {
       if (b.key === 'farm' || b.key === 'butcher') this.wildlife.registerPen(b);
+      if (b.key === 'kennel') this.dogs.onKennelBuilt(b);
       // The first boat at each jetty is free.
       if (b.key === 'jetty' && b.boats.length === 0) b.boatBuild = 0.001;
     };
@@ -849,6 +891,18 @@ export class Game {
       this.audio?.sfx('select', animal.x, animal.z);
       return;
     }
+    const dog = this.dogs.pick(this.rig.camera, x, y, rect, 16);
+    if (dog) {
+      this.select({ animal: DOG_BASE + dog.id });
+      this.audio?.sfx('select', dog.x, dog.z);
+      return;
+    }
+    const jag = this.jaguars.pick(this.rig.camera, x, y, rect, 20);
+    if (jag) {
+      this.select({ animal: JAG_BASE + jag.id });
+      this.audio?.sfx('select', jag.x, jag.z);
+      return;
+    }
     const monkey = this.wildlife.monkeys.pick(this.rig.camera, x, y, rect, 14);
     if (monkey) {
       if (current && !current.child) {
@@ -1272,6 +1326,9 @@ export class Game {
     const growth = [1.2, 1.0, 0.85, 0.5][this.time.seasonIndex] * (this.raining ? 1.6 : 1);
     this.veg.update(dt, this.rig.camera.position, this.rig.target, RENDER.presets[this.preset].lodDist, growth, t);
     this.colony.update(dt);
+    const fire = this.buildings.list.find((b) => b.key === 'campfire');
+    this.jaguars.update(dt, this.time.isNight, fire ? { x: fire.x, z: fire.z } : null);
+    this.dogs.update(dt, this.time.isNight);
     this.buildings.update(dt, t, ls.night, this.time.seasonIndex, this.raining, this.rig.target);
     this.updateSettlers(dt);
     if (this.introFollow) {
