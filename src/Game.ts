@@ -36,6 +36,8 @@ import { MONKEY_BASE } from './entities/Monkeys';
 import { DOG_BASE, Dogs } from './entities/Dogs';
 import { JAG_BASE, Jaguar, Jaguars } from './entities/Jaguars';
 import { View } from './render/View';
+import { WaterBirds } from './entities/WaterBirds';
+import { SEA_SURFACE } from './water/Water';
 import type { Islander } from './entities/Islander';
 
 const _pathP = new THREE.Vector3();
@@ -117,6 +119,7 @@ export class Game {
   audio: AudioEngine;
   wildlife: Wildlife;
   dogs!: Dogs;
+  waterBirds!: WaterBirds;
   jaguars!: Jaguars;
   private lastDanger = -999;
   boats: Boats;
@@ -237,6 +240,8 @@ export class Game {
     this.boats.blockCells(this.wildlife.coral.cells());
     this.marine = new Marine(this.world, this.water);
     this.scene.add(this.marine.group);
+    this.waterBirds = new WaterBirds(this.world, this.veg.plants.filter((p) => p.kind === 'searock').map((p) => ({ x: p.x, z: p.z })));
+    this.scene.add(this.waterBirds.meshes.group);
     this.powers = new Powers(this.eco, this.buildings, this.lighting, this.water, this.time, () => this.rng.next());
     this.scene.add(this.powers.group);
     this.audio = new AudioEngine();
@@ -370,6 +375,7 @@ export class Game {
       notify: (m, k) => this.ui?.toast(m, k ?? 'info'),
       godMode: () => this.eco.godMode,
       path: (x, z, tx, tz) => this.pathfinder.find(x, z, tx, tz, { goalRadius: 1 }),
+      birdNear: (x, z, r) => this.waterBirds.groundedNear(x, z, r),
     };
     this.jaguars.hooks = {
       villagers: () => this.colony.list,
@@ -377,6 +383,25 @@ export class Game {
       alarm, danger, sfx,
       maul: (isl, killed) => this.colony.maul(isl, killed),
       godMode: () => this.eco.godMode,
+    };
+    const W = this.wildlife;
+    this.waterBirds.hooks = {
+      people: this.colony.grid,
+      dogs: () => this.dogs.list.filter((d) => d.state !== 'dead').map((d) => ({ x: d.x, z: d.z, speed: d.speed })),
+      schools: () => W.schools,
+      fishNear: (x, z, r) => W.fishNear(x, z, r),
+      takeFish: (i) => W.takeFish(i),
+      scatterDeep: (x, z, r) => W.scatter(x, z, r),
+      reefNear: (x, z, r) => W.reef.nearest(x, z, r),
+      reefSchools: () => W.reef.schoolSpots(),
+      reefFish: () => W.reef.fish,
+      takeReef: (f) => W.reef.take(f),
+      scatterReef: (x, z, r) => W.reef.scatter(x, z, r),
+      canoes: () => this.boats.fishing(),
+      buildings: () => this.buildings.list.map((b) => ({ x: b.x, z: b.z, key: b.key })),
+      splash: (x, z, n, sp, r) => this.marine.splash(x, z, n, sp, r),
+      sfx,
+      seaLevel: SEA_SURFACE,
     };
     this.colony.onRemoved = (isl) => {
       this.dogs.onVillagerGone(isl.id);
@@ -1332,6 +1357,7 @@ export class Game {
     const fire = this.buildings.list.find((b) => b.key === 'campfire');
     this.jaguars.update(dt, this.time.isNight, fire ? { x: fire.x, z: fire.z } : null);
     this.dogs.update(dt, this.time.isNight);
+    this.waterBirds.update(dt, this.time.hour);
     this.buildings.update(dt, t, ls.night, this.time.seasonIndex, this.raining, this.rig.target);
     this.updateSettlers(dt);
     if (this.introFollow) {

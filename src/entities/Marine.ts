@@ -1202,6 +1202,11 @@ export class Marine {
     if (f >= 1) w.foam.visible = false;
   }
 
+  /** A splash of droplets (whales breaching, birds diving, a lunging alligator). */
+  splash(x: number, z: number, n: number, speed: number, radius: number): void {
+    this.burst(x, z, n, speed, radius);
+  }
+
   private burst(x: number, z: number, n: number, speed: number, radius: number): void {
     for (let k = 0; k < n; k++) {
       const a = this.rng.next() * Math.PI * 2, r = this.rng.next() * radius;

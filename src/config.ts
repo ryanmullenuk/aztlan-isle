@@ -372,6 +372,40 @@ export const TRADE = {
 };
 
 /** Village comforts: evening gatherings at bonfires, wells and roasted meat. */
+/**
+ * Pelicans and herons. Numbers follow the habitat (beach and rock resting places for pelicans,
+ * wading shallows for herons) but are capped so wildlife stays an occasional sight.
+ * Performance: one small instanced mesh per body part for all birds; off-screen birds skip
+ * posing; reactions to people/dogs run ~3 times a second, spot searches only when a bird
+ * decides to move (sampling ~10 candidates).
+ */
+export const WATERBIRDS = {
+  pelicans: [3, 9] as [number, number],
+  herons: [2, 5] as [number, number],
+  /** Herons keep this far apart (two may share a wetland, never crowd it). */
+  heronSpacing: 12,
+  /** Deepest water a heron wades into (below the sea surface). */
+  wadeDepth: 0.22,
+  pelicanSpeed: 3.0,
+  heronSpeed: 2.2,
+  /** Seconds for a bird to go from full to starving; hunts begin below 'hungry'. */
+  hungerSeconds: 260,
+  hungry: 0.5,
+  /** Catch odds for a pelican dive and a heron strike; how far a heron can reach. */
+  pelicanCatch: 0.45,
+  heronCatch: 0.4,
+  strikeReach: 0.62,
+  /** Chance a hungry pelican goes after a canoe that's netting rather than a school. */
+  followCanoe: 0.35,
+  /** Villagers: noticed at alertRange, flee at fleeRange; relocate up to this far. */
+  alertRange: 5,
+  fleeRange: 3,
+  relocate: 25,
+  /** Active hours (they settle down at dusk and stay quiet until morning). */
+  wake: 5.8,
+  settle: 18.4,
+};
+
 /** Village dogs: companions, and the first line of defence against jaguars. */
 export const DOGS = {
   perKennel: 3,

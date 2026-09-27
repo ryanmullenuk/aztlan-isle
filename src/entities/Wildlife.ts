@@ -201,6 +201,8 @@ export class Wildlife {
         s.tz = s.z + Math.cos(out) * 12;
       }
     }
+    for (const th of this.threats) th.t -= dt;
+    if (this.threats.length) this.threats = this.threats.filter((th) => th.t > 0);
     this.fishHash.clear();
     for (const f of this.fish) if (this.schools[f.school].vis) this.fishHash.insert(f);
     for (const f of this.fish) {
@@ -239,6 +241,7 @@ export class Wildlife {
         }
       };
       if (cursor) scare(cursor.x, cursor.z, WILDLIFE.fishFleeRadius);
+      for (const th of this.threats) scare(th.x, th.z, th.r);
       for (const bt of this.boats) scare(bt.x, bt.z, WILDLIFE.fishFleeRadius * 0.8);
       fx += Math.sin(this.time * 0.8 + f.phase) * 0.4;
       fz += Math.cos(this.time * 0.7 + f.phase * 1.3) * 0.4;
@@ -300,6 +303,40 @@ export class Wildlife {
   }
 
   private shownCount = new Int32Array(0);
+
+  // ---------------- Predators (pelicans) ----------------
+
+  private threats: { x: number; z: number; r: number; t: number }[] = [];
+
+  /** A dive or a strike: fish nearby dart away for a moment. */
+  scatter(x: number, z: number, r: number): void {
+    this.threats.push({ x, z, r, t: 1.6 });
+  }
+
+  /** The nearest fish a predator can see near a point (only fish a school's stock shows). */
+  fishNear(x: number, z: number, r: number): { x: number; y: number; z: number; school: number } | null {
+    const shown = this.shownCount;
+    shown.fill(0);
+    let best: Fish | null = null, bd = r * r;
+    for (const f of this.fish) {
+      const n = shown[f.school]++;
+      if (n >= Math.floor(this.schools[f.school].stock)) continue;
+      const d = (f.x - x) ** 2 + (f.z - z) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = f;
+      }
+    }
+    return best ? { x: best.x, y: best.y, z: best.z, school: best.school } : null;
+  }
+
+  /** A fish caught from a school (the school visibly thins, and regrows over time). */
+  takeFish(school: number): boolean {
+    const s = this.schools[school];
+    if (!s || s.stock < 1) return false;
+    s.stock -= 1;
+    return true;
+  }
 
   /** Nearest deep school with fish, for a boat. */
   nearestSchool(x: number, z: number): School | null {

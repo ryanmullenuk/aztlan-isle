@@ -83,6 +83,8 @@ export interface DogHooks {
   godMode: () => boolean;
   /** Grid path over land (for long trips home around coasts and buildings). */
   path: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null;
+  /** A pelican or heron on the ground nearby (dogs sometimes give chase). */
+  birdNear: (x: number, z: number, r: number) => { x: number; z: number } | null;
 }
 
 const STATE_TEXT: Record<DState, string> = {
@@ -691,6 +693,15 @@ export class Dogs {
     }
     const v = h.villagers().filter((i) => !i.hidden && !i.sleeping);
     const roam = this.role(d) === 'roam';
+    // Now and then a dog spots a bird on the beach and dashes at it (it never catches one).
+    const bird = !d.puppy && d.injured <= 0 ? h.birdNear(d.x, d.z, 10) : null;
+    if (bird && r.chance(0.3)) {
+      d.state = 'zoom';
+      d.tx = bird.x;
+      d.tz = bird.z;
+      d.timer = r.range(2, 3.5);
+      return;
+    }
     const x = r.next();
     if (d.puppy) {
       // Puppies: play, tumble about and nap near the kennel, trailing after the grown dogs.
