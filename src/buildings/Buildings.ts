@@ -757,7 +757,10 @@ export class BuildingSystem {
       all.sort((a, b2) => a.pos.distanceToSquared(camTarget) - b2.pos.distanceToSquared(camTarget));
       this.lights.forEach((l, i) => {
         const t = all[i];
-        if (t) l.position.copy(t.pos).add(new THREE.Vector3(0, 0.25, 0));
+        if (t) {
+          l.position.copy(t.pos);
+          l.position.y += 0.25;
+        }
         l.userData.on = !!t;
       });
     }

@@ -3,6 +3,10 @@ import { FAUNA, WILDLIFE } from '../config';
 import { fishMaterial } from '../render/materials';
 import { RNG } from '../world/rng';
 import { World } from '../world/World';
+import { View } from '../render/View';
+
+/** Beyond this distance (squared) reef fish use the lighter model. */
+const REEF_LOD2 = 16 * 16;
 import { FishType, fishGeometry } from './animalModels';
 
 const TYPES: FishType[] = ['blueYellow', 'yellow', 'clown', 'idol', 'silver', 'tang'];
@@ -34,6 +38,8 @@ interface RSchool {
   timer: number;
   /** Occasional short excursion a little deeper / further out. */
   excursion: number;
+  /** On screen this frame (full per-fish swimming); off-screen fish ride along with the school. */
+  vis: boolean;
 }
 
 interface RFish {
@@ -69,6 +75,8 @@ export class ReefFish {
   fish: RFish[] = [];
   private rng: RNG;
   private meshes = new Map<FishType, THREE.InstancedMesh>();
+  /** Lighter geometry for fish far from the camera. */
+  private meshesLo = new Map<FishType, THREE.InstancedMesh>();
   private time = 0;
 
   constructor(private world: World, reefPoints: { x: number; z: number }[]) {
@@ -83,14 +91,16 @@ export class ReefFish {
     mat.depthTest = false;
     for (const t of TYPES) {
       const n = this.fish.filter((f) => this.schools[f.school].type === t).length;
-      const m = new THREE.InstancedMesh(fishGeometry(t), mat, Math.max(1, n));
-      m.castShadow = false;
-      m.frustumCulled = false;
-      m.renderOrder = 12;
-      m.count = 0;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.meshes.set(t, m);
-      this.group.add(m);
+      for (const lo of [false, true]) {
+        const m = new THREE.InstancedMesh(fishGeometry(t, lo ? 'lo' : 'hi'), mat, Math.max(1, n));
+        m.castShadow = false;
+        m.frustumCulled = false;
+        m.renderOrder = 12;
+        m.count = 0;
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        (lo ? this.meshesLo : this.meshes).set(t, m);
+        this.group.add(m);
+      }
     }
   }
 
@@ -131,7 +141,7 @@ export class ReefFish {
       const type = this.pickType();
       // Big fish swim in small groups; small ones in bigger schools.
       const size = type === 'tang' || type === 'idol' ? this.rng.int(5, 9) : this.rng.int(FAUNA.reefSchoolSize[0], FAUNA.reefSchoolSize[1]);
-      const sc: RSchool = { type, reef, x: R.x, z: R.z, tx: R.x, tz: R.z, heading: this.rng.range(0, 6.28), speed: TYPE_INFO[type].speed, timer: 0, excursion: 0 };
+      const sc: RSchool = { type, reef, x: R.x, z: R.z, tx: R.x, tz: R.z, heading: this.rng.range(0, 6.28), speed: TYPE_INFO[type].speed, timer: 0, excursion: 0, vis: true };
       this.schools.push(sc);
       const spread = 0.35 + Math.sqrt(size) * 0.14;
       for (let k = 0; k < size; k++) {
@@ -175,6 +185,7 @@ export class ReefFish {
         s.heading += Math.max(-0.7 * dt, Math.min(0.7 * dt, dh));
         const sp = s.speed * (0.6 + 0.4 * Math.cos(dh));
         const nx = s.x + Math.sin(s.heading) * sp * dt, nz = s.z + Math.cos(s.heading) * sp * dt;
+        s.vis = View.sees(s.x, -0.4, s.z, 3.5);
         if (this.shallow(nx, nz)) {
           s.x = nx;
           s.z = nz;
@@ -183,6 +194,14 @@ export class ReefFish {
       const w = this.world;
       for (const f of this.fish) {
         const s = this.schools[f.school];
+        if (!s.vis) {
+          // Off-screen: settle into its slot in the school without the per-fish steering.
+          const c = Math.cos(s.heading), sn = Math.sin(s.heading);
+          f.x = s.x + f.ox * c + f.oz * sn;
+          f.z = s.z - f.ox * sn + f.oz * c;
+          f.heading = s.heading;
+          continue;
+        }
         // Personal slots drift so the school breathes and reshapes.
         const ph = this.time * 0.25 + f.phase;
         const c = Math.cos(s.heading), sn = Math.sin(s.heading);
@@ -243,22 +262,35 @@ export class ReefFish {
   }
 
   private render(): void {
-    const cnt = new Map<FishType, number>();
+    const cnt = this.cnt;
+    const cntLo = this.cntLo;
+    cnt.clear();
+    cntLo.clear();
     for (const f of this.fish) {
       const s = this.schools[f.school];
-      const m = this.meshes.get(s.type)!;
-      const i = cnt.get(s.type) ?? 0;
+      if (!s.vis || !View.sees(f.x, f.y, f.z, 0.2)) continue;
+      const lo = View.dist2(f.x, f.y, f.z) > REEF_LOD2;
+      const m = (lo ? this.meshesLo : this.meshes).get(s.type)!;
+      const c = lo ? cntLo : cnt;
+      const i = c.get(s.type) ?? 0;
       // The body bends in the shader; a small yaw on top keeps the head searching.
       const wig = Math.sin(this.time * (3 + f.speed * 4) + f.phase) * (0.03 + f.speed * 0.02);
       _e.set(0, f.heading + wig, 0, 'YXZ');
       _q.setFromEuler(_e);
       _m.compose(_p.set(f.x, f.y, f.z), _q, _s.setScalar(f.scale * 1.7));
       m.setMatrixAt(i, _m);
-      cnt.set(s.type, i + 1);
+      c.set(s.type, i + 1);
     }
     for (const [t, m] of this.meshes) {
       m.count = cnt.get(t) ?? 0;
       m.instanceMatrix.needsUpdate = true;
     }
+    for (const [t, m] of this.meshesLo) {
+      m.count = cntLo.get(t) ?? 0;
+      m.instanceMatrix.needsUpdate = true;
+    }
   }
+
+  private cnt = new Map<FishType, number>();
+  private cntLo = new Map<FishType, number>();
 }

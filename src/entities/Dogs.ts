@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { View } from '../render/View';
 import { DOGS, FOOD_KEYS, JAGUARS, ResourceKey } from '../config';
 import { Building, BuildingSystem } from '../buildings/Buildings';
 import { Economy } from '../economy/Economy';
@@ -835,6 +836,7 @@ export class Dogs {
     m.begin();
     const p = this.pose;
     for (const d of this.list) {
+      if (!View.sees(d.x, d.y + 0.15, d.z, 0.4)) continue;
       const fast = d.speed > 1.6;
       d.gait = stepGait(d.gait, d.speed, dt, DOG_DIMS, fast);
       let dh = d.heading - d.prevHeading;

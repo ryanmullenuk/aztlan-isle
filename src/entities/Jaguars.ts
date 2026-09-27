@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { View } from '../render/View';
 import { JAGUARS } from '../config';
 import { RNG } from '../world/rng';
 import { World } from '../world/World';
@@ -437,6 +438,7 @@ export class Jaguars {
     m.begin();
     const p = this.pose;
     for (const j of this.list) {
+      if (!View.sees(j.x, j.y + 0.2, j.z, 0.7)) continue;
       const fast = j.speed > 1.8;
       j.gait = stepGait(j.gait, j.speed, dt, JAG_DIMS, fast);
       let dh = j.heading - j.prevHeading;

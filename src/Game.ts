@@ -35,6 +35,7 @@ import { FAUNA, SPECIES, TIME } from './config';
 import { MONKEY_BASE } from './entities/Monkeys';
 import { DOG_BASE, Dogs } from './entities/Dogs';
 import { JAG_BASE, Jaguar, Jaguars } from './entities/Jaguars';
+import { View } from './render/View';
 import type { Islander } from './entities/Islander';
 
 const _pathP = new THREE.Vector3();
@@ -1294,6 +1295,8 @@ export class Game {
       } else if (!f) this.followId = -1;
     }
     this.rig.update(realDt);
+    // What the camera sees this frame: off-screen entities skip posing and drawing.
+    View.update(this.rig.camera);
     const t = this.time.elapsed;
     // With the day/night cycle off, the light stays at warm mid-afternoon (the clock still runs for the islanders).
     this.lighting.update(this.settings.dayNight ? this.time.t : RENDER.fixedTimeOfDay, this.rig.target, this.rig.viewRadius);
