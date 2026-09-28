@@ -406,6 +406,42 @@ export const WATERBIRDS = {
   settle: 18.4,
 };
 
+/** Sea turtles: a handful per island (more with more beach), slow on land, graceful in water. */
+export const TURTLES = {
+  count: [5, 9] as [number, number],
+  crawlSpeed: 0.09,
+  swimSpeed: 0.45,
+  restSeconds: [60, 200] as [number, number],
+  /** Seconds between breaths (they rise to the surface). */
+  breathEvery: [35, 80] as [number, number],
+  /** Chance, at each wander point, that a swimming turtle heads for a beach to haul out. */
+  comeAshore: 0.08,
+};
+
+/** Swampland: low jungle basins far from the village, with pools of dark water. */
+export const SWAMP = {
+  count: 2,
+  radius: [7, 11] as [number, number],
+  awayFromVillage: 32,
+  /** How deep pools are dug below the ground, and how much the wet mud sinks. */
+  poolDepth: 0.6,
+  mudDepth: 0.06,
+};
+
+/** Alligators: uncommon ambush predators that never leave the swamp. */
+export const ALLIGATORS = {
+  perSwamp: [1, 2] as [number, number],
+  max: 4,
+  /** Lunges at a villager or dog this close to the water's edge where it lies in wait. */
+  lungeRange: 2.2,
+  lungeSpeed: 5,
+  /** Seconds before it can strike again. */
+  cooldown: 70,
+  /** Odds a lunge connects, and that a villager it catches is killed (else injured). */
+  hitChance: 0.45,
+  killChance: 0.2,
+};
+
 /** Village dogs: companions, and the first line of defence against jaguars. */
 export const DOGS = {
   perKennel: 3,

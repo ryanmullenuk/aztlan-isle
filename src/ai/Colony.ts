@@ -1414,17 +1414,17 @@ export class Colony {
     return warriors;
   }
 
-  /** Caught by a jaguar: badly hurt (limping, shaken), or killed. */
-  maul(isl: Islander, killed: boolean): void {
+  /** Caught by a jaguar (or an alligator): badly hurt (limping, shaken), or killed. */
+  maul(isl: Islander, killed: boolean, by = 'a jaguar'): void {
     if (killed) {
-      this.hooks.notify?.(`${isl.name} was killed by a jaguar.`);
+      this.hooks.notify?.(`${isl.name} was killed by ${by}.`);
       this.remove(isl);
       return;
     }
     isl.injured = 180;
     isl.happy = Math.max(0, isl.happy - 0.3);
     isl.rest = Math.max(0, isl.rest - 0.3);
-    this.hooks.notify?.(`${isl.name} was mauled by a jaguar and is badly hurt.`);
+    this.hooks.notify?.(`${isl.name} was ${by === 'a jaguar' ? 'mauled' : 'bitten'} by ${by} and is badly hurt.`);
     this.alarm(isl.x, isl.z, 1);
   }
 

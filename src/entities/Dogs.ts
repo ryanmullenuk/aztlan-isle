@@ -300,7 +300,7 @@ export class Dogs {
   }
 
   /** The jaguar swipes at a dog: it gets away, is hurt, or is killed. */
-  lungedAt(d: Dog, j: Jaguar, intercepting = false): 'escape' | 'injured' | 'killed' {
+  lungedAt(d: Dog, j: { x: number; z: number }, intercepting = false, by = 'the jaguar'): 'escape' | 'injured' | 'killed' {
     const h = this.hooks!;
     const r = this.rng.next();
     // Throwing itself in the way of a pounce is riskier than snapping at the jaguar's heels.
@@ -315,12 +315,12 @@ export class Dogs {
       d.state = 'dead';
       d.timer = 8;
       d.lie = 1;
-      h.notify(`${d.name} the dog was killed by the jaguar while protecting the village.`, 'warn');
+      h.notify(by === 'the jaguar' ? `${d.name} the dog was killed by the jaguar while protecting the village.` : `${d.name} the dog was killed by ${by}.`, 'warn');
     } else if (out === 'injured') {
       d.injured = DOGS.injuredTime;
       d.state = 'yelp';
       d.timer = 1.2;
-      h.notify(`${d.name} the dog was hurt fighting off the jaguar.`, 'warn');
+      h.notify(by === 'the jaguar' ? `${d.name} the dog was hurt fighting off the jaguar.` : `${d.name} the dog was bitten by ${by}.`, 'warn');
     } else {
       d.state = 'yelp';
       d.timer = 0.8;

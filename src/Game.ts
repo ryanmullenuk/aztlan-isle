@@ -28,6 +28,7 @@ import { Marine } from './entities/Marine';
 import { Powers } from './economy/Powers';
 import { AudioEngine } from './audio/Audio';
 import { SaveData, applyRest, applyWorld, readSave, writeSave } from './world/Save';
+import { finishSwamps, generateSwamps } from './world/swamp';
 import { Bridges } from './buildings/Bridges';
 import { TradeFleet } from './entities/Trade';
 import { GOD_NAME, randomIslandName } from './world/names';
@@ -37,6 +38,9 @@ import { DOG_BASE, Dogs } from './entities/Dogs';
 import { JAG_BASE, Jaguar, Jaguars } from './entities/Jaguars';
 import { View } from './render/View';
 import { WaterBirds } from './entities/WaterBirds';
+import { SeaTurtles } from './entities/SeaTurtles';
+import { Alligators } from './entities/Alligators';
+import { SwampView } from './water/Swamp';
 import { SEA_SURFACE } from './water/Water';
 import type { Islander } from './entities/Islander';
 
@@ -120,6 +124,9 @@ export class Game {
   wildlife: Wildlife;
   dogs!: Dogs;
   waterBirds!: WaterBirds;
+  turtles!: SeaTurtles;
+  gators!: Alligators;
+  swampView!: SwampView;
   jaguars!: Jaguars;
   private lastDanger = -999;
   boats: Boats;
@@ -181,8 +188,13 @@ export class Game {
     generateIsland(this.world, opts.seed);
     // Plants are generated from the untouched island so saved plant states line up.
     this.veg = new Vegetation(this.world, this.preset);
+    // Swamps come from the seed and the untouched island too; their pools are dug afterwards,
+    // so the trees standing there end up half-drowned in dark water.
+    generateSwamps(this.world, opts.seed);
     const save = readSave(opts.seed);
     if (save) applyWorld(this.world, save);
+    finishSwamps(this.world);
+    this.veg.refreshHeights(0, 0, this.world.N - 1, this.world.N - 1);
 
     this.rig = new CameraRig(window.innerWidth / window.innerHeight, this.world);
     this.rig.boundRadius = this.world.half * 0.95;
@@ -242,6 +254,12 @@ export class Game {
     this.scene.add(this.marine.group);
     this.waterBirds = new WaterBirds(this.world, this.veg.plants.filter((p) => p.kind === 'searock').map((p) => ({ x: p.x, z: p.z })));
     this.scene.add(this.waterBirds.meshes.group);
+    this.turtles = new SeaTurtles(this.world, SEA_SURFACE);
+    this.scene.add(this.turtles.meshes.group);
+    this.swampView = new SwampView(this.world, this.water.shared);
+    this.scene.add(this.swampView.group);
+    this.gators = new Alligators(this.world);
+    this.scene.add(this.gators.meshes.group);
     this.powers = new Powers(this.eco, this.buildings, this.lighting, this.water, this.time, () => this.rng.next());
     this.scene.add(this.powers.group);
     this.audio = new AudioEngine();
@@ -402,6 +420,18 @@ export class Game {
       splash: (x, z, n, sp, r) => this.marine.splash(x, z, n, sp, r),
       sfx,
       seaLevel: SEA_SURFACE,
+    };
+    this.gators.hooks = {
+      people: this.colony.grid,
+      dogs: () => this.dogs.list.map((d) => ({ id: d.id, x: d.x, z: d.z, puppy: d.puppy, dead: d.state === 'dead' })),
+      bite: (isl, killed) => this.colony.maul(isl, killed, 'an alligator'),
+      biteDog: (id, x, z) => {
+        const d = this.dogs.byId(id);
+        if (d) this.dogs.lungedAt(d, { x, z }, false, 'an alligator');
+      },
+      splash: (x, z, n, sp, r, y) => this.marine.splash(x, z, n, sp, r, y),
+      sfx,
+      godMode: () => this.eco.godMode,
     };
     this.colony.onRemoved = (isl) => {
       this.dogs.onVillagerGone(isl.id);
@@ -1358,6 +1388,9 @@ export class Game {
     this.jaguars.update(dt, this.time.isNight, fire ? { x: fire.x, z: fire.z } : null);
     this.dogs.update(dt, this.time.isNight);
     this.waterBirds.update(dt, this.time.hour);
+    this.turtles.people = this.colony.grid;
+    this.turtles.update(dt);
+    this.gators.update(dt);
     this.buildings.update(dt, t, ls.night, this.time.seasonIndex, this.raining, this.rig.target);
     this.updateSettlers(dt);
     if (this.introFollow) {
