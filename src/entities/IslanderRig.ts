@@ -383,6 +383,8 @@ interface SkinSet {
   accent: THREE.InstancedBufferAttribute;
   tex: THREE.DataTexture;
   data: Float32Array;
+  /** Rows (islanders) the bone texture holds: grown by doubling, so each frame uploads little. */
+  rows: number;
   n: number;
 }
 
@@ -463,8 +465,9 @@ export class IslanderRig {
 
   private makeSkin(model: GlbModel): SkinSet {
     const cap = ISLANDER.max;
-    const data = new Float32Array(BONE_COUNT * 4 * cap * 4);
-    const tex = new THREE.DataTexture(data, BONE_COUNT * 4, cap, THREE.RGBAFormat, THREE.FloatType);
+    const rows = 32;
+    const data = new Float32Array(BONE_COUNT * 16 * rows);
+    const tex = new THREE.DataTexture(data, BONE_COUNT * 4, rows, THREE.RGBAFormat, THREE.FloatType);
     tex.needsUpdate = true;
     const { mat, depth } = peopleSkinnedMaterial(tex);
     const geo = model.geometry;
@@ -480,7 +483,7 @@ export class IslanderRig {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     this.group.add(mesh);
-    return { model, mesh, accent, tex, data, n: 0 };
+    return { model, mesh, accent, tex, data, rows, n: 0 };
   }
 
   private rot(out: THREE.Matrix4, x: number, y: number, z: number, rx: number, ry: number, rz: number, order: THREE.EulerOrder = 'XYZ', s = 1): THREE.Matrix4 {
@@ -612,6 +615,17 @@ export class IslanderRig {
     const i = set.n;
     if (i >= set.mesh.instanceMatrix.count) return;
     const M = this.m, W = this.W, J = set.model.joint;
+    if (i >= set.rows) {
+      // More islanders on screen than the bone texture holds: double it.
+      const rows = Math.min(ISLANDER.max, set.rows * 2);
+      const data = new Float32Array(BONE_COUNT * 16 * rows);
+      data.set(set.data);
+      set.data = data;
+      set.rows = rows;
+      set.tex.dispose();
+      set.tex.image = { data, width: BONE_COUNT * 4, height: rows };
+      set.tex.needsUpdate = true;
+    }
     this.poseSkeleton(set.model, p, hs);
     const row = i * BONE_COUNT * 16;
     for (let b = 0; b < BONE_COUNT; b++) {
