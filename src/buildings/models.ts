@@ -413,7 +413,10 @@ export function templeModel(tier: number): BuildingModel {
   for (let k = 0; k < stairN; k++) {
     const yTop = ((k + 1) / stairN) * H;
     const z0 = zf(k), z1 = zf(k + 1);
-    b.add(P.box(0.82, yTop, z0 - z1 + 0.02), { color: (p) => (p.y > yTop - 0.04 ? K.terracotta : K.terracotta.clone().multiplyScalar(0.8)) }, M.t(0, yTop / 2, (z0 + z1) / 2));
+    // Treads stand a hair proud of the terraces they cut into, so the red and the stone tops never
+    // share a plane (that flickered as the camera moved).
+    const yT = yTop + 0.008;
+    b.add(P.box(0.82, yT, z0 - z1 + 0.02), { color: (p) => (p.y > yT - 0.04 ? K.terracotta : K.terracotta.clone().multiplyScalar(0.8)) }, M.t(0, yT / 2, (z0 + z1) / 2));
   }
   // Sloped balustrades either side of the stairs.
   const slope = Math.atan2(H, run + 0.06);
@@ -1745,7 +1748,8 @@ export function greatHallModel(): BuildingModel {
   const planter = (x: number, z: number, w: number, d: number, seed: number) => {
     b.add(P.box(w, 0.22, d), { color: sand }, M.t(x, 0.11, z));
     b.add(P.box(w + 0.03, 0.05, d + 0.03), { color: K.red }, M.t(x, 0.245, z));
-    b.add(P.box(w - 0.08, 0.02, d - 0.08), { color: c(0x4a3624) }, M.t(x, 0.26, z));
+    // Soil just above the red rim's top (level with it, the two flickered).
+    b.add(P.box(w - 0.08, 0.02, d - 0.08), { color: c(0x4a3624) }, M.t(x, 0.266, z));
     const long = Math.max(w, d), along = w >= d;
     const n = Math.max(1, Math.round(long / 0.4));
     for (let k = 0; k < n; k++) {
