@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Where } from '../ui/where';
-import { ECONOMY, FARM, FOOD_KEYS, ISLANDER, JETTY, NAMES, ResourceKey, TEMPLE, WARRIOR, FARM_TYPES, isFarm, SMOKE, COMFORTS, PATHS, GREAT_HALL } from '../config';
+import { ECONOMY, FARM, FOOD_KEYS, ISLANDER, JETTY, NAMES, ResourceKey, TEMPLE, WARRIOR, FARM_TYPES, isFarm, SMOKE, COMFORTS, PATHS, GREAT_HALL, ROUNDUP } from '../config';
 import { Building, BuildingSystem } from '../buildings/Buildings';
 import { HALL } from '../buildings/models';
 import { Economy } from '../economy/Economy';
@@ -32,6 +32,8 @@ export interface ColonyHooks {
   grab?: (id: number, isl: Islander) => 'carry' | 'lead' | 'hunt';
   releaseAnimal?: (id: number) => void;
   putInPen?: (id: number, b: Building) => void;
+  /** Free (unpenned, unclaimed) animals of these species. */
+  freeAnimals?: (species: string[]) => { id: number; x: number; z: number }[];
   consumeAnimal?: (id: number) => void;
   /** A jaguar is still prowling near the village (sheltering villagers wait until it has gone). */
   threat?: () => boolean;
@@ -833,7 +835,7 @@ export class Colony {
   }
 
   /** Player order: this islander tracks down, catches and brings home a specific animal. */
-  orderCapture(isl: Islander | null, animalId: number): { ok: boolean; msg: string } {
+  orderCapture(isl: Islander | null, animalId: number, pen?: Building): { ok: boolean; msg: string } {
     const info = this.hooks.animalInfo?.(animalId);
     if (!info) return { ok: false, msg: 'That animal cannot be found.' };
     if (!info.food) return { ok: false, msg: `The ${info.name.toLowerCase()} is wild and not for eating.` };
@@ -846,6 +848,8 @@ export class Colony {
     if (who.child) return { ok: false, msg: `${who.name} is too young to hunt.` };
     this.setTask(who, 'capture', animalId, pos.x, pos.z);
     who.task!.phase = 0;
+    // A round-up brings the animal back to the pen that asked for it.
+    if (pen) who.task!.building = pen.id;
     this.hooks.beginChase?.(animalId, who);
     const verb = info.mode === 'hunt' ? 'hunt' : info.mode === 'carry' ? 'catch' : 'catch and pen';
     return { ok: true, msg: `${who.name} sets off to ${verb} the ${info.name.toLowerCase()}.` };
@@ -1158,7 +1162,8 @@ export class Colony {
               this.deliver(isl);
               return;
             }
-            const pen = this.penFor(mode, isl.x, isl.z);
+            const asked = t.building !== undefined ? this.bld.byId(t.building) : undefined;
+            const pen = asked && asked.complete ? asked : this.penFor(mode, isl.x, isl.z);
             if (!pen) {
               // No pen for a chicken: it goes straight to the food store.
               this.hooks.consumeAnimal?.(t.target);
@@ -1737,6 +1742,53 @@ export class Colony {
       i.think = 0;
     }
     return cand;
+  }
+
+  /** Villagers out catching animals for this pen right now. */
+  roundingUp(pen: Building): number {
+    return this.list.filter((i) => i.task?.kind === 'capture' && (i.task.phase ?? 0) < 2 && i.task.building === pen.id).length;
+  }
+
+  /**
+   * Player order from a Pig or Chicken Pen: idle villagers each go after the nearest free animal of
+   * the pen's kind (pigs and goats, or chickens) and bring it back to this pen. If nobody is idle,
+   * villagers on general work (wood, stone, gathering) are called instead.
+   */
+  roundUp(pen: Building): { ok: boolean; msg: string } {
+    const chickens = pen.key === 'chickenpen';
+    const kind = chickens ? 'chickens' : 'pigs';
+    if (this.hooks.threat?.()) return { ok: false, msg: 'Everyone is sheltering. Round up the animals once it is safe.' };
+    const r2 = ROUNDUP.radius * ROUNDUP.radius;
+    const wild = (this.hooks.freeAnimals?.(chickens ? ['chicken'] : ['pig', 'goat']) ?? [])
+      .map((a) => ({ ...a, d: (a.x - pen.x) ** 2 + (a.z - pen.z) ** 2 }))
+      .filter((a) => a.d < r2)
+      .sort((a, c) => a.d - c.d);
+    if (!wild.length) return { ok: false, msg: `There are no wild ${kind} near the ${pen.label} to catch.` };
+    const able = (i: Islander) => !i.child && !i.sleeping && !i.hidden && !i.warrior && !i.carry && i.task?.kind !== 'capture' && i.task?.kind !== 'fish' && i.task?.kind !== 'flee';
+    const idle = (i: Islander) => !i.task || i.task.kind === 'wander' || i.task.kind === 'bonfire' || (i.task.kind === 'hall' && (i.task.phase ?? 0) === 0);
+    let crew = this.list.filter((i) => able(i) && idle(i));
+    if (!crew.length) crew = this.list.filter((i) => able(i) && GENERAL_ROLES.includes(i.role) && !i.manualRole);
+    if (!crew.length) return { ok: false, msg: this.list.some((i) => !i.child && i.sleeping) ? 'Everyone is asleep. Try again in the morning.' : 'Nobody is free to round up animals right now.' };
+    const sent: Islander[] = [];
+    for (const a of wild) {
+      if (sent.length >= ROUNDUP.maxCatchers || !crew.length) break;
+      // The nearest free villager to this animal goes after it.
+      let best = 0, bd = Infinity;
+      crew.forEach((i, k) => {
+        const d = (i.x - a.x) ** 2 + (i.z - a.z) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = k;
+        }
+      });
+      const who = crew[best];
+      if (!this.orderCapture(who, a.id, pen).ok) continue;
+      crew.splice(best, 1);
+      sent.push(who);
+    }
+    if (!sent.length) return { ok: false, msg: `The ${kind} are all being dealt with already.` };
+    const names = sent.length === 1 ? `${sent[0].name} sets` : sent.length === 2 ? `${sent[0].name} and ${sent[1].name} set` : `${sent[0].name} and ${sent.length - 1} others set`;
+    return { ok: true, msg: `${names} off to round up ${kind} for the ${pen.label}.` };
   }
 
   /** Send an islander walking to a point (new settlers heading to the village). */

@@ -510,6 +510,14 @@ export const JAGUARS = {
   interceptChance: 0.4,
 };
 
+/** "Round up" from a Pig or Chicken Pen: idle villagers go out and bring animals home to it. */
+export const ROUNDUP = {
+  /** Most villagers sent out on one round-up. */
+  maxCatchers: 4,
+  /** Only animals within this distance of the pen are chased. */
+  radius: 90,
+};
+
 export const COMFORTS = {
   /** Evening hours when villagers gather round a bonfire (before bed). */
   bonfireHours: [18.6, 22.5] as [number, number],

@@ -919,7 +919,7 @@ export class UI {
         <div class="actions"><button class="btn small" data-a="capture" ${free && (!d.needsPen || hasPen) ? '' : 'disabled'}>${ICONS.harvest} ${label}</button></div>
         <p class="muted small">Tip: select an islander first, then tap an animal to send them after it.</p>`;
     } else if (b) {
-      key = `b${b.id}|${b.key === 'greathall' ? JSON.stringify(g.colony.hallCount(b)) : ''}|${b.key === 'kennel' ? `${g.dogs.alive.length}|${g.dogs.alive.filter((d) => d.puppy).length}|${Math.ceil(b.breedT)}|${Math.ceil(b.breedCool / 5)}|${b.dogRole}|${Math.floor(g.eco.food / 4)}|` : ''}${b.complete}|${Math.round(b.progress * 50)}|${b.tier}|${b.residents.length}|${b.upgrading}|${Math.round(b.growth * 20)}|${b.boats.length}|${b.boatBuild > 0}|${b.training.length}|${Math.floor(g.eco.res.wood / 5)}|${Math.floor(g.eco.res.stone / 5)}|${Math.floor(g.eco.res.belief / 5)}`;
+      key = `b${b.id}|${b.key === 'greathall' ? JSON.stringify(g.colony.hallCount(b)) : ''}|${b.key === 'pigpen' || b.key === 'chickenpen' ? `${g.wildlife.penCount(b)}|${g.colony.roundingUp(b)}|` : ''}${b.key === 'kennel' ? `${g.dogs.alive.length}|${g.dogs.alive.filter((d) => d.puppy).length}|${Math.ceil(b.breedT)}|${Math.ceil(b.breedCool / 5)}|${b.dogRole}|${Math.floor(g.eco.food / 4)}|` : ''}${b.complete}|${Math.round(b.progress * 50)}|${b.tier}|${b.residents.length}|${b.upgrading}|${Math.round(b.growth * 20)}|${b.boats.length}|${b.boatBuild > 0}|${b.training.length}|${Math.floor(g.eco.res.wood / 5)}|${Math.floor(g.eco.res.stone / 5)}|${Math.floor(g.eco.res.belief / 5)}`;
       html = this.buildingHtml(b);
     }
     if (!force && key === this.infoKey) return;
@@ -966,8 +966,13 @@ export class UI {
         <div class="kv"><span>Sheltering</span><b>${h.sheltering}</b></div>
         <div class="kv"><span>Room for</span><b>${HALL.seats.length} seated, ${HALL.stands.length} standing</b></div>`;
     }
+    if ((b.key === 'pigpen' || b.key === 'chickenpen') && b.complete) {
+      const out = g.colony.roundingUp(b);
+      body += `<div class="kv"><span>In the pen</span><b>${g.wildlife.penCount(b)}${out ? ` (${out} being caught)` : ''}</b></div>`;
+    }
     if (b.key === 'warroom' && b.complete) body += `<div class="kv"><span>Warriors</span><b>${g.colony.list.filter((i) => i.warrior).length}${b.training.length ? ` (+${b.training.length} training)` : ''}</b></div>`;
     let actions = '';
+    if ((b.key === 'pigpen' || b.key === 'chickenpen') && b.complete) actions += `<button class="btn small" data-a="roundup" title="Idle villagers go out, catch ${b.key === 'pigpen' ? 'pigs and goats' : 'chickens'} and bring them back to this pen">${ICONS.harvest} Round up</button>`;
     if (b.key === 'greathall' && b.complete) actions += `<button class="btn small" data-a="bell">${ICONS.bell} Ring the bell (drill)</button>`;
     const up = g.buildings.canUpgrade(b);
     if (b.complete && !b.upgrading && (b.key === 'hut' || (b.key === 'home' && b.tier < (b.def.maxTier ?? 1)) || (b.key === 'temple' && b.tier < 3))) {
@@ -1023,6 +1028,11 @@ export class UI {
     }
     if (b) {
       if (a === 'bell') g.ringHallBell(b);
+      if (a === 'roundup') {
+        const r = g.colony.roundUp(b);
+        this.toast(r.msg, r.ok ? 'info' : 'warn');
+        if (!r.ok) g.audio?.sfx('deny');
+      }
       if (a === 'helpers') {
         const came = g.colony.callHelpers(b);
         this.toast(came.length ? `${came.length === 1 ? came[0].name + ' is' : came.length + ' villagers are'} coming to help build the ${b.label}.` : 'Nobody is free nearby to help.', came.length ? 'info' : 'warn');

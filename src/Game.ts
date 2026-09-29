@@ -370,6 +370,7 @@ export class Game {
       const a = A.get(id);
       return !!a && A.capturable(a);
     };
+    this.colony.hooks.freeAnimals = (species) => A.list.filter((a) => species.includes(a.sp) && A.capturable(a)).map((a) => ({ id: a.id, x: a.x, z: a.z }));
     this.colony.hooks.beginChase = (id, isl) => (id >= MONKEY_BASE ? MK.beginChase(id, isl) : A.beginChase(id, isl));
     this.colony.hooks.catchable = (id, isl) => (id >= MONKEY_BASE ? MK.catchable(id, isl) : A.catchable(id, isl));
     this.colony.hooks.grab = (id, isl) => {
