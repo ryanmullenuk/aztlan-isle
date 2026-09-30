@@ -715,6 +715,14 @@ export const MARINE = {
   /** Seconds until the first breach, then a random gap between breaches per whale (rare). */
   firstBreach: 45,
   breachEvery: [100, 170] as [number, number],
+  /** Breaches only in deep, open water: seabed below this under the whole run... */
+  breachBed: -5.1,
+  /** ...and nothing shallower than the deep sea (land, reef shelf) within this of it. */
+  breachClear: 14,
+  /** Seconds a whale spends swimming out to open water to breach before giving up. */
+  breachSeek: 60,
+  /** Cruising whales turn away from water shallower than this ahead of them. */
+  whaleBed: -4.6,
   /** Seconds until a whale first comes up to breathe (back, blow, dive), then the gap between breaths. */
   firstSurface: 6,
   surfaceEvery: [20, 40] as [number, number],
@@ -725,6 +733,25 @@ export const MARINE = {
   /** Seconds per porpoising cycle (half leaping, half gliding under). */
   leapPeriod: 2.1,
   leapHeight: 0.85,
+};
+
+export const SEA_STACKS = {
+  /** How many great sea stacks stand off the exposed coasts. */
+  count: [3, 6] as [number, number],
+  /** Cells out from the shore they stand, and the least distance between two. */
+  offshore: [3, 6] as [number, number],
+  spacing: 30,
+  /** Radius of the main stack and its height above the sea (world units). */
+  radius: [1.6, 2.3] as [number, number],
+  height: [3.8, 6.2] as [number, number],
+  /** Kept this far beyond the village plain's edge, and off the settlers' canoe route. */
+  plainClear: 16,
+  canoeClear: 10,
+  /** Open water needed straight out to sea from a stack (exposed coast only). */
+  exposure: 30,
+  /** How high the biggest bursts of white water climb, and the distance within which they play. */
+  burstHeight: 5.5,
+  viewRange: 150,
 };
 
 export const AUDIO = {
