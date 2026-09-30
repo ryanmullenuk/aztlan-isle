@@ -178,9 +178,9 @@ class Ripples {
       uniforms: { uColor: { value: new THREE.Color(0xf5fbff) } },
       vertexShader: `attribute float aFade; varying float vF; varying vec2 vP;
         void main(){ vF = aFade; vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-      // A soft thin band near the rim of the quad.
+      // A faint, thin band near the rim of the quad (a ripple, not a hoop).
       fragmentShader: `uniform vec3 uColor; varying float vF; varying vec2 vP;
-        void main(){ float r = length(vP); float a = exp(-pow((r - 0.8) / 0.09, 2.0)) * vF; if (a < 0.01) discard; gl_FragColor = vec4(uColor, a); }`,
+        void main(){ float r = length(vP); float a = exp(-pow((r - 0.8) / 0.045, 2.0)) * vF * 0.45; if (a < 0.01) discard; gl_FragColor = vec4(uColor, a); }`,
       transparent: true,
       depthWrite: false,
     });

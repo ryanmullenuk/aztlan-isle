@@ -2168,8 +2168,53 @@ export class Colony {
         this.grid.insert(isl);
       }
     }
+    this.separate(dt);
     this.eco.add('belief', happy * ISLANDER.beliefPerHappyPerSecond * dt);
     void JETTY;
+  }
+
+  /**
+   * People don't walk through each other: anyone on the move (or standing idle) who overlaps a
+   * neighbour is eased apart a little each frame, so crowds part smoothly. Someone seated, lying
+   * down or busy at a fixed spot holds their place and the walker steps round them. Nudges only
+   * ever land on open ground (never into water or a building they aren't already in).
+   */
+  private separate(dt: number): void {
+    const W = this.world;
+    const free = (i: Islander) => i.anim === 'walk' || i.anim === 'run' || i.anim === 'carry' || (i.anim === 'idle' && !i.task);
+    const size = (i: Islander) => ISLANDER.personalSpace * (i.child ? 0.75 : 1) * 0.5;
+    const k = Math.min(1, dt * 8);
+    for (const a of this.list) {
+      if (a.hidden || a.sleeping || !free(a)) continue;
+      const ra = size(a);
+      let px = 0, pz = 0;
+      this.grid.query(a.x, a.z, ISLANDER.personalSpace, (b, d2) => {
+        if (b === a || b.hidden) return;
+        const min = ra + size(b);
+        if (d2 >= min * min) return;
+        const d = Math.sqrt(d2);
+        let dx = a.x - b.x, dz = a.z - b.z, len = d;
+        // Standing exactly on top of each other: each steps off in their own direction.
+        if (d < 1e-4) {
+          const ang = a.id * 2.39996;
+          dx = Math.cos(ang);
+          dz = Math.sin(ang);
+          len = 1;
+        }
+        // Two walkers each take half; a walker gives way fully to someone who is busy or seated.
+        const share = free(b) && !b.sleeping ? 0.5 : 1;
+        const over = (min - d) * share;
+        px += (dx / len) * over;
+        pz += (dz / len) * over;
+      });
+      if (px === 0 && pz === 0) continue;
+      const nx = a.x + px * k, nz = a.z + pz * k;
+      const from = W.cellIndexAt(a.x, a.z), to = W.cellIndexAt(nx, nz);
+      if (to < 0 || !W.isLandCell(to)) continue;
+      if (to !== from && W.occ[to] && W.occ[to] !== (from >= 0 ? W.occ[from] : 0) && !W.passable(W.occ[to] - 1)) continue;
+      a.x = nx;
+      a.z = nz;
+    }
   }
 
   /** Screen-space pick (closest islander to the pointer within a radius in pixels). */

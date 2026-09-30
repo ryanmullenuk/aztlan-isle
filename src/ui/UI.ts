@@ -1011,8 +1011,8 @@ export class UI {
       if (v) {
         const goods = (r: Partial<Record<ResourceKey, number>>) => (Object.entries(r) as [ResourceKey, number][]).map(([key, n]) => `<span class="tg">${icon(key)} ${n}</span>`).join(' ');
         const rows = v.deals.map((d, k) => {
-          const ok = g.trade.canAccept(d);
-          const btn = d.taken ? '<span class="muted small">Traded</span>' : `<button class="btn small" data-a="visit${k}" ${ok ? '' : 'disabled'} title="${ok ? '' : 'Not enough goods'}">Accept</button>`;
+          const why = g.trade.whyNot(d);
+          const btn = d.taken ? '<span class="muted small">Traded</span>' : `<button class="btn small" data-a="visit${k}" ${why ? 'disabled' : ''} title="${why ?? ''}">Accept</button>${why ? ` <span class="muted small">${why}</span>` : ''}`;
           return `<div class="trow"><span class="tgive">${goods(d.give)}</span><span class="tarrow">→</span><span class="tget">${goods(d.get)}</span><span class="tbtns">${btn}</span></div>`;
         }).join('');
         body += `<div class="sec-h">${ICONS.boat} Visiting traders</div>

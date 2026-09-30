@@ -341,7 +341,34 @@ export class TradeFleet {
 
   /** Can the village pay for this bargain? */
   canAccept(deal: VisitorDeal): boolean {
-    return !deal.taken && (Object.entries(deal.give) as [ResourceKey, number][]).every(([k, n]) => this.eco.res[k] >= n);
+    return !this.whyNot(deal);
+  }
+
+  /**
+   * Why a bargain can't be struck right now (null if it can): not enough to give, or no room in the
+   * stores for what comes back (counting the room the goods given away free up).
+   */
+  whyNot(deal: VisitorDeal): string | null {
+    if (deal.taken) return 'Already traded';
+    const give = Object.entries(deal.give) as [ResourceKey, number][];
+    const lacking = give.filter(([k, n]) => this.eco.res[k] < n).map(([k]) => k);
+    if (lacking.length) return `Not enough ${lacking.join(' or ')}`;
+    if (this.eco.godMode) return null;
+    const e = this.eco;
+    const freed = (pred: (k: ResourceKey) => boolean) => give.filter(([k]) => pred(k)).reduce((s, [, n]) => s + n, 0);
+    const isFood = (k: ResourceKey) => k !== 'wood' && k !== 'stone' && k !== 'belief';
+    let food = e.food - freed(isFood);
+    for (const [k, n] of Object.entries(deal.get) as [ResourceKey, number][]) {
+      if (k === 'belief') {
+        if (e.res.belief - freed((x) => x === 'belief') + n > e.beliefCap) return 'No room for more belief';
+      } else if (k === 'wood' || k === 'stone') {
+        if (e.res[k] - freed((x) => x === k) + n > e.woodCap) return `No room in your stores for ${n} ${k}`;
+      } else {
+        food += n;
+        if (food > e.foodCap) return `No room in your food stores for ${n} ${k}`;
+      }
+    }
+    return null;
   }
 
   /** Take visiting traders up on bargain k. Returns a message for the player. */
@@ -350,7 +377,8 @@ export class TradeFleet {
     const deal = v?.deals[k];
     if (!v || !deal) return 'The traders have gone.';
     if (deal.taken) return 'That bargain has already been struck.';
-    if (!this.canAccept(deal)) return `Not enough ${Object.keys(deal.give).join(' or ')} for that bargain.`;
+    const why = this.whyNot(deal);
+    if (why) return `${why}: build more stores or use up some goods first.`;
     for (const [key, n] of Object.entries(deal.give) as [ResourceKey, number][]) this.eco.res[key] -= n;
     let short = false;
     for (const [key, n] of Object.entries(deal.get) as [ResourceKey, number][]) if (this.eco.add(key, n) < n) short = true;

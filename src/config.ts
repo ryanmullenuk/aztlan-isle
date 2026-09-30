@@ -203,6 +203,8 @@ export const ISLANDER = {
   pathSpeed: 1.3,
   runSpeed: 2.3,
   childScale: 0.62,
+  /** Closest two adults stand to one another (world units; children take a little less). */
+  personalSpace: 0.26,
   childGrowDays: 4,
   /** Needs drain per game second (0..1 scale). */
   hungerDrain: 1 / 420,
