@@ -104,6 +104,12 @@ Select an islander, then click a building, tree, rock or fruit bush to give them
 - Adobe houses in five levels: the Hut (level 1, 2 people) and the Home, upgraded in place from level 2 to 5 (4, 7, 12, then 16 people), growing from a small cube with a thatched awning to a many-storey compound with stairs, courtyards, striped awnings and a rooftop pergola.
 - Ghost preview, then foundation, scaffolding and finished building.
 - Stores fill visibly and crops grow.
+- Healing Centre: a walled sandstone courtyard with four beds, a main hall behind a long striped awning and two small side rooms, reached by wide red-and-sandstone steps between flower planters.
+
+**Health**
+- Now and then someone falls sick (adults and children alike), and jaguars and alligators maul people. The sick and the mauled stop working and walk to the nearest Healing Centre, where they lie on a bed (or are cared for indoors when the beds are full); with no Healing Centre they rest at home.
+- Untreated, they die after an hour of game time, with a warning ten minutes before. The Healing Centre's card lists its patients, how long each has left and a Cure button: 50 food for sickness, 100 for a mauling. Cured islanders get up and go back to work. Tuning lives in `HEALTH` in `config.ts`.
+- In god mode (the island named GODMODE) nobody dies and curing is free.
 
 **Economy and powers**
 - Resources: wood, stone, grain, fruit, meat, fish and Belief.
