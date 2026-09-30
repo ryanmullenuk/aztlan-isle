@@ -964,7 +964,7 @@ export class UI {
         <div class="actions"><button class="btn small" data-a="capture" ${free && (!d.needsPen || hasPen) ? '' : 'disabled'}>${ICONS.harvest} ${label}</button></div>
         <p class="muted small">Tip: select an islander first, then tap an animal to send them after it.</p>`;
     } else if (b) {
-      key = `b${b.id}|${b.key === 'greathall' ? JSON.stringify(g.colony.hallCount(b)) : ''}|${b.key === 'kennel' ? `${g.dogs.alive.length}|${g.dogs.alive.filter((d) => d.puppy).length}|${Math.ceil(b.breedT)}|${Math.ceil(b.breedCool / 5)}|${b.dogRole}|${Math.floor(g.eco.food / 4)}|` : ''}${b.complete}|${Math.round(b.progress * 50)}|${b.tier}|${b.residents.length}|${b.upgrading}|${Math.round(b.growth * 20)}|${b.boats.length}|${b.boatBuild > 0}|${b.training.length}|${Math.floor(g.eco.res.wood / 5)}|${Math.floor(g.eco.res.stone / 5)}|${Math.floor(g.eco.res.belief / 5)}`;
+      key = `b${b.id}|${b.key === 'tradedock' ? g.trade.visitKey(b) : ''}|${b.key === 'greathall' ? JSON.stringify(g.colony.hallCount(b)) : ''}|${b.key === 'kennel' ? `${g.dogs.alive.length}|${g.dogs.alive.filter((d) => d.puppy).length}|${Math.ceil(b.breedT)}|${Math.ceil(b.breedCool / 5)}|${b.dogRole}|${Math.floor(g.eco.food / 4)}|` : ''}${b.complete}|${Math.round(b.progress * 50)}|${b.tier}|${b.residents.length}|${b.upgrading}|${Math.round(b.growth * 20)}|${b.boats.length}|${b.boatBuild > 0}|${b.training.length}|${Math.floor(g.eco.res.wood / 5)}|${Math.floor(g.eco.res.stone / 5)}|${Math.floor(g.eco.res.belief / 5)}`;
       html = this.buildingHtml(b);
     }
     if (!force && key === this.infoKey) return;
@@ -998,6 +998,19 @@ export class UI {
       const ships = g.trade.of(b);
       const docked = ships.filter((s) => s.state === 'docked').length;
       body += `<div class="kv"><span>Trade boats</span><b>${ships.length ? `${docked} moored · ${ships.length - docked} at sea` : 'None yet'}${b.boatBuild > 0 ? ` (building ${Math.round((b.boatBuild / TRADE.boatBuildSeconds) * 100)}%)` : ''}</b></div>`;
+      // Visiting traders moored at the dock, with their bargains.
+      const v = g.trade.visiting(b);
+      if (v) {
+        const goods = (r: Partial<Record<ResourceKey, number>>) => (Object.entries(r) as [ResourceKey, number][]).map(([key, n]) => `<span class="tg">${icon(key)} ${n}</span>`).join(' ');
+        const rows = v.deals.map((d, k) => {
+          const ok = g.trade.canAccept(d);
+          const btn = d.taken ? '<span class="muted small">Traded</span>' : `<button class="btn small" data-a="visit${k}" ${ok ? '' : 'disabled'} title="${ok ? '' : 'Not enough goods'}">Accept</button>`;
+          return `<div class="trow"><span class="tgive">${goods(d.give)}</span><span class="tarrow">→</span><span class="tget">${goods(d.get)}</span><span class="tbtns">${btn}</span></div>`;
+        }).join('');
+        body += `<div class="sec-h">${ICONS.boat} Visiting traders</div>
+          <p class="muted small">Traders from ${v.from} are moored here (leaving in about ${Math.max(1, Math.ceil(v.timer / 60))} min). You give the goods on the left for those on the right.</p>
+          <div class="trows">${rows}</div>`;
+      }
     }
     if (b.key === 'kennel' && b.complete) {
       const D = g.dogs;
@@ -1102,6 +1115,7 @@ export class UI {
       }
       if (a === 'boat') g.buildBoat(b);
       if (a === 'tradeboat') this.toast(g.trade.orderBoat(b));
+      if (a.startsWith('visit')) this.toast(g.trade.accept(b, parseInt(a.slice(5), 10)));
       if (a === 'breed') this.toast(g.dogs.breed(b));
       if (a === 'dogroam' || a === 'dogguard') {
         b.dogRole = a === 'dogguard' ? 'guard' : 'roam';
