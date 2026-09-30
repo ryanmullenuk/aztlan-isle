@@ -243,7 +243,7 @@ export class Game {
     this.scene.add(this.buildings.group);
     this.pathfinder = new Pathfinder(this.world);
     this.colony = new Colony(this.world, this.veg, this.eco, this.buildings, this.pathfinder, this.time, () => this.rng.next());
-    this.colony.hooks.notify = (t, at) => this.ui?.toast(t, 'info', at);
+    this.colony.hooks.notify = (t, at, kind) => this.ui?.toast(t, kind ?? 'info', at);
     this.colony.hooks.sfx = (n, x, z) => this.audio?.sfx(n, x, z);
     this.colony.hooks.viewer = () => {
       const c = this.rig.camera.position, t = this.rig.target;

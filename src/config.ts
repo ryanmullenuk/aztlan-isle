@@ -244,7 +244,7 @@ export const ECONOMY = {
   varietyHappiness: 0.05,
 };
 
-export type BuildingKey = 'campfire' | 'hut' | 'home' | 'temple' | 'farm' | 'maizefarm' | 'chinampa' | 'butcher' | 'smokehouse' | 'woodstore' | 'grainstore' | 'warroom' | 'jetty' | 'torch' | 'bonfire' | 'firepit' | 'well' | 'tradedock' | 'kennel' | 'greathall' | 'pigpen' | 'chickenpen';
+export type BuildingKey = 'campfire' | 'hut' | 'home' | 'temple' | 'farm' | 'maizefarm' | 'chinampa' | 'butcher' | 'smokehouse' | 'woodstore' | 'grainstore' | 'warroom' | 'jetty' | 'torch' | 'bonfire' | 'firepit' | 'well' | 'tradedock' | 'kennel' | 'greathall' | 'pigpen' | 'chickenpen' | 'healer';
 
 export interface BuildingDef {
   key: BuildingKey;
@@ -281,6 +281,7 @@ export const BUILDINGS: Record<BuildingKey, BuildingDef> = {
   firepit: { key: 'firepit', name: 'Firepit', description: 'A roasting pit with a pig turning on a spit. Meat meals become more filling and put villagers in a good mood.', size: [2, 2], cost: { wood: 12, stone: 8, belief: 0 }, buildTime: 18, builders: 1, workers: 0, placeable: true },
   well: { key: 'well', name: 'Well', description: 'A stone well of fresh, cool water with a little tiled roof. Villagers living nearby are happier.', size: [2, 2], cost: { wood: 6, stone: 20, belief: 0 }, buildTime: 25, builders: 2, workers: 0, placeable: true },
   greathall: { key: 'greathall', name: 'Great Hall', description: 'A raised stone hall under a striped canopy, with fire braziers and a bronze bell. Idle villagers come to rest on its benches; when a jaguar is spotted the bell rings and everyone runs to the hall or home for sanctuary.', size: [7, 7], cost: { wood: 70, stone: 60, belief: 20 }, buildTime: 110, builders: 5, workers: 0, placeable: true },
+  healer: { key: 'healer', name: 'Healing Centre', description: 'A walled sandstone courtyard with four beds and a herb table under a striped awning. The sick and the injured come here to be cared for: cure them with food before their time runs out.', size: [5, 5], cost: { wood: 40, stone: 30, belief: 0 }, buildTime: 60, builders: 3, workers: 0, placeable: true },
   kennel: { key: 'kennel', name: 'Kennel', description: 'A timber-and-adobe dog house with a shaded run. Village dogs sleep here, raise puppies and bark the alarm when a jaguar comes near. Each kennel holds up to 3 dogs.', size: [2, 2], cost: { wood: 18, stone: 6, belief: 0 }, buildTime: 20, builders: 2, workers: 0, placeable: true },
   smokehouse: { key: 'smokehouse', name: 'Smokehouse', description: 'Smokes raw fish and meat over a slow fire: 4 raw become 7 preserved (burns a little wood). Also stores food.', size: [3, 3], cost: { wood: 20, stone: 10, belief: 0 }, buildTime: 30, builders: 2, workers: 1, foodCap: 40, placeable: true },
   butcher: { key: 'butcher', name: 'Butcher', description: 'The butcher tracks down wild pigs and goats, leads them back on a leash to the pen, and turns them into meat.', size: [4, 3], cost: { wood: 22, stone: 6, belief: 0 }, buildTime: 35, builders: 2, workers: 1, placeable: true },
@@ -546,6 +547,28 @@ export const GREAT_HALL = {
   shelterMin: 18,
   /** A jaguar still counts as a threat while hunting within this distance of the village. */
   threatRadius: 45,
+};
+
+/**
+ * Sickness and injury. Anyone may fall sick now and then; a jaguar or alligator attack leaves its
+ * victim mauled. Either way they stop working and go to a Healing Centre (or rest at home), and
+ * die if they are not cured in time. Curing costs food, paid from the Healing Centre's card.
+ */
+export const HEALTH = {
+  /** Chance per islander (adults and children) per game day of falling sick. */
+  sickChancePerDay: 0.02,
+  /** Nobody falls sick while the village is smaller than this. */
+  minPopulation: 6,
+  /** How often (game seconds) the sickness rolls are made. */
+  checkSeconds: 10,
+  /** Game seconds a sick or mauled islander lives without treatment. */
+  deathSeconds: 3600,
+  /** A warning goes out when this many seconds are left. */
+  warnSeconds: 600,
+  /** Food to cure each condition. */
+  cureFood: { sick: 50, mauled: 100 },
+  /** Walking speed while unwell (the mauled also limp). */
+  sickSpeed: 0.75,
 };
 
 /** Smokehouse batches: raw fish or meat in, more (preserved) food out. */
