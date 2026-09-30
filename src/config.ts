@@ -367,6 +367,9 @@ export const TRADE = {
   maxBoats: 2,
   /** Seconds a boat is away over the horizon trading (plus the sail out and back). */
   voyageSeconds: 55,
+  /** Sailing speed, and how far beyond the pier end the boats moor (so hulls clear the T-end). */
+  boatSpeed: 3,
+  berthOut: 1.1,
   offers: [
     { id: 'wood-stone', give: { wood: 20 }, get: { stone: 12 } },
     { id: 'stone-wood', give: { stone: 20 }, get: { wood: 26 } },
@@ -379,6 +382,28 @@ export const TRADE = {
   ] as TradeOffer[],
   /** Goods traders talk about but that aren't on the market yet. */
   comingSoon: ['Obsidian', 'Cacao', 'Cotton', 'Quetzal feathers', 'Jade', 'Copper'],
+  /**
+   * Foreign trade boats that now and then sail in to a finished Trade Dock with a few bargains,
+   * accepted from the dock's card. Only one visits at a time; visitors aren't saved.
+   */
+  visitors: {
+    /** Game seconds between visits (20-40 minutes), and how long they stay moored (4-6 minutes). */
+    every: [1200, 2400] as [number, number],
+    stay: [240, 360] as [number, number],
+    /** Bargains per visit; seconds they linger once every deal is done. */
+    deals: [1, 3] as [number, number],
+    leaveAfterDeals: 6,
+    /** They ask for goods the village has at least minGive of: this share of its stock (5..maxGive). */
+    minGive: 8,
+    giveShare: [0.15, 0.35] as [number, number],
+    maxGive: 60,
+    /** Rough worth of each good, and how much better than fair their offers are. */
+    values: { wood: 1, stone: 1.4, grain: 1, fruit: 1, meat: 1.8, fish: 1.2, belief: 1.4 } as Record<ResourceKey, number>,
+    rate: [1.1, 1.45] as [number, number],
+    /** Seconds before trying again if no sea route to the dock was found. */
+    retry: 60,
+    homes: ['Cozumel', 'Xicalango', 'Tulum', 'Chetumal', 'Potonchan', 'Cempoala', 'Champoton', 'Coatzacoalcos', 'Naco', 'Tamuin', 'the Jade Coast', 'the Cloud Isles', 'the Salt Lagoons', 'the Cacao Shore'],
+  },
 };
 
 /** Village comforts: evening gatherings at bonfires, wells and roasted meat. */
@@ -567,6 +592,36 @@ export const WARRIOR = {
   scareRadius: 5,
 };
 
+/** How every boat rides the sea and keeps clear of others (fishing boats, canoes, trade boats, visitors). */
+export const BOATS = {
+  /** Share of the swell height a hull rises and falls by (the sea is drawn flat; the waves are in its shading). */
+  bob: 0.16,
+  /** Pitch and roll per unit of water slope bow to stern and side to side, and their limit (radians). */
+  pitch: 0.85,
+  roll: 0.6,
+  maxTilt: 0.14,
+  /** Moored boats lie in the lee of the pier: this share of the motion. */
+  mooredSway: 0.55,
+  /** Wake: foam puffs every this far travelled (so it scales with speed), and its overall opacity. */
+  wakeSpacing: 0.2,
+  wakeOpacity: 0.5,
+  /** Seconds between ripple rings round a boat lying still with its net out. */
+  rippleEvery: 1.4,
+  /** Keeping clear: side gap a boat wants past another hull, look-ahead per unit of speed, hardest avoiding turn (rad/s). */
+  clearance: 0.3,
+  lookAhead: 1.2,
+  avoidTurn: 1.4,
+  /** Hulls that touch are pushed this far apart. */
+  minGap: 0.06,
+  /** Mooring: turn round this far out from the berth (staggered per berth so neighbours don't swing into each other), then back in stern first. */
+  approach: 2.2,
+  approachStagger: 1.2,
+  backSpeed: 0.55,
+  pivotSpeed: 1.1,
+  /** Sea route cost for water right next to rocks, reefs, piers, bridges and shores (boats keep off them). */
+  edgeCost: 0.8,
+};
+
 export const JETTY = {
   length: 6,
   boatCost: { wood: 15, stone: 0, belief: 0 },
@@ -575,11 +630,23 @@ export const JETTY = {
   boatSpeed: 2.6,
   /** Seconds per net cast; boats cast again and again during a trip. */
   netSeconds: 16,
-  /** A fishing trip lasts this long out at sea (5 minutes) before heading home. */
+  /**
+   * A boat fishes this long (5 minutes) from reaching the grounds, casting again and again as it
+   * follows the school, then sails home with the catch.
+   */
   fishingSeconds: 300,
   catchPerCast: 2,
-  /** Most fish a boat can bring home from one trip. */
+  /** Most fish a boat can bring home from one trip (the hold; it keeps fishing out the time). */
   catchPerTrip: 45,
+  /** Moored boats lie this far beyond the pier end so their hulls clear the T-end. */
+  berthOut: 0.6,
+  /** Choosing a school: extra distance a boat will sail rather than work a school with another boat on it. */
+  shareCost: 40,
+  /** Boats on the same school hold stations this far out round it, spread evenly. */
+  stationRadius: 4.5,
+  /** Paddling pace keeping station on the school with the net out; after a cast, sail to the new station if it is further than this. */
+  followSpeed: 1.2,
+  rehop: 4,
 };
 
 export const POWERS = {

@@ -131,7 +131,9 @@ Select an islander, then click a building, tree, rock or fruit bush to give them
 
 **Boats**
 - The Jetty builds canoes and fishing boats, crewed by fishers.
-- Boats sail a water A* route around rocks and reefs, then fish for five minutes, casting the net again and again as they follow the school, before carrying the catch home. They ride on the water, bobbing and rocking with the swell, and leave a wake.
+- Boats sail a water A* route around rocks, reefs, piers, rope bridges and anything built in the water, then fish for five minutes, casting the net again and again as they follow the school, before carrying the catch home. Each boat picks a school no other boat is working when one is near enough; boats sharing a school hold stations spread round it.
+- All boats ride the swell (bobbing, pitching and rolling with the water), leave a soft wake that grows with speed, and spread ripple rings while they lie still fishing. They keep clear of each other, giving way and slowing when close, and moor side by side, turning round off the pier and backing in.
+- Trade Dock boats sail out over the horizon with goods and return with others. Now and then (every 20 to 40 minutes) foreign traders in blue-and-gold sailed boats call at a finished Trade Dock with one to three bargains, accepted from the dock's card, and sail home after a few minutes.
 
 **Audio**
 - Procedural Web Audio: waves, wind, insects, bird calls, and a positional waterfall roar.
