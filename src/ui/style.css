@@ -17,6 +17,9 @@
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
+  /* Side margins for edge controls, and room made for a camera in a screen corner (set by cameraCorner.ts). */
+  --edge-l: var(--safe-l); --edge-r: var(--safe-r);
+  --cam-tl: 0px; --cam-tr: 0px; --cam-bl: 0px; --cam-br: 0px; --cam-top: 0px;
   --font: 'Trebuchet MS', 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
 
@@ -98,17 +101,23 @@ html.brand-open, html.brand-open body { background: #000; }
   container-type: size;
 }
 .splash-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* Behind a framed poster: the same picture, blurred and dimmed, instead of flat teal at the sides. */
+#loading { isolation: isolate; }
+#loading::before {
+  content: ''; position: absolute; inset: -40px; z-index: -1; pointer-events: none;
+  background: url('/splash.webp?v=6') center / cover no-repeat; filter: blur(18px) brightness(0.72) saturate(1.1);
+}
 .splash-ui {
   position: absolute; left: 12%; right: 12%; top: 84%; bottom: 1.5%;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2cqw;
 }
 /*
- * Portrait screens: the poster fills the whole screen (trimming a sliver top and bottom or at the
- * sides) and, like the game, reaches into any iOS status-bar strip; the controls stay near the
- * bottom of what is actually visible. Wider screens keep the whole poster framed instead, so the
- * title is never cropped.
+ * Phone-shaped screens: the poster fills the whole screen (trimming a sliver top and bottom or at
+ * the sides) and, like the game, reaches into any iOS status-bar strip; the controls stay near the
+ * bottom of what is actually visible. Wider screens (an iPad upright, the iPhone Duo's cover screen)
+ * keep the whole poster framed instead, so the title is never cropped, over a soft blurred copy of it.
  */
-@media (max-aspect-ratio: 3/4) {
+@media (max-aspect-ratio: 3/5) {
   #loading {
     padding: 0; bottom: auto;
     top: calc(-1 * var(--overscan, 0px));
@@ -117,6 +126,22 @@ html.brand-open, html.brand-open body { background: #000; }
   .splash-frame { position: absolute; inset: 0; width: auto; aspect-ratio: auto; }
   .splash-art { object-fit: cover; object-position: 50% 45%; }
   .splash-ui { top: auto; height: 15%; bottom: calc(1% + var(--overscan, 0px) + var(--safe-b)); }
+}
+/*
+ * In-between screens, wider than a phone but taller than a tablet on its side (the iPhone Duo closed,
+ * 466 x 678, and open held upright, about 669 x 951; an iPad upright): their own artwork, made for
+ * that shape (title above, the islanders to one side, open grass below for the progress and Play),
+ * filling the whole screen.
+ */
+@media (min-aspect-ratio: 3/5) and (max-aspect-ratio: 9/10) {
+  #loading {
+    padding: 0; bottom: auto;
+    top: calc(-1 * var(--overscan, 0px));
+    height: calc(var(--app-h, 100dvh) + 2 * var(--overscan, 0px));
+  }
+  .splash-frame { position: absolute; inset: 0; width: auto; aspect-ratio: auto; }
+  .splash-art { object-fit: cover; object-position: 50% 40%; }
+  .splash-ui { top: auto; height: 20%; left: 14%; right: 14%; bottom: calc(0.8% + var(--overscan, 0px) + max(0px, calc(var(--safe-b) - 12px))); justify-content: flex-end; }
 }
 .splash-ui .loading-sub { margin: 0; color: #ffe08a; font-size: max(10px, 3.2cqw); text-shadow: 0 1px 4px #004e53; text-align: center; }
 /* "Add to Home Screen" means nothing inside the installed app. */
@@ -733,7 +758,7 @@ body.exploring #hud * { pointer-events: none !important; }
 .explore-height { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: bold; letter-spacing: 2px; background: #29262ecc; border: 1px solid #d8af56; border-radius: 16px; padding: 4px 10px; pointer-events: auto; }
 .explore-height input { width: clamp(70px, 18vw, 150px); accent-color: #d8af56; pointer-events: auto; touch-action: none; }
 .explore-hval { min-width: 3.2em; text-align: right; letter-spacing: 0; font-weight: normal; }
-.explore-heading { position: absolute; top: calc(12px + var(--safe-t)); left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; color: #ffe08a; text-shadow: 0 2px 4px #000; }
+.explore-heading { position: absolute; top: calc(12px + var(--safe-t) + var(--cam-top)); left: calc(12px + var(--edge-l)); right: calc(12px + var(--edge-r)); display: flex; justify-content: space-between; align-items: center; color: #ffe08a; text-shadow: 0 2px 4px #000; }
 /* Eye and islander-view buttons: in line at the end of the row on desktop, stacked in the phone column. */
 .view-controls { display: flex; flex-direction: row; gap: 4px; }
 @media (max-width: 720px) { .view-controls { flex-direction: column; gap: 2px; } }
@@ -878,11 +903,11 @@ p.warn { color: #ffb08a; }
 body.watching-wildlife #hud { visibility: hidden; pointer-events: none; }
 body.watching-wildlife #hud * { pointer-events: none !important; }
 .wildlife-ui { position: fixed; inset: 0; z-index: 40; pointer-events: none; color: #ffe08a; text-shadow: 0 2px 4px #000; }
-.wildlife-heading { position: absolute; top: calc(14px + var(--safe-t)); left: 12px; right: 12px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.wildlife-heading { position: absolute; top: calc(14px + var(--safe-t) + var(--cam-top)); left: calc(12px + var(--edge-l)); right: calc(12px + var(--edge-r)); display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .wildlife-name { font-weight: bold; letter-spacing: 1px; }
 .wildlife-actions { display: flex; gap: 8px; }
 .wildlife-actions button { pointer-events: auto; touch-action: manipulation; }
-.wildlife-help { position: absolute; bottom: calc(18px + var(--safe-b)); left: 12px; right: 12px; text-align: center; font-size: 12px; }
+.wildlife-help { position: absolute; bottom: calc(18px + var(--safe-b)); left: calc(12px + var(--edge-l)); right: calc(12px + var(--edge-r)); text-align: center; font-size: 12px; }
 
 .placement-controls { flex-direction: column; align-items: center; width: min(460px, calc(100vw - 24px)); padding: 10px; border: 1px solid var(--gold); border-radius: 12px; background: rgba(25, 25, 29, 0.94); box-sizing: border-box; }
 .placement-actions { display: flex; gap: 6px; width: 100%; }
@@ -1006,8 +1031,9 @@ body.watching-wildlife #hud * { pointer-events: none !important; }
 .toast.encounter { pointer-events: auto; display: flex; flex-wrap: wrap; gap: 6px; text-align: left; }
 .toast.encounter .encounter-text { flex-basis: 100%; }
 
-/* Match the picture source exactly; portrait artwork and controls retain their existing rules. */
-@media (min-width: 1024px) and (min-aspect-ratio: 4/3) {
+/* Match the picture source exactly; portrait artwork and controls retain their existing rules.
+   (The second query is the iPhone Duo unfolded and other big-but-not-wide screens: 951 × 669.) */
+@media (min-width: 1024px) and (min-aspect-ratio: 4/3), (min-width: 900px) and (min-height: 600px) and (min-aspect-ratio: 4/3) {
   #loading { padding: 0; }
   .splash-frame { position: absolute; inset: 0; width: auto; aspect-ratio: auto; isolation: isolate; }
   .splash-picture { position: absolute; inset: 0; display: block; }
@@ -1021,6 +1047,10 @@ body.watching-wildlife #hud * { pointer-events: none !important; }
   .splash-tips { width: clamp(320px, 28vw, 440px); flex: none; font-size: 13px; }
   .sp-head { font-size: 12px; }
   .sp-tip { font-size: 13px; }
+}
+/* Narrower wide screens (the iPhone Duo unfolded): a wider column for the progress and Play. */
+@media (max-width: 1023px) and (min-width: 900px) and (min-height: 600px) and (min-aspect-ratio: 4/3) {
+  .splash-ui { left: 28%; right: 28%; }
 }
 /* Beyond 21:9, retain the entire composition; scenery fills the remaining screen space. */
 @media (min-width: 1024px) and (min-aspect-ratio: 21/9) {
@@ -1081,17 +1111,17 @@ body.watching-wildlife #hud * { pointer-events: none !important; }
 @keyframes nb-draw { to { stroke-dashoffset: 0; } }
 .nb-text { grid-column: 2; width: 100%; min-width: 0; text-align: center; line-height: 1.15; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .nb-title {
-  font-size: max(11px, 3.6cqw); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  font-size: clamp(12.5px, 3.6cqw, 17px); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   color: #ffd65c; background: linear-gradient(180deg, #fff1b0, #ffc93a 55%, #e09a1c); -webkit-background-clip: text; background-clip: text;
   -webkit-text-fill-color: transparent; filter: drop-shadow(0 0.2cqw 0.4cqw rgba(0, 0, 0, 0.6));
 }
-.nb-line { margin-top: 0.3cqw; max-width: 100%; font-size: max(10px, 2.95cqw); line-height: 1.2; color: #f4e9d4; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.nb-benefit { margin-top: 0.3cqw; max-width: 100%; font-size: max(9.5px, 2.65cqw); font-weight: 700; color: #6ee38a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 1cqw rgba(60, 200, 100, 0.35); }
+.nb-line { margin-top: 0.3cqw; max-width: 100%; font-size: clamp(11.5px, 2.95cqw, 14px); line-height: 1.2; color: #f4e9d4; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.nb-benefit { margin-top: 0.3cqw; max-width: 100%; font-size: clamp(11px, 2.65cqw, 13px); font-weight: 700; color: #6ee38a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 1cqw rgba(60, 200, 100, 0.35); }
 .nb-pic { width: 7.6cqw; height: 7.6cqw; display: none; grid-column: 3; }
 .has-pic .nb-pic { display: block; }
 .nb-pic img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0.5cqw 0.8cqw rgba(0, 0, 0, 0.6)); }
 /* Toasts make way beneath the banner while it shows. */
-body.notice-showing .toasts { margin-top: min(146px, 30vw); }
+body.notice-showing .toasts { margin-top: max(0px, calc(var(--nb-space, 146px) - 8px)); }
 .toasts { transition: margin-top 0.3s ease; }
 @media (prefers-reduced-motion: reduce) {
   .notice-banner.nb-in { animation: nb-fade 0.3s forwards; transform: translate(-50%, 0); }
@@ -1850,7 +1880,6 @@ body.cinematic #hud { opacity: 0.1; }
 .nb-star { fill: #fff4cf; transform-origin: 24px 24px; transform: scale(0); }
 .nb-in .nb-star { animation: nb-pop 0.35s 0.6s cubic-bezier(.2, 1.4, .4, 1) forwards; }
 .nb-icon svg:has(.nb-star) { filter: drop-shadow(0 0 1.4cqw rgba(255, 200, 80, 0.55)); }
-.nb-line.wrap { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
 .notice-banner.nb-click { pointer-events: auto; cursor: pointer; }
 .notice-banner.nb-click .nb-line { text-decoration: underline dotted rgba(244, 233, 212, 0.45); text-underline-offset: 0.5cqw; }
 
@@ -1893,7 +1922,10 @@ body.cinematic #hud { opacity: 0.1; }
 .island-sandbox input { width: 22px; height: 22px; accent-color: #e3ac3c; }
 
 /* Three lines at most inside the dark centre: with a benefit line, the message keeps to one line. */
-.notice-banner:has(.nb-benefit:not(:empty)) .nb-line { -webkit-line-clamp: 1; }
+/* Narrower screens: below the clock and the buttons along the top, never over them. */
+@media (max-width: 1100px) {
+  .notice-banner { top: calc(62px + var(--safe-t, 0px)); }
+}
 .nb-benefit:empty { display: none; }
 
 /* First-time tips: a small card above the toolbar, once per feature (see FirstTips.ts). */
@@ -1940,3 +1972,31 @@ body.cinematic #hud { opacity: 0.1; }
 .mi-path li em { font-style: normal; font-size: 10px; opacity: .7; }
 .mi-path .mi-ic, .mi-path .mi-ic .ic { display: inline-flex; width: 16px; height: 16px; }
 .mi-path .mi-ic svg { width: 16px; height: 16px; }
+
+/* Banner words are never cut short: every line wraps in full, and the banner makes room for them
+   (wider, then a little taller, then slightly smaller type: see NoticeBanner.fit). */
+.notice-banner .nb-title, .notice-banner .nb-line, .notice-banner .nb-benefit {
+  white-space: normal; overflow: visible; text-overflow: clip; display: block;
+  -webkit-line-clamp: unset; line-clamp: none; overflow-wrap: anywhere; text-wrap: balance;
+}
+.notice-banner .nb-title { line-height: 1.12; }
+
+/* ---- Clear of the screen's own edges: rounded corners and the camera. Controls along the sides
+   keep the side margins (--edge-l/r); the control in a camera's corner moves along its edge out of
+   the camera's way (--cam-tl/tr/bl/br); everything centred stays centred on the whole screen.
+   (All zero on screens without margins; see cameraCorner.ts.) ---- */
+#hud#hud .tl { left: calc(12px + var(--edge-l)); top: calc(12px + var(--safe-t) + var(--cam-tl)); }
+#hud#hud .tr { right: calc(12px + var(--edge-r)); top: calc(12px + var(--safe-t) + var(--cam-tr)); }
+#hud#hud .info { right: calc(12px + var(--edge-r)); top: calc(64px + var(--safe-t) + var(--cam-tr)); }
+#hud#hud .minimap { left: calc(12px + var(--edge-l)); bottom: calc(12px + var(--safe-b) + var(--cam-bl)); }
+#hud#hud .tutorial { left: calc(12px + var(--edge-l)); top: calc(128px + var(--safe-t) + var(--cam-tl)); }
+@media (max-width: 720px) {
+  #hud#hud .tl { left: calc(8px + var(--edge-l)); top: calc(8px + var(--safe-t) + var(--cam-tl)); }
+  #hud#hud .tr { right: calc(8px + var(--edge-r)); top: calc(8px + var(--safe-t) + var(--cam-tr)); }
+  #hud#hud .minimap { left: calc(8px + var(--edge-l)); bottom: calc(132px + max(6px, calc(var(--safe-b) - 18px)) + var(--cam-bl)); }
+  #hud#hud .info { left: calc(8px + var(--edge-l)); right: calc(8px + var(--edge-r)); top: auto; }
+}
+/* Pop-ups and menus: centred on the whole screen, below a camera at the top. */
+#hud#hud .gd-backdrop { padding: calc(16px + var(--safe-t) + var(--cam-top)) calc(16px + var(--edge-r)) calc(16px + var(--safe-b)) calc(16px + var(--edge-l)); }
+#hud#hud#hud .settings-modal { padding: calc(40px + var(--safe-t) + var(--cam-top)) calc(14px + var(--edge-r)) calc(24px + var(--safe-b)) calc(14px + var(--edge-l)); }
+.notice-banner { margin-top: max(0px, calc(var(--cam-top) - 50px)); }

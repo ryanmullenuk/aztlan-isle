@@ -64,10 +64,56 @@ class GroundGlow {
   }
 }
 
-/** A swarm of locusts: dark specks billowing round a drifting centre, visiting each field in turn. */
+/**
+ * One locust, nose along +z, about a thumb's length on the island's scale: a slim olive body,
+ * a darker head, long folded hind legs, and two pairs of amber wings that beat (`aWing`: 0 for
+ * the body, ±1 for the left and right wings, ±0.6 for the hind wings).
+ */
+function locustGeometry(): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [], wing: number[] = [];
+  const tri = (a: number[], b: number[], c: number[], rgb: number[], w = 0) => {
+    pos.push(...a, ...b, ...c);
+    for (let k = 0; k < 3; k++) { col.push(...rgb); wing.push(w); }
+  };
+  const quad = (a: number[], b: number[], c: number[], d: number[], rgb: number[], w = 0) => { tri(a, b, c, rgb, w); tri(a, c, d, rgb, w); };
+  // (Linear colours: this material skips the renderer's colour conversion.) Olive-brown, darker head and legs.
+  const body = [0.13, 0.14, 0.035], belly = [0.26, 0.24, 0.07], head = [0.05, 0.05, 0.015], leg = [0.09, 0.065, 0.02];
+  // Body: a tapered diamond section from tail (z -0.07) to neck (z 0.03).
+  const L = -0.07, N = 0.03, H = 0.022, W = 0.016;
+  const ring = (z: number, s: number) => [[0, H * s, z], [W * s, 0, z], [0, -H * s * 0.7, z], [-W * s, 0, z]];
+  const tail = ring(L, 0.35), mid = ring(-0.015, 1), neck = ring(N, 0.8);
+  for (const [a, b] of [[tail, mid], [mid, neck]]) for (let k = 0; k < 4; k++) {
+    const k2 = (k + 1) % 4;
+    quad(a[k], a[k2], b[k2], b[k], k === 2 ? belly : body);
+  }
+  // Head: a blunt wedge in front of the neck.
+  const tip = [0, -0.004, 0.06];
+  for (let k = 0; k < 4; k++) tri(neck[k], neck[(k + 1) % 4], tip, head);
+  // Hind legs: long, folded, angled back from the middle (a thin wedge each side).
+  for (const sx of [-1, 1]) {
+    tri([sx * 0.012, 0, -0.005], [sx * 0.032, 0.026, -0.03], [sx * 0.014, -0.004, -0.02], leg);
+    tri([sx * 0.032, 0.026, -0.03], [sx * 0.03, -0.01, -0.075], [sx * 0.026, 0.022, -0.035], leg);
+  }
+  // Wings: long amber forewings and broader hind wings, hinged along the back.
+  for (const sx of [-1, 1]) {
+    tri([0, H, 0.018], [sx * 0.05, H, -0.03], [0, H, -0.065], [0.2, 0.13, 0.04], sx);
+    tri([0, H * 0.9, 0.0], [sx * 0.042, H * 0.9, -0.055], [0, H * 0.9, -0.07], [0.3, 0.2, 0.07], sx * 0.6);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aWing', new THREE.Float32BufferAttribute(wing, 1));
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * A swarm of locusts: a few hundred small insects (not specks) flying in loose, shifting streams
+ * round a drifting centre, visiting each field in turn, a share of them settled on the crops below,
+ * wings folded, hopping now and then. Their wings beat in the shader.
+ */
 class LocustCloud {
-  readonly points: THREE.Points;
-  private pos: Float32Array;
+  readonly points: THREE.InstancedMesh;
   private seed: Float32Array;
   private mat: THREE.ShaderMaterial;
   private cx = 0;
@@ -78,32 +124,46 @@ class LocustCloud {
   private amt = 0;
   private swarm: Swarm | null = null;
   private lastSpots: number[] = [];
+  private m = new THREE.Matrix4();
+  private q = new THREE.Quaternion();
+  private e = new THREE.Euler();
+  private v = new THREE.Vector3();
+  private one = new THREE.Vector3();
   constructor(private n: number) {
-    this.pos = new Float32Array(n * 3);
     this.seed = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) this.seed[i * 4 + k] = Math.random();
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('aSeed', new THREE.BufferAttribute(this.seed, 4));
-    g.setDrawRange(0, 0);
+    const g = locustGeometry();
+    // Each locust's own wingbeat phase (settled ones fold their wings: the shader reads the flag).
+    const phase = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { phase[i * 2] = this.seed[i * 4 + 3] * 6.283; phase[i * 2 + 1] = 0; }
+    g.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 2).setUsage(THREE.DynamicDrawUsage));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 800 }, uTime: { value: 0 }, uAmt: { value: 0 } },
-      vertexShader: `attribute vec4 aSeed; uniform float uScale; uniform float uTime; varying float vA;
-        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          // Wings catch the light: each speck flickers at its own beat.
-          vA = 0.75 + 0.25 * sin(uTime * (30.0 + aSeed.w * 25.0) + aSeed.z * 40.0);
-          gl_PointSize = max(2.0, (0.2 + aSeed.y * 0.12) * uScale / -mv.z); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform float uAmt; varying float vA;
-        void main(){ vec2 c = gl_PointCoord - 0.5; float d = length(c); float a = smoothstep(0.5, 0.38, d) * uAmt;
-          if (a < 0.02) discard; gl_FragColor = vec4(vec3(0.09, 0.075, 0.04) * vA, a); }`,
-      transparent: true, depthWrite: false,
+      uniforms: { uTime: { value: 0 }, uAmt: { value: 0 } },
+      vertexColors: true,
+      vertexShader: `attribute float aWing; attribute vec2 aPhase; uniform float uTime; varying vec3 vCol; varying float vShade;
+        void main(){
+          vec3 p = position;
+          // Wings beat fast in flight (a blur of amber); settled, they lie folded along the back.
+          float flap = aPhase.y > 0.5 ? -0.15 : sin(uTime * 38.0 + aPhase.x) * 1.0 + 0.2;
+          if (aWing != 0.0) { float a = flap * sign(aWing); float c = cos(a), s = sin(a); p.xy = vec2(p.x * c - (p.y - 0.022) * s, p.x * s + (p.y - 0.022) * c + 0.022); }
+          vec3 n = normalize(mat3(instanceMatrix) * normal);
+          vShade = 0.55 + 0.45 * max(0.0, dot(n, normalize(vec3(0.4, 1.0, 0.3))));
+          vCol = color;
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: `uniform float uAmt; varying vec3 vCol; varying float vShade;
+        void main(){ gl_FragColor = vec4(vCol * vShade, uAmt); }`,
+      transparent: true, depthWrite: true, side: THREE.DoubleSide,
     });
-    this.points = new THREE.Points(g, this.mat);
+    this.points = new THREE.InstancedMesh(g, this.mat, n);
+    this.points.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.points.frustumCulled = false;
     this.points.renderOrder = 15;
+    this.points.count = 0;
+    this.one.set(1, 1, 1);
   }
   get active(): boolean { return this.amt > 0.01 || !!this.swarm; }
-  update(dt: number, swarm: Swarm | null, ground: Ground, scale: number): void {
+  update(dt: number, swarm: Swarm | null, ground: Ground, _scale: number): void {
     if (swarm && swarm !== this.swarm) {
       // A new swarm comes down out of the sky over its middle.
       if (!this.swarm) { this.cx = swarm.x; this.cz = swarm.z; this.cy = 14; this.amt = 0; }
@@ -112,7 +172,7 @@ class LocustCloud {
     this.swarm = swarm;
     const want = swarm ? 1 : 0;
     this.amt += (want - this.amt) * Math.min(1, dt * (swarm ? 1.2 : 0.6));
-    if (!this.active) { this.points.geometry.setDrawRange(0, 0); return; }
+    if (!this.active) { this.points.count = 0; return; }
     this.t += dt;
     const t = this.t, spots = this.lastSpots, nSpots = spots.length / 2;
     // Field to field every few seconds, wandering on the way.
@@ -124,27 +184,47 @@ class LocustCloud {
       this.cz += (tz - this.cz) * e;
     }
     const gy = ground(this.cx, this.cz);
-    // Settled low over the crops; rising away as it goes.
-    const fly = swarm ? gy + 1.6 : this.cy + dt * 4;
+    // Low over the crops; rising away as it goes.
+    const fly = swarm ? gy + 1.3 : this.cy + dt * 4;
     this.cy += (fly - this.cy) * Math.min(1, dt * (swarm ? 0.9 : 3));
-    const spread = 3.6 + Math.sin(t * 0.9) * 0.8;
-    const p = this.pos, s = this.seed;
+    const s = this.seed, phase = this.points.geometry.getAttribute('aPhase') as THREE.InstancedBufferAttribute;
+    // Grown a little when the camera is far, so a swarm still reads as insects and not dust.
+    const size = 0.95;
     for (let i = 0; i < this.n; i++) {
-      const a = s[i * 4] * 6.283 + t * (0.6 + s[i * 4 + 1] * 1.6) * (i % 2 ? 1 : -1);
-      const rr = spread * Math.sqrt(s[i * 4 + 2]) * (1 + 0.35 * Math.sin(t * 1.7 + s[i * 4 + 3] * 9));
-      // A few in five crawl and hop on the crops beneath; the rest billow above.
-      const low = i % 5 === 0;
-      p[i * 3] = this.cx + Math.cos(a) * rr * (low ? 1.4 : 1);
-      p[i * 3 + 2] = this.cz + Math.sin(a) * rr * (low ? 1.4 : 1);
-      p[i * 3 + 1] = low && swarm ? gy + 0.25 + Math.abs(Math.sin(t * 3 + s[i * 4 + 3] * 20)) * 0.4
-        : this.cy + (s[i * 4 + 3] - 0.5) * 2.4 + Math.sin(t * 2.3 + s[i * 4] * 12) * 0.6;
+      const s0 = s[i * 4], s1 = s[i * 4 + 1], s2 = s[i * 4 + 2], s3 = s[i * 4 + 3];
+      // A third have landed on the crops (wings folded, now and then a hop); the rest fly in
+      // streams: each band circles at its own height and speed, swelling and thinning.
+      const landed = !!swarm && i % 3 === 0;
+      const band = Math.floor(s1 * 4), dir = band % 2 ? 1 : -1, speed = 0.35 + band * 0.12;
+      const a = s0 * 6.283 + t * speed * dir;
+      const r = (1.2 + band * 0.9 + s2 * 1.2) * (1 + 0.25 * Math.sin(t * 0.8 + band * 2 + s0 * 3));
+      let x: number, y: number, z: number, heading: number, pitch = 0, bank = 0;
+      if (landed) {
+        const la = s0 * 6.283 + s3, lr = 4.5 * Math.sqrt(s2);
+        x = this.cx + Math.cos(la) * lr; z = this.cz + Math.sin(la) * lr;
+        const hop = Math.max(0, Math.sin(t * 1.3 + s3 * 30) - 0.93) * 6;
+        y = ground(x, z) + 0.3 + hop * 0.25;
+        heading = s3 * 6.283;
+      } else {
+        x = this.cx + Math.cos(a) * r + Math.sin(t * 1.9 + s3 * 11) * 0.25;
+        z = this.cz + Math.sin(a) * r + Math.cos(t * 1.6 + s0 * 13) * 0.25;
+        y = this.cy + (band - 1.5) * 0.45 + (s2 - 0.5) * 0.6 + Math.sin(t * 2.4 + s0 * 17) * 0.18;
+        // Nose along the way it's flying round the band, banked into the turn.
+        heading = Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir);
+        bank = dir * 0.35;
+        pitch = Math.cos(t * 2.4 + s0 * 17) * 0.25;
+      }
+      this.e.set(pitch, heading, bank, 'YXZ');
+      this.q.setFromEuler(this.e);
+      this.m.compose(this.v.set(x, y, z), this.q, this.one.setScalar(size * (0.85 + s2 * 0.3)));
+      this.points.setMatrixAt(i, this.m);
+      phase.setY(i, landed ? 1 : 0);
     }
-    const attr = this.points.geometry.getAttribute('position') as THREE.BufferAttribute;
-    attr.needsUpdate = true;
-    this.points.geometry.setDrawRange(0, this.n);
+    this.points.count = this.n;
+    this.points.instanceMatrix.needsUpdate = true;
+    phase.needsUpdate = true;
     this.mat.uniforms.uTime.value = t;
     this.mat.uniforms.uAmt.value = Math.min(1, this.amt * 1.3);
-    this.mat.uniforms.uScale.value = scale;
   }
   /** Where the swarm is now (for its sound to follow). */
   get centre(): { x: number; z: number } { return { x: this.cx, z: this.cz }; }
@@ -162,7 +242,7 @@ export class MiracleFX {
   private dust = new Particles(700, 0x8a7356, 1);
   private healGlow = new GroundGlow(0xffc85a);
   private harvestGlow = new GroundGlow(0xb8f06a, true);
-  private locusts = new LocustCloud(900);
+  private locusts = new LocustCloud(320);
   private heal = { x: 0, z: 0, r: 0, t: 0, len: 1 };
   private harvest = { x: 0, z: 0, r: 0, t: 0, len: 2.2 };
   private quake = { x: 0, z: 0, r: 0, t: 0, len: 1 };

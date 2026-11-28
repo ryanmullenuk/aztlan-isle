@@ -204,9 +204,16 @@ function artRect(img: HTMLImageElement): { x: number; y: number; w: number; h: n
 }
 
 /** Title lettering boxes in each artwork, as fractions of the image. */
+/** Which of the three artworks is showing: the tall poster, the in-between one, or the wide one. */
+type Art = 'portrait' | 'desktop' | 'duo';
+function artOf(img: HTMLImageElement): Art {
+  return img.currentSrc.includes('splash-desktop') ? 'desktop' : img.currentSrc.includes('splash-duo') ? 'duo' : 'portrait';
+}
+
 const TITLE = {
   portrait: { x0: 0.11, x1: 0.89, y0: 0.157, y1: 0.26, mask: './ui/title-mask.png?v=2' },
   desktop: { x0: 0.33, x1: 0.673, y0: 0.13, y1: 0.305, mask: './ui/title-mask-desktop.png?v=2' },
+  duo: { x0: 0.19, x1: 0.8, y0: 0.135, y1: 0.265, mask: './ui/title-mask-duo.png?v=1' },
 };
 
 class TitleShimmer {
@@ -224,7 +231,7 @@ class TitleShimmer {
   private sweep(): void {
     const el = this.el!, band = this.band!, img = this.img!;
     const r = artRect(img);
-    const t = img.currentSrc.includes('splash-desktop') ? TITLE.desktop : TITLE.portrait;
+    const t = TITLE[artOf(img)];
     if (r) {
       const mask = `url("${new URL(t.mask, document.baseURI).href}")`;
       el.style.setProperty('mask-image', mask);
@@ -263,7 +270,7 @@ class TitleShimmer {
  * each, measured from the artwork) so an eyelid can close over them.
  */
 type Eye = [x: number, y: number, w: number, h: number, skin: string];
-const FIGURES: Record<'portrait' | 'desktop', { box: { x: number; y: number; w: number; h: number }; head: number; eyes: Eye[] }[]> = {
+const FIGURES: Record<Art, { box: { x: number; y: number; w: number; h: number }; head: number; eyes: Eye[] }[]> = {
   portrait: [
     { box: { x: 0.44, y: 0.48, w: 0.3306, h: 0.3346 }, head: 0.1254 / 0.3346, eyes: [[0.4875, 0.6573, 0.032, 0.0517, '#f88411'], [0.6352, 0.6401, 0.0285, 0.0603, '#fb8e1f']] },
     { box: { x: 0.1659, y: 0.5135, w: 0.3106, h: 0.3049 }, head: 0.1259 / 0.3049, eyes: [[0.6402, 0.6288, 0.0341, 0.0515, '#fd890c'], [0.7898, 0.6094, 0.0303, 0.0472, '#fc8f0d']] },
@@ -271,6 +278,11 @@ const FIGURES: Record<'portrait' | 'desktop', { box: { x: number; y: number; w: 
   desktop: [
     { box: { x: 0.2087, y: 0.3146, w: 0.1352, h: 0.5877 }, head: 0.1945 / 0.5877, eyes: [[0.5708, 0.7104, 0.0221, 0.0492, '#fa7c22'], [0.677, 0.6831, 0.0221, 0.0492, '#f88c2e']] },
     { box: { x: 0.0993, y: 0.3783, w: 0.122, h: 0.5122 }, head: 0.1977 / 0.5122, eyes: [[0.7034, 0.629, 0.0196, 0.0484, '#f07e29'], [0.7941, 0.6, 0.0147, 0.046, '#f38d41']] },
+  ],
+  // The in-between artwork (1040 x 1512): each box is just the face (head 1), measured from the picture.
+  duo: [
+    { box: { x: 270 / 1040, y: 850 / 1512, w: 60 / 1040, h: 80 / 1512 }, head: 1, eyes: [[0.3333, 0.425, 0.0833, 0.0875, '#f9791c'], [0.6417, 0.3625, 0.0667, 0.0875, '#f88c17']] },
+    { box: { x: 145 / 1040, y: 885 / 1512, w: 55 / 1040, h: 75 / 1512 }, head: 1, eyes: [[0.4091, 0.4867, 0.0727, 0.1067, '#f9791d'], [0.6818, 0.4267, 0.0727, 0.0933, '#fa8a22']] },
   ],
 };
 
@@ -305,7 +317,7 @@ class Figures {
   private place(): void {
     const root = this.root!, img = this.img!, r = artRect(img);
     if (!r) return;
-    const which = img.currentSrc.includes('splash-desktop') ? 'desktop' : 'portrait';
+    const which = artOf(img);
     if (this.set !== which) {
       this.set = which;
       // Each lid is a little bigger than the eye it covers, placed in the head's own frame.

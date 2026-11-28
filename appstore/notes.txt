@@ -1,0 +1,5 @@
+Aztlan Isle is a single-player island-building game. No account or sign-in is needed, and there are no ads or in-app purchases. The island is saved on the device.
+
+To play: tap Play, wait for the first two settlers to land, then place the campfire where you want the village. A short tutorial guides the first buildings.
+
+The app runs full screen on iPhone and on iPhone Duo, both folded and open.

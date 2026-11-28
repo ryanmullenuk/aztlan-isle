@@ -67,13 +67,10 @@ const STAR_SVG = `<svg viewBox="0 0 48 48" aria-hidden="true"><circle class="nb-
 
 const TICK_SVG = `<svg viewBox="0 0 48 48" aria-hidden="true"><circle class="nb-tick-ring" cx="24" cy="24" r="20"/><path class="nb-tick-mark" d="M14.5 24.5l6.5 6.5 13-14"/></svg>`;
 
-/** Scale a single-line element's font down until its text fits its box (to 80% at most). */
-function fitLine(t: HTMLElement): void {
-  t.style.fontSize = '';
-  if (!t.textContent || !t.clientWidth) return;
-  const base = parseFloat(getComputedStyle(t).fontSize);
-  for (let k = 1; k <= 4 && t.scrollWidth > t.clientWidth + 1; k++) t.style.fontSize = `${base * (1 - k * 0.05)}px`;
-}
+/** Banner widths tried in turn until the words fit (px; never wider than the screen allows). */
+const NOTICE_WIDTHS = [440, 500, 560, 620];
+/** Taller frames tried after that (the artwork is 1200 × 400). */
+const NOTICE_TALLER = [440, 480, 520, 570, 620, 680, 750, 830, 920];
 
 export class NoticeBanner {
   private queue: Notice[] = [];
@@ -137,6 +134,33 @@ export class NoticeBanner {
     return this.queue.length + (this.showing ? 1 : 0);
   }
 
+  /**
+   * Make the words fit the frame's dark centre, never cutting them short: first let the banner grow
+   * a size (the frame keeps its shape, so a wider banner is a taller one too), then let it stand
+   * taller, then ease the type down a little; at the very last, taller again until everything shows.
+   */
+  private fit(): void {
+    const body = this.el.querySelector('.nb-body') as HTMLElement, text = this.el.querySelector('.nb-text') as HTMLElement;
+    const parts = [this.title, this.line, this.benefit];
+    // Overflowing the dark centre, or a word wider than its line: never cut short, so it must grow.
+    const over = () => text.scrollHeight > body.clientHeight + 1 || parts.some((t) => !t.hidden && t.scrollWidth > t.clientWidth + 1);
+    for (const t of parts) t.style.fontSize = '';
+    this.el.style.aspectRatio = '';
+    for (const w of NOTICE_WIDTHS) {
+      this.el.style.width = `min(${w}px, 94vw)`;
+      if (!over()) return;
+    }
+    // Still too much (a narrow phone): let the frame stand taller (its gold ends stretch a little).
+    for (const h of NOTICE_TALLER) {
+      this.el.style.aspectRatio = `1200 / ${h}`;
+      if (!over()) return;
+    }
+    // Then smaller type (to 80%), and if even that is not enough, taller again until it all shows.
+    const base = parts.map((t) => parseFloat(getComputedStyle(t).fontSize));
+    for (let k = 1; k <= 7 && over(); k++) parts.forEach((t, j) => { t.style.fontSize = `${base[j] * (1 - k * 0.03)}px`; });
+    for (let h = 960; h <= 2400 && over(); h += 80) this.el.style.aspectRatio = `1200 / ${h}`;
+  }
+
   private next(): void {
     const n = this.queue.shift();
     if (!n) {
@@ -150,8 +174,6 @@ export class NoticeBanner {
     this.benefit.textContent = n.benefit ?? '';
     this.benefit.hidden = !n.benefit;
     this.icon.innerHTML = n.icon === 'star' ? STAR_SVG : TICK_SVG;
-    // Longer news may run onto a second line.
-    this.line.classList.toggle('wrap', !n.benefit && n.line.length > 48);
     // News about a place: tapping the banner goes there.
     this.el.classList.toggle('nb-click', !!n.onClick);
     this.el.onclick = n.onClick ? () => { n.onClick!(); this.el.classList.remove('nb-click'); this.el.onclick = null; } : null;
@@ -161,11 +183,9 @@ export class NoticeBanner {
     if (n.image) this.image.src = n.image;
     else this.image.removeAttribute('src');
     document.body.classList.add('notice-showing');
-    // Long names: shrink a line's type until it fits (never below 80%) before resorting to "…".
-    for (const t of [this.title, this.line, this.benefit]) {
-      if (t.classList.contains('wrap')) t.style.fontSize = '';
-      else fitLine(t);
-    }
+    this.fit();
+    // The toasts beneath make way for however tall the banner turned out.
+    document.body.style.setProperty('--nb-space', `${Math.round(this.el.offsetTop + this.el.offsetHeight)}px`);
     // Restart the entrance animations (shimmer, tick) for every notice.
     this.el.classList.remove('nb-in', 'nb-out');
     void this.el.offsetWidth;

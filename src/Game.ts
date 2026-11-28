@@ -99,6 +99,7 @@ import { Passings } from './economy/Passings';
 import { Devotion, DEVOTION } from './economy/Devotion';
 import { Bathing, BATHE, freshWater } from './ai/Bathing';
 import { BloodClouds } from './render/BloodCloud';
+import { applyCameraLayout } from './ui/cameraCorner';
 import { AncestorNight } from './economy/AncestorNight';
 import { LanternNight } from './economy/LanternNight';
 import { MONKEY_BASE } from './entities/Monkeys';
@@ -139,6 +140,8 @@ export function appViewport(): [number, number] {
   document.documentElement.classList.toggle('standalone-app', standalone);
   document.documentElement.style.setProperty('--app-h', `${h}px`);
   document.documentElement.style.setProperty('--overscan', `${overscan}px`);
+  // Controls make room for a camera in a screen corner (the iPhone Duo) without pushing the rest off-centre.
+  applyCameraLayout();
   return [w, h];
 }
 
