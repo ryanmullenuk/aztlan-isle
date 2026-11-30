@@ -9,7 +9,7 @@ function setup() {
   const dom = new JSDOM('<body><button id="gear">Settings</button><div id="hud"></div></body>', {url:'https://aztlan.test'});
   Object.assign(globalThis, {document:dom.window.document, window:dom.window, localStorage:dom.window.localStorage});
   const game:any = { settings:(Game.prototype as any).loadSettings('medium'), islandName:'Aztlan',
-    eco:{godMode:false}, setIslandName(name:string){this.islandName=name;return {};},
+    eco:{godMode:false}, fullIsland:{unlocked:true, owned:true, canBuy:false, busy:false, price:'£3.99', onChange(){}}, pearlShop:{canBuy:false}, setIslandName(name:string){this.islandName=name;return {};},
     applySettings(){localStorage.setItem(SAVE.settingsKey,JSON.stringify(this.settings));},
     save(){this.saved=true;}, newIsland(sandbox=false,type='classic'){this.newMode=sandbox?'sandbox':'normal';this.newType=type;} };
   const ui:any=Object.create(UI.prototype);
@@ -111,4 +111,6 @@ test('Sandbox and Instant Build only unlock through the GODMODE island name',{sk
  game.islandName=' godmode ';ui.updateIslandName();assert.equal(hidden(),false);assert.equal(instant.disabled,false);assert.equal(offersSandbox(),true);
  game.islandName='Aztlan';ui.updateIslandName();assert.ok(hidden());assert.ok(instant.disabled);assert.equal(offersSandbox(),false);
  game.islandName='GODMODE';ui.syncSettingsControls();assert.equal(hidden(),false);
+ // GODMODE is part of the Full Island: without it, the name alone opens nothing.
+ game.fullIsland.unlocked=false;ui.syncSettingsControls();assert.ok(hidden());assert.equal(offersSandbox(),false);
 });
