@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 /// the module scripts load and the saved island (localStorage) persists between launches.
 final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDelegate {
     private var webView: WKWebView!
+    /// The Full Island purchase (StoreKit), answering the page's "store" messages.
+    private let store = IslandStore()
 
     override func loadView() {
         let config = WKWebViewConfiguration()
@@ -21,8 +23,10 @@ final class GameViewController: NSViewController, WKNavigationDelegate, WKUIDele
         config.userContentController.add(IslandFileHandler(self), name: "islandFile")
         config.userContentController.add(HapticHandler(), name: "haptic")
         config.userContentController.add(PhotoHandler(self), name: "photo")
+        config.userContentController.addScriptMessageHandler(store, contentWorld: .page, name: "store")
 
         webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900), configuration: config)
+        store.webView = webView
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsMagnification = false

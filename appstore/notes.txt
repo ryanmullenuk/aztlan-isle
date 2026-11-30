@@ -1,4 +1,8 @@
-Aztlan Isle is a single-player island-building game. No account or sign-in is needed, and there are no ads or in-app purchases. The island is saved on the device.
+Aztlan Isle is a single-player island-building game. No account or sign-in is needed and there are no ads. The island is saved on the device.
+
+The game is free to start. One non-consumable in-app purchase, the Full Island (games.redhead.aztlanisle.fullisland), opens every settlement stage after Village. To reach the offer quickly: tap any building marked "Full Island" in the Build menu, or open Settings → Full Island. Restore purchases is in Settings → Full Island.
+
+There are also three optional consumable pearl packs (games.redhead.aztlanisle.pearls.small, .medium, .large). Pearls are also earned in play, and every pearl price has a Belief alternative except rushing a build and rare goods at the Trade Dock. The pearl shop appears shortly after the game opens and can be closed; it is also under Power → + and Settings → Full Island → Get pearls.
 
 To play: tap Play, wait for the first two settlers to land, then place the campfire where you want the village. A short tutorial guides the first buildings.
 

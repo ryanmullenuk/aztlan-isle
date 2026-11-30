@@ -107,7 +107,7 @@ export class Powers {
   bless(x: number, z: number): void {
     const farms = this.bld.list.filter((f) => f.complete && isFarm(f.key)).filter((f) => Math.hypot(f.x - x, f.z - z) < POWERS.bless.radius + 2);
     if (!farms.length) return this.notify('No farms here to bless.', 'warn');
-    if (!this.eco.spend({ wood: 0, stone: 0, belief: POWERS.bless.cost })) return this.notify('Not enough Belief.', 'warn');
+    if (!this.eco.payPower(POWERS.bless.cost, POWERS.bless.pearls)) return this.notify(`Not enough Belief or pearls: needs ${POWERS.bless.cost} Belief or ${POWERS.bless.pearls} pearls.`, 'warn');
     for (const f of farms) {
       f.blessTimer = POWERS.bless.duration;
       for (let k = 0; k < 40; k++) this.spark(f.x + (this.rnd() - 0.5) * f.w, f.y + 0.2, f.z + (this.rnd() - 0.5) * f.d);
@@ -118,7 +118,7 @@ export class Powers {
 
   summonRain(): void {
     if (this.state !== 'clear') return this.notify('It is already raining.', 'warn');
-    if (!this.eco.spend({ wood: 0, stone: 0, belief: POWERS.rain.cost })) return this.notify('Not enough Belief.', 'warn');
+    if (!this.eco.payPower(POWERS.rain.cost, POWERS.rain.pearls)) return this.notify(`Not enough Belief or pearls: needs ${POWERS.rain.cost} Belief or ${POWERS.rain.pearls} pearls.`, 'warn');
     this.state = 'rain';
     this.timer = POWERS.rain.duration;
     this.notify('Rain falls on the island.');
@@ -127,7 +127,7 @@ export class Powers {
 
   calm(): void {
     if (this.state !== 'storm') return this.notify('There is no storm to calm.', 'warn');
-    if (!this.eco.spend({ wood: 0, stone: 0, belief: POWERS.calm.cost })) return this.notify('Not enough Belief.', 'warn');
+    if (!this.eco.payPower(POWERS.calm.cost, POWERS.calm.pearls)) return this.notify(`Not enough Belief or pearls: needs ${POWERS.calm.cost} Belief or ${POWERS.calm.pearls} pearls.`, 'warn');
     this.notify('The storm is calmed. The people rejoice.');
     this.onKindness?.('calm');
     this.endWeather(true);

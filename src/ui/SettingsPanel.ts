@@ -14,10 +14,12 @@ export function settingsMarkup(): string {
       <div class="settings-row settings-name"><label for="settings-island-name">Island name</label><span class="settings-name-edit"><input id="settings-island-name" type="text" maxlength="32" spellcheck="false" autocomplete="off" data-n="name"><button type="button" class="settings-random" data-a="rename" title="Pick a random island name" aria-label="Pick a random island name">${ICONS.o_new}</button></span></div>
       ${action('save', 'Save island', 'o_save')}${action('copy', 'Copy island', 'o_link')}${action('load', 'Load island', 'o_save')}
       <p class="settings-note">Progress autosaves. Copy island creates a file you can share or keep.</p>
+      <h2>Full Island</h2><div class="settings-full-island" data-full-island></div>
       <h2>Help</h2>${action('help', 'How to play', 'o_help')}${action('tutorial', 'Tutorial', 'o_tutorial')}
       <div class="godrow hidden"><h2>Testing</h2>
         <label class="settings-row settings-switch-row testrow"><span>God mode<small>Unlimited resources and no dangers on this island</small></span><input type="checkbox" role="switch" data-t="god"></label>
         <label class="settings-row settings-switch-row"><span>Instant building</span><input type="checkbox" role="switch" data-k="instantBuild"></label>
+        <label class="settings-row settings-switch-row testrow"><span>Full Island<small>Every stage open without buying; turn off to try the unlock</small></span><input type="checkbox" role="switch" data-k="testFullIsland"></label>
         <label class="settings-row settings-select-row testrow"><span>Time of day<small>Hold the clock for testing and screenshots</small></span><select data-t="time" aria-label="Time of day"><option value="">Normal</option><option value="dawn">Always dawn</option><option value="day">Always day</option><option value="dusk">Always dusk</option><option value="night">Always night</option></select></label>
         <div class="settings-row testrow"><label for="settings-add-count">Add islanders</label><span class="settings-add"><input id="settings-add-count" type="number" inputmode="numeric" min="1" max="100" value="10" data-t="count" aria-label="How many islanders"><button type="button" class="settings-add-btn" data-t="add">Add</button></span></div>
         <p class="settings-note testrow">Testing tools are for play-testing only and are not in the released game.</p>

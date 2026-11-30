@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		A1C0DE000000000000000001 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000000002 /* AppDelegate.swift */; };
 		A1C0DE000000000000000003 /* GameViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000000004 /* GameViewController.swift */; };
+		A1C0DE0000000000000000B2 /* IslandStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000B1 /* IslandStore.swift */; };
 		A1C0DE000000000000000005 /* GameSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000000006 /* GameSchemeHandler.swift */; };
 		A1C0DE000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000000008 /* Assets.xcassets */; };
 		A1C0DE000000000000000009 /* dist in Resources */ = {isa = PBXBuildFile; fileRef = A1C0DE00000000000000000A /* dist */; };
@@ -17,6 +18,7 @@
 /* Begin PBXFileReference section */
 		A1C0DE000000000000000002 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		A1C0DE000000000000000004 /* GameViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameViewController.swift; sourceTree = "<group>"; };
+		A1C0DE0000000000000000B1 /* IslandStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = IslandStore.swift; path = ../../ios/App/App/IslandStore.swift; sourceTree = "<group>"; };
 		A1C0DE000000000000000006 /* GameSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSchemeHandler.swift; sourceTree = "<group>"; };
 		A1C0DE000000000000000008 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A1C0DE00000000000000000A /* dist */ = {isa = PBXFileReference; lastKnownFileType = folder; name = dist; path = ../dist; sourceTree = SOURCE_ROOT; };
@@ -50,6 +52,7 @@
 			children = (
 				A1C0DE000000000000000002 /* AppDelegate.swift */,
 				A1C0DE000000000000000004 /* GameViewController.swift */,
+				A1C0DE0000000000000000B1 /* IslandStore.swift */,
 				A1C0DE000000000000000006 /* GameSchemeHandler.swift */,
 				A1C0DE000000000000000008 /* Assets.xcassets */,
 				A1C0DE00000000000000000B /* Info.plist */,
@@ -138,6 +141,7 @@
 			files = (
 				A1C0DE000000000000000001 /* AppDelegate.swift in Sources */,
 				A1C0DE000000000000000003 /* GameViewController.swift in Sources */,
+				A1C0DE0000000000000000B2 /* IslandStore.swift in Sources */,
 				A1C0DE000000000000000005 /* GameSchemeHandler.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -241,7 +245,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/AztlanIsle.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 70;
+				CURRENT_PROJECT_VERSION = 71;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -266,7 +270,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/AztlanIsle.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 70;
+				CURRENT_PROJECT_VERSION = 71;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;

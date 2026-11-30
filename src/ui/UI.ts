@@ -1,5 +1,7 @@
 import { AZ_CORNERS, AZ_LEAVES } from './aztecKit';
-import { STAGES, TITLES } from '../economy/Progression';
+import { STAGES, TITLES, FULL_ISLAND_LOCK } from '../economy/Progression';
+import { FULL_ISLAND } from '../economy/FullIsland';
+import { PEARL_PACKS, PEARL_BONUS } from '../economy/PearlShop';
 import { HOUSE_STYLES, isHouseStyle, type HouseStyle } from '../buildings/models';
 import { buildingOperational } from '../buildings/BuildingCondition';
 import { fireBuildingCard } from './FireBuildingCard';
@@ -29,7 +31,7 @@ import { CONDITION_LABEL, ROLE_LABEL, type Islander } from '../entities/Islander
 import { islanderLine } from './islanderLines';
 import { ISLAND_TYPES, type IslandType } from '../world/generator';
 import { PhotoMode } from './PhotoMode';
-import { GameDialog, type PopupMode } from './GameDialog';
+import { GameDialog, type PopupMode, type DialogAction } from './GameDialog';
 import { FirstTips, TipCard } from './FirstTips';
 import { islandMood } from '../economy/Mood';
 import { GOD_NAME, randomIslandName } from '../world/names';
@@ -41,7 +43,7 @@ import { tradeBoatsAt } from '../entities/Trade';
 import { Research } from '../economy/Research';
 import { Forecaster } from '../economy/Forecast';
 import { BUILD_MENU, GARDEN_TOOLS, PAINT_TOOLS, TERRAIN_TOOLS, TOOLBAR, TOOLS, ToolId, miracleTool } from './tools';
-import { MIRACLES, MIRACLE_IDS, miracleCost, miracleThreshold, pathAmount, unlockText, waitText, type MiracleId } from '../economy/Miracles';
+import { MIRACLES, MIRACLE_IDS, miracleCost, miraclePearls, miracleThreshold, pathAmount, unlockText, waitText, type MiracleId } from '../economy/Miracles';
 import { GARDEN } from '../vegetation/Garden';
 
 /** A building's price as icons and amounts. */
@@ -272,7 +274,7 @@ export class UI {
   }
 
   private godOptionsUnlocked(): boolean {
-    return TEST_TOOLS || this.game.islandName.trim().toUpperCase() === GOD_NAME;
+    return TEST_TOOLS || (this.game.islandName.trim().toUpperCase() === GOD_NAME && !!this.game.fullIsland?.unlocked);
   }
 
   private syncGodOptions(): void {
@@ -402,7 +404,7 @@ export class UI {
       if (!item) return;
       const key = item.dataset.build as BuildingKey;
       const reason = this.game.buildings.constructionRequirement(key);
-      if (reason) this.toast(reason, 'warn');
+      if (reason) this.blocked(reason);
       else this.game.startPlacing(key);
     };
     this.tl.append(this.goalToggle, this.goalList);
@@ -591,6 +593,181 @@ export class UI {
   /** Pop-ups in the middle of the screen (see GameDialog). */
   dialog!: GameDialog;
   /** Announce something in the banner (not while the interface is hidden; see GameDialog.newsOnly). */
+  /** A building can't be built yet: the Full Island offers itself; anything else is a warning. */
+  private blocked(reason: string): void {
+    if (reason === FULL_ISLAND_LOCK) this.offerFullIsland(false);
+    else this.toast(reason, 'warn');
+  }
+
+  /**
+   * The Full Island pop-up: what it opens and its price. `atGate` when the village has done
+   * everything for its next title and is waiting for it; otherwise the player tapped a locked thing.
+   */
+  offerFullIsland(atGate: boolean): void {
+    const g = this.game, fi = g.fullIsland;
+    if (fi.unlocked) return;
+    const next = STAGES[FULL_ISLAND.freeStage] ?? 'Healthy village';
+    const opens = 'wells and healers, the pyre and the Ancestor Altar, the market and the Great Hall, temples and the Great Pyramid, Tlatoani’s Palace and the island’s wonders';
+    const body = (atGate
+      ? `${g.islandName} has done everything it needs to become a ${next}. `
+      : `This is part of the Full Island. `)
+      + (fi.canBuy
+        ? `The Full Island opens every stage after Village: ${opens}. One purchase, yours for good on this Apple Account.`
+        : `The browser edition stops at Village. The Aztlan Isle app for iPhone, iPad and Mac opens every stage after it: ${opens}.`);
+    const actions: DialogAction[] = fi.canBuy
+      ? [{ label: `Unlock for ${fi.price}`, primary: true, run: () => void this.buyFullIsland() },
+         { label: 'Restore purchase', run: () => void this.restoreFullIsland() },
+         { label: 'Not now' }]
+      : [{ label: 'Get it on the App Store', primary: true, run: () => { window.open(FULL_ISLAND.appStoreUrl, '_blank', 'noopener'); } },
+         { label: 'Not now' }];
+    this.dialog.push({ icon: 'star', kicker: 'Full Island', title: atGate ? `Ready to become a ${next}` : 'Unlock the whole island', body, benefit: 'No ads, no timers: just the rest of your island', important: true, always: !atGate, art: null, actions });
+  }
+
+  async buyFullIsland(): Promise<void> {
+    const msg = await this.game.fullIsland.buy();
+    if (msg) this.toast(msg, 'warn');
+  }
+
+  async restoreFullIsland(): Promise<void> {
+    const fi = this.game.fullIsland, had = fi.owned;
+    const msg = await fi.restore();
+    if (msg && !(fi.owned && !had)) this.toast(msg, fi.owned ? 'info' : 'warn');
+  }
+
+  /** Bought, restored, refunded or the price arrived: refresh what shows it. */
+  onFullIslandChange(): void {
+    const fi = this.game.fullIsland;
+    const box = this.settings?.querySelector<HTMLElement>('[data-full-island]');
+    if (box) {
+      const status = fi.owned ? 'Unlocked. Thank you for supporting Aztlan Isle!' : fi.unlocked ? 'Open for testing (not bought).' : fi.canBuy ? `Every settlement stage after Village, one purchase: ${fi.price}.` : 'The browser edition stops at Village. The full game is in the Aztlan Isle app.';
+      const buy = fi.unlocked ? '' : fi.canBuy ? `<button type="button" class="settings-action" data-fi="buy"${fi.busy ? ' disabled' : ''}><span class="settings-action-icon" aria-hidden="true">${ICONS.o_new}</span><span>Unlock the Full Island · ${fi.price}</span><span class="settings-chevron" aria-hidden="true">›</span></button>` : `<button type="button" class="settings-action" data-fi="store"><span class="settings-action-icon" aria-hidden="true">${ICONS.o_link}</span><span>Get it on the App Store</span><span class="settings-chevron" aria-hidden="true">›</span></button>`;
+      const restore = fi.canBuy && !fi.owned ? `<button type="button" class="settings-action" data-fi="restore"${fi.busy ? ' disabled' : ''}><span class="settings-action-icon" aria-hidden="true">${ICONS.o_save}</span><span>Restore purchases</span><span class="settings-chevron" aria-hidden="true">›</span></button>` : '';
+      const pearls = this.game.pearlShop?.canBuy ? `<button type="button" class="settings-action" data-fi="pearls"><span class="settings-action-icon" aria-hidden="true">${icon('pearls')}</span><span>Get pearls · +${Math.round(PEARL_BONUS * 100)}% bonus</span><span class="settings-chevron" aria-hidden="true">›</span></button>` : '';
+      box.innerHTML = `<p class="settings-note">${status}</p>${buy}${restore}${pearls}`;
+    }
+    this.syncGodOptions();
+    this.updateIslandName();
+    this.infoKey = '';
+  }
+
+  private pearlAd: HTMLElement | null = null;
+  private pearlPick = PEARL_PACKS[1].id;
+
+  /**
+   * The pearl advert at launch: the poster itself (its third line, about decorations the game
+   * doesn't have, covered with one it does). Tapping it opens the pearl shop; × closes it. Waits
+   * until the island is in view and nothing else is showing.
+   */
+  showPearlAd(atLaunch: boolean): void {
+    const g = this.game, shop = g.pearlShop;
+    if (!shop.canBuy || this.pearlAd) return;
+    if (!atLaunch) return this.showPearlShop();
+    // Not over a new player's first steps, nor over another pop-up (try again shortly).
+    if (this.tutorialOpen || g.awaitingFire || g.introFollow) return;
+    if (this.dialog.showing || !this.settings.classList.contains('hidden')) { setTimeout(() => this.showPearlAd(true), 4000); return; }
+    const wrap = el('div', 'gd-backdrop pearl-poster');
+    const sparkle = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6z" fill="currentColor"/></svg>';
+    wrap.innerHTML = `<div class="pp-frame" role="dialog" aria-modal="true" aria-label="Get pearls">
+      <button type="button" class="pp-open" data-a="open" aria-label="Get pearls: open the pearl shop">
+        <img src="./ui/pearl-ad.webp?v=1" alt="">
+        <span class="pp-line" aria-hidden="true">Trade for rare goods</span>
+        <span class="pp-glow" aria-hidden="true"></span>
+        <span class="pp-sheen" aria-hidden="true"></span>
+        ${[1, 2, 3, 4, 5, 6].map((k) => `<span class="pa-spark ps${k}" aria-hidden="true">${sparkle}</span>`).join('')}
+      </button>
+      <button type="button" class="pa-close pp-close" data-a="close" aria-label="Close">${ICONS.close}</button>
+    </div>`;
+    const close = () => { wrap.classList.add('gd-out'); this.pearlAd = null; setTimeout(() => wrap.remove(), 220); };
+    wrap.onclick = (e) => {
+      const t = e.target as HTMLElement;
+      if (t === wrap || t.closest('[data-a="close"]')) return close();
+      if (t.closest('[data-a="open"]')) { close(); setTimeout(() => this.showPearlShop(), 230); }
+    };
+    wrap.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    this.pearlAd = wrap;
+    this.root.appendChild(wrap);
+    void wrap.offsetWidth;
+    wrap.classList.add('gd-in');
+    wrap.querySelector<HTMLElement>('[data-a="open"]')?.focus();
+  }
+
+  /**
+   * The pearl shop, in the game's carved pop-up: what pearls are for, the three packs (each its
+   * normal amount crossed out and the 25% bonus amount beside it) and a shining BUY PEARLS.
+   */
+  showPearlShop(): void {
+    const shop = this.game.pearlShop;
+    if (!shop.canBuy || this.pearlAd) return;
+    const wrap = el('div', 'gd-backdrop pearl-ad');
+    const perks = [['upgrade', 'Speed up construction'], ['m_rainbow', 'Call powers and miracles'], ['pearls', 'Trade for rare goods']]
+      .map(([ic, t]) => `<li><span class="pa-perk-ic">${ICONS[ic] ?? icon(ic)}</span>${t}</li>`).join('');
+    wrap.innerHTML = `<div class="gd-card az-plate pa-card" role="dialog" aria-modal="true" aria-labelledby="pa-title">
+      ${AZ_CORNERS}
+      <div class="gd-emblem" aria-hidden="true">${AZ_LEAVES}<span class="gd-medal pa-medal">${icon('pearls')}</span></div>
+      <button type="button" class="pa-close" data-a="close" aria-label="Close">${ICONS.close}</button>
+      <div class="gd-kicker az-rule"><span>Pearl shop</span></div>
+      <div class="pa-title" id="pa-title">Get pearls!</div>
+      <div class="pa-bonus">+${Math.round(PEARL_BONUS * 100)}% bonus pearls in every pack</div>
+      <ul class="pa-perks">${perks}</ul>
+      <div class="pa-packs" role="radiogroup" aria-label="Pearl packs"></div>
+      <button type="button" class="pa-buy" data-a="buy"><span>BUY PEARLS</span><b aria-hidden="true">›</b></button>
+      <div class="pa-note">Pearls are added to your island. Purchases are made with your Apple Account.</div>
+    </div>`;
+    const close = () => { wrap.classList.add('gd-out'); this.pearlAd = null; setTimeout(() => wrap.remove(), 220); };
+    wrap.onclick = async (e) => {
+      const t = e.target as HTMLElement;
+      if (t === wrap || t.closest('[data-a="close"]')) return close();
+      const p = t.closest<HTMLButtonElement>('[data-pack]');
+      if (p) { this.pearlPick = p.dataset.pack!; this.renderPearlPacks(); return; }
+      if (t.closest('[data-a="buy"]')) {
+        const pack = PEARL_PACKS.find((k) => k.id === this.pearlPick) ?? PEARL_PACKS[1];
+        const msg = await shop.buy(pack);
+        if (msg) this.toast(msg, 'warn');
+      }
+    };
+    wrap.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    this.pearlAd = wrap;
+    this.renderPearlPacks();
+    this.root.appendChild(wrap);
+    void wrap.offsetWidth;
+    wrap.classList.add('gd-in');
+    wrap.querySelector<HTMLElement>('[data-a="buy"]')?.focus();
+  }
+
+  /** Pearls arrived: the advert has done its job. */
+  closePearlAd(): void {
+    const w = this.pearlAd;
+    if (!w) return;
+    this.pearlAd = null;
+    w.classList.add('gd-out');
+    setTimeout(() => w.remove(), 220);
+  }
+
+  private renderPearlPacks(): void {
+    const box = this.pearlAd?.querySelector('.pa-packs');
+    if (!box) return;
+    const shop = this.game.pearlShop;
+    box.innerHTML = PEARL_PACKS.map((p) => {
+      const on = p.id === this.pearlPick;
+      return `<button type="button" class="pa-pack${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-pack="${p.id}">
+        ${p.tag ? `<span class="pa-tag">${p.tag}</span>` : ''}
+        <span class="pa-pearl">${icon('pearls')}</span>
+        <span class="pa-amount"><s aria-label="normally ${p.base}">${p.base}</s> <b>${p.pearls}</b></span>
+        <span class="pa-unit">pearls</span>
+        <span class="pa-price">${shop.price(p)}</span>
+      </button>`;
+    }).join('');
+    const buy = this.pearlAd?.querySelector<HTMLButtonElement>('[data-a="buy"]');
+    if (buy) buy.disabled = shop.busy;
+  }
+
+  /** Prices arrived or a purchase is under way: refresh the shop and the Power menu's Get pearls. */
+  onShopChange(): void {
+    this.renderPearlPacks();
+    this.blessingPop?.querySelector('[data-get-pearls]')?.classList.toggle('hidden', !this.game.pearlShop.canBuy);
+    this.onFullIslandChange();
+  }
+
   notice(n: Notice): void {
     if (this.zen || this.photo?.open) return;
     this.dialog.push({
@@ -617,6 +794,7 @@ export class UI {
   private blessingSlot!: HTMLButtonElement;
   private floraItems: HTMLButtonElement[] = [];
   private miracleItems: HTMLButtonElement[] = [];
+  private powerItems: HTMLButtonElement[] = [];
   private miracleKey = '';
 
   /** The miracles in the Power popup: locked (and what unlocks them), resting, or ready. */
@@ -628,11 +806,25 @@ export class UI {
       if (!m.unlocked(id)) return `lock|${Math.round(pathAmount(d.path, g.devotion.value) * 100)}/${Math.round(miracleThreshold(d.tier) * 100)}%`;
       if (!g.eco.godMode && m.cooldown[id] > 0) return `rest|${waitText(m.cooldown[id])}`;
       const why = m.reason(id);
-      return why ? `dim|${why.startsWith('Not enough') ? 'Needs Belief' : 'Not now'}` : 'ready|Ready';
+      return why ? `dim|${why.startsWith('Not enough') ? 'Needs Belief or pearls' : 'Not now'}` : 'ready|Ready';
     });
-    const key = `${states.join(',')}|${g.tool}`;
+    // Each price in what it would be paid with now (Belief or pearls), dimmed when neither is enough.
+    const prices = [...this.powerItems, ...this.miracleItems].map((b) => {
+      const c = b.querySelector<HTMLElement>('.cost')!, belief = +c.dataset.belief!, pearls = +c.dataset.pearls!;
+      const p = g.eco.priceOf(belief, pearls);
+      return p ? `${p.kind}:${p.n}` : `short:${g.eco.preferPearls ? 'pearls:' + pearls : 'belief:' + belief}`;
+    });
+    const key = `${states.join(',')}|${g.tool}|${prices.join(',')}|${g.eco.preferPearls}`;
     if (key === this.miracleKey) return;
     this.miracleKey = key;
+    [...this.powerItems, ...this.miracleItems].forEach((b, i) => {
+      const parts = prices[i].split(':'), short = parts[0] === 'short', kind = short ? parts[1] : parts[0], n = short ? parts[2] : parts[1];
+      const c = b.querySelector<HTMLElement>('.cost')!;
+      c.innerHTML = `${icon(kind)}${n}`;
+      c.classList.toggle('short', short);
+      c.classList.toggle('pearl-cost', kind === 'pearls');
+    });
+    this.blessingPop.querySelectorAll<HTMLButtonElement>('[data-pay]').forEach((b) => b.classList.toggle('on', (b.dataset.pay === 'pearls') === g.eco.preferPearls));
     this.miracleItems.forEach((b, i) => {
       const [kind, text] = states[i].split('|');
       const id = b.dataset.miracle as MiracleId, d = MIRACLES[id];
@@ -806,24 +998,38 @@ export class UI {
       return c;
     };
     const powersCol = col('Powers', 'pp-powers');
+    // Pay with Belief or pearls: the player's choice (with too little of one, the other is used).
+    const pay = el('div', 'pp-pay', `<span>Pay with</span><button type="button" data-pay="belief">${icon('belief')} Belief</button><button type="button" data-pay="pearls">${icon('pearls')} Pearls</button><button type="button" class="pp-get hidden" data-get-pearls aria-label="Get pearls" title="Get pearls">+</button>`);
+    pay.onclick = (e) => {
+      if ((e.target as HTMLElement).closest('[data-get-pearls]')) { this.closePopups(); this.showPearlShop(); return; }
+      const which = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pay]')?.dataset.pay;
+      if (!which) return;
+      this.game.settings.payPearls = which === 'pearls';
+      this.game.applySettings();
+      this.miracleKey = '';
+      this.syncMiracleItems();
+    };
+    powersCol.appendChild(pay);
     for (const id of ['bless', 'rain', 'calm'] as ToolId[]) {
       const t = TOOLS.find(t => t.id === id)!;
-      const b = el('button', 'tp-item', `${icon(t.icon)}<span class="nm">${t.name}</span><span class="cost">${icon('belief')}${t.cost}</span>`);
+      const pw = POWERS[id as 'bless' | 'rain' | 'calm'];
+      const b = el('button', 'tp-item', `${icon(t.icon)}<span class="nm">${t.name}</span><span class="cost" data-belief="${pw.cost}" data-pearls="${pw.pearls}">${icon('belief')}${t.cost}</span>`);
+      this.powerItems.push(b as HTMLButtonElement);
       b.dataset.tool = id;
       b.onclick = () => { this.closePopups(); this.game.setTool(id); };
-      this.addTip(b, t.hint);
+      this.addTip(b, `${t.hint}<br><span class="c">${icon('belief')} ${pw.cost} Belief or ${icon('pearls')} ${pw.pearls} pearls</span>`);
       powersCol.appendChild(b);
     }
     const cols = { love: col('Miracles of love', 'pp-love'), fear: col('Miracles of fear', 'pp-fear') };
     for (const id of MIRACLE_IDS) {
       const d = MIRACLES[id];
-      const b = el('button', 'tp-item mi-item', `${icon(d.icon)}<span class="mi-txt"><span class="nm">${d.name}</span><span class="mi-state"></span></span><span class="cost">${icon('belief')}${miracleCost(id)}</span>`) as HTMLButtonElement;
+      const b = el('button', 'tp-item mi-item', `${icon(d.icon)}<span class="mi-txt"><span class="nm">${d.name}</span><span class="mi-state"></span></span><span class="cost" data-belief="${miracleCost(id)}" data-pearls="${miraclePearls(id)}">${icon('belief')}${miracleCost(id)}</span>`) as HTMLButtonElement;
       b.dataset.tool = miracleTool(id);
       b.dataset.miracle = id;
       b.onclick = () => { this.closePopups(); this.game.chooseMiracle(id); };
       this.addTip(b, () => {
         const why = this.game.miracles?.reason(id) ?? '';
-        return `<b>${d.name}</b><br>${d.hint}<br><span class="c">${icon('belief')} ${miracleCost(id)} · ready again ${waitText(POWERS.miracles[id].cooldown)} after</span>${why ? `<br><i>${why}</i>` : ''}`;
+        return `<b>${d.name}</b><br>${d.hint}<br><span class="c">${icon('belief')} ${miracleCost(id)} or ${icon('pearls')} ${miraclePearls(id)} · ready again ${waitText(POWERS.miracles[id].cooldown)} after</span>${why ? `<br><i>${why}</i>` : ''}`;
       });
       this.miracleItems.push(b);
       cols[d.path].appendChild(b);
@@ -885,7 +1091,7 @@ export class UI {
       }
       b.onclick = () => {
         const reason = this.game.buildings.constructionRequirement(key);
-        if (reason) this.toast(reason, 'warn');
+        if (reason) this.blocked(reason);
         else this.game.startPlacing(key);
       };
       this.addTip(b, `<b>${def.name}</b><br>${def.description}<br><span class="c">${cost || 'Free'} · ${def.size[0]}×${def.size[1]}</span><br><span class="muted">${buildTimeText(def.buildTime, def.builders)}</span>`);
@@ -1079,6 +1285,7 @@ export class UI {
         (s as unknown as Record<string, unknown>)[k] = inp.type === 'checkbox' ? (inp.dataset.invert ? !inp.checked : inp.checked) : parseFloat(inp.value);
         this.game.applySettings();
         this.syncSettingsControls();
+        if (k === 'testFullIsland') this.game.fullIsland.onChange();
         if (k === 'showMap') {
           this.mapWrap.classList.toggle('hidden', !s.showMap);
           if (!s.showMap) {
@@ -1107,6 +1314,14 @@ export class UI {
       this.toast(n ? `${n} islander${n === 1 ? '' : 's'} added.` : 'The island is full.');
     };
     card.querySelector<HTMLButtonElement>('[data-a="new"]')!.onclick = () => this.chooseIsland();
+    card.querySelector<HTMLElement>('[data-full-island]')!.onclick = (e) => {
+      const act = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-fi]')?.dataset.fi;
+      if (act === 'buy') void this.buyFullIsland();
+      else if (act === 'restore') void this.restoreFullIsland();
+      else if (act === 'pearls') { this.toggle(this.settings, false); this.showPearlShop(); }
+      else if (act === 'store') window.open(FULL_ISLAND.appStoreUrl, '_blank', 'noopener');
+    };
+    this.onFullIslandChange();
     card.querySelector<HTMLButtonElement>('[data-a="save"]')!.onclick = () => {
       this.game.save();
       this.toast('Island saved.');
@@ -2172,6 +2387,7 @@ export class UI {
         if (!up.ok && up.reason) actions += `<p class="muted small">${up.reason}</p>`;
       }
     }
+    if (up.reason === FULL_ISLAND_LOCK) actions += `<button class="btn small" data-a="fullisland">${ICONS.upgrade} Unlock the Full Island</button>`;
     if (b.key === 'jetty' && b.complete) {
       const c = JETTY.boatCost;
       actions += `<button class="btn small" data-a="boat" ${!g.buildings.boatRequirement(1) && b.boats.length + (b.boatBuild > 0 ? 1 : 0) < jettyBoats(b) && !b.boatBuild && g.eco.canAfford(c) ? '' : 'disabled'}>${ICONS.boat} Build canoe <span class="c">${icon('wood')}${c.wood}</span></button>`;
@@ -2257,7 +2473,7 @@ export class UI {
       if (a === 'req-build') {
         const req = g.requests?.of(isl.id);
         const reason = req ? g.buildings.constructionRequirement(req.key) : '';
-        if (reason) this.toast(reason, 'warn');
+        if (reason) this.blocked(reason);
         else if (req) g.startPlacing(req.key);
       }
       if (a === 'auto') {
@@ -2326,6 +2542,7 @@ export class UI {
         const came = g.colony.callHelpers(b);
         this.toast(came.length ? `${came.length === 1 ? came[0].name + ' is' : came.length + ' villagers are'} coming to help build the ${b.label}.` : 'Nobody is free nearby to help.', came.length ? 'info' : 'warn');
       }
+      if (a === 'fullisland') this.offerFullIsland(false);
       if (a === 'upgrade') {
         const nb = g.buildings.upgrade(b);
         if (nb) {

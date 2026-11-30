@@ -8,6 +8,9 @@ import Capacitor
 class GameViewController: CAPBridgeViewController {
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
 
+    /// The Full Island purchase (StoreKit), answering the page's "store" messages.
+    private let store = IslandStore()
+
     override func viewDidLoad() {
         super.viewDidLoad()
         // Black behind the game while it loads (no white flash).
@@ -29,6 +32,9 @@ class GameViewController: CAPBridgeViewController {
         webView?.configuration.userContentController.add(HapticHandler(), name: "haptic")
         // Photo Mode's pictures: the share sheet offers Save Image, AirDrop, Messages and so on.
         webView?.configuration.userContentController.add(PhotoHandler(self), name: "photo")
+        // The Full Island purchase: the page asks and awaits the App Store's answer.
+        store.webView = webView
+        webView?.configuration.userContentController.addScriptMessageHandler(store, contentWorld: .page, name: "store")
     }
 
     fileprivate func sharePhoto(_ image: UIImage) {

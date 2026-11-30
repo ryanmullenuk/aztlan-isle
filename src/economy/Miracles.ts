@@ -50,6 +50,11 @@ export function miracleCost(id: MiracleId): number {
   return M[id].cost;
 }
 
+/** The miracle's price in pearls (paid instead of Belief when the player chooses). */
+export function miraclePearls(id: MiracleId): number {
+  return M[id].pearls;
+}
+
 /** The meter's reading needed for a path's miracle of this tier (0.25, 0.5, 0.75). */
 export function miracleThreshold(tier: 1 | 2 | 3): number {
   return M.tiers[tier - 1];
@@ -113,7 +118,7 @@ export interface MiraclesSave {
   volcano?: number;
 }
 
-type Eco = Pick<Economy, 'godMode' | 'res' | 'spend' | 'add'>;
+type Eco = Pick<Economy, 'godMode' | 'res' | 'spend' | 'add' | 'priceOf' | 'payPower'>;
 type Dev = { value: number; shift(d: number): void };
 
 export class Miracles {
@@ -147,7 +152,7 @@ export class Miracles {
       if (why) return why;
       if (this.woken) return 'The volcano is already awake.';
     }
-    if (!god && this.eco.res.belief < M[id].cost) return `Not enough Belief: ${d.name} needs ${M[id].cost}.`;
+    if (!god && !this.eco.priceOf(M[id].cost, M[id].pearls)) return `Not enough Belief: ${d.name} needs ${M[id].cost} Belief or ${M[id].pearls} pearls.`;
     return '';
   }
 
@@ -182,7 +187,7 @@ export class Miracles {
 
   /** Pay, start the cooldown and move the village's feeling along the path. */
   private pay(id: MiracleId, x: number, z: number): boolean {
-    if (!this.eco.spend({ wood: 0, stone: 0, belief: M[id].cost })) return this.fail(`Not enough Belief: ${MIRACLES[id].name} needs ${M[id].cost}.`);
+    if (!this.eco.payPower(M[id].cost, M[id].pearls)) return this.fail(`Not enough Belief: ${MIRACLES[id].name} needs ${M[id].cost} Belief or ${M[id].pearls} pearls.`);
     this.cooldown[id] = M[id].cooldown;
     this.devotion.shift(DEVOTION[id]);
     this.hooks.effect?.(id, x, z, miracleRadius(id));

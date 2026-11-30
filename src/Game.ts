@@ -88,6 +88,8 @@ import { shapeWaterfall } from './world/waterfallSite';
 import { Bridges } from './buildings/Bridges';
 import { TradeFleet, workingUpgrades } from './entities/Trade';
 import { GOD_NAME, randomIslandName } from './world/names';
+import { FullIsland } from './economy/FullIsland';
+import { PearlShop } from './economy/PearlShop';
 import { FAUNA, GREAT_HALL, SPECIES, TIME, FIREWORKS, GOODS, RARE_GOODS, WONDER_EFFECT, BELIEF_BUBBLE, isDecor, isWonder, type GoodKey, type WonderKey } from './config';
 import { BeliefOrbs } from './render/BeliefOrbs';
 import { hasBubble } from './economy/BeliefBubbles';
@@ -127,6 +129,9 @@ import { warmLoads, warmShelf } from './render/WarmUp';
 import { showRestart } from './ui/Restart';
 import { lakeDressing } from './render/LilyPads';
 import { LakeFish } from './render/LakeFish';
+
+/** Pearls carried from an island to the next one started from Settings. */
+const PEARL_CARRY_KEY = 'aztlan-pearl-carry';
 
 const _pathP = new THREE.Vector3();
 
@@ -197,6 +202,10 @@ export interface Settings {
   pixel: boolean;
   /** Testing (or god mode): buildings and upgrades finish the moment they are placed. */
   instantBuild: boolean;
+  /** Pay for powers and miracles with pearls when there are enough (otherwise Belief). */
+  payPearls?: boolean;
+  /** Testing: the Full Island is open without buying it (turn off to try the unlock). */
+  testFullIsland?: boolean;
   /** Testing: hold the clock at dawn, day, dusk or night (unset lets time run). */
   fixedTime?: FixedTime | '';
   /** Share of the preset's resolution actually rendered (auto quality lowers it on slow devices). */
@@ -417,7 +426,11 @@ export class Game {
   });
   /** Storm and volcano forecasts from a staffed Observatory. */
   readonly forecaster = new Forecaster();
-  readonly progression = new Progression(()=>({buildings:this.buildings.list,population:this.colony.list.length,food:this.eco.food,carved:this.eco.goods.carvedstone,sandbox:this.eco.godMode,milestones:this.milestones,day:this.time?.day??0}));
+  /** The Full Island purchase: every settlement stage after Village. */
+  readonly fullIsland = new FullIsland();
+  /** Pearl packs bought from the App Store. */
+  readonly pearlShop = new PearlShop();
+  readonly progression = new Progression(()=>({buildings:this.buildings.list,population:this.colony.list.length,food:this.eco.food,carved:this.eco.goods.carvedstone,sandbox:this.eco.godMode,milestones:this.milestones,day:this.time?.day??0,cap:this.fullIsland.cap}));
   /** -1, 0 or 1 while a rotate button is held. */
   rotateHold = 0;
   private defaultYaw = 0;
@@ -588,6 +601,7 @@ export class Game {
     this.sculptor = new Sculptor(this.world, this.terrain, this.water, this.veg, this.eco);
     this.buildings.earnedWorkshopTier = () => this.progression.workshopTier;
     this.buildings.population = () => this.colony?.list.length ?? 0;
+    this.buildings.paywall = key => this.progression.paywall(key);
     this.buildings.progressionRequirement = key => this.progression.requirement(key) || this.research.requirement(key) ||
       (key === 'firemaker' && !this.found('gunpowder') ? 'Rare discovery: voyagers must first bring gunpowder home' : '');
     this.buildings.progressionUpgrade = b => this.progression.upgradeRequirement(b) ||
@@ -597,7 +611,20 @@ export class Game {
     this.buildings.onComplete = (b) => this.onBuildingComplete(b);
     this.buildings.onRevealed = (b) => this.onBuildingRevealed(b);
     this.buildings.onLanded = (b) => this.onFoundationLanded(b);
-    this.buildings.instantBuild = () => (TEST_TOOLS || this.islandName.toUpperCase() === GOD_NAME) && this.settings.instantBuild;
+    this.buildings.instantBuild = () => (TEST_TOOLS || (this.islandName.toUpperCase() === GOD_NAME && this.fullIsland.unlocked)) && this.settings.instantBuild;
+    this.fullIsland.tester = () => TEST_TOOLS && this.settings?.testFullIsland !== false;
+    this.fullIsland.onChange = () => this.onFullIslandChange();
+    this.pearlShop.credit = (n) => { this.eco.goods.pearls += n; this.save(); };
+    this.pearlShop.onGranted = (n) => {
+      this.ui.notice({ title: `${n} pearls are yours`, line: 'Added to your island’s treasure', benefit: 'Spend them on powers, miracles, rushing builds and rare goods', icon: 'star', important: true, kicker: 'Pearls' });
+      this.audio?.sfx('milestone');
+      haptic('success');
+      this.ui.closePearlAd();
+    };
+    this.pearlShop.onChange = () => this.ui?.onShopChange();
+    // The app tells the page about purchases that arrive by themselves (both kinds).
+    if (typeof window !== 'undefined') (window as unknown as { aztlanStore: (s: object) => void }).aztlanStore = (s) => { this.fullIsland.apply(s); this.pearlShop.receive(s); };
+    void this.fullIsland.refresh();
 
     this.lighting = new Lighting(this.scene, cfg.shadowSize);
     // Morning mist over water and valley floors, and shafts of low sun among the trees.
@@ -1119,11 +1146,11 @@ export class Game {
         const v = this.volcano;
         if (v?.group.visible && v.state.active &&
           (Math.hypot(p.x - v.x, p.z - v.z) < 15 || this.powers.state !== 'storm')) {
-          if (v.state.calm(cost => this.eco.spend({ wood: 0, stone: 0, belief: cost }))) {
+          if (v.state.calm(cost => !!this.eco.payPower(cost, POWERS.calm.pearls))) {
             for (const isl of this.colony.list) isl.happy = Math.min(1, isl.happy + VOLCANO_HAPPINESS);
             this.ui.toast('The volcano is calmed. Your islanders feel safer and happier.');
             this.saveHandler?.();
-          } else this.ui.toast(`You need ${VOLCANO_COST} Belief to calm the volcano.`, 'warn');
+          } else this.ui.toast(`You need ${VOLCANO_COST} Belief or ${POWERS.calm.pearls} pearls to calm the volcano.`, 'warn');
         } else this.powers.calm();
       }
     };
@@ -1263,7 +1290,7 @@ export class Game {
   awaitingFire = false;
   private settlerTimer = 200;
   /** The camera rides along with the first canoe until it lands (or the player takes over). */
-  private introFollow = false;
+  introFollow = false;
   private introElapsed = 0;
   private introDistance = 0;
 
@@ -1348,7 +1375,7 @@ export class Game {
 
   private loadSettings(preset: PresetName): Settings {
     // Depth of field (the tilt-shift look) is off unless the player turns it on in Settings.
-    const def: Settings = { preset, dofOptIn: true, dof: true, dofStrength: NEW_GAME_DOF, volume: 0.7, music: 0.5, muted: false, chatter: true, moodIcons: true, wildlifeAlerts: true, fps: false, showMap: false, autoQuality: true, shadows: true, dayNight: true, weather: true, motion: true, cinematics: true, pixel: false, instantBuild: false, renderScale: 1, motionRes: true, haptics: true, batterySaver: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches };
+    const def: Settings = { preset, dofOptIn: true, dof: true, dofStrength: NEW_GAME_DOF, volume: 0.7, music: 0.5, muted: false, chatter: true, moodIcons: true, wildlifeAlerts: true, fps: false, showMap: false, autoQuality: true, shadows: true, dayNight: true, weather: true, motion: true, cinematics: true, pixel: false, instantBuild: false, testFullIsland: true, renderScale: 1, motionRes: true, haptics: true, batterySaver: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches };
     try {
       const s = JSON.parse(localStorage.getItem(SAVE.settingsKey) ?? 'null');
       // Settings saved before depth of field became opt-in had it on by default: start those off too.
@@ -1402,6 +1429,7 @@ export class Game {
       this.resize();
     }
     this.powers.randomWeather = s.weather;
+    this.eco.preferPearls = !!s.payPearls;
     this.breeze.still = !s.motion;
     this.buildings.fireLights.still = !s.motion;
     this.coastRocks.calm = !s.motion;
@@ -1482,6 +1510,13 @@ export class Game {
   play(): void {
     if (this.playing) return;
     this.playing = true; this.clock.reset();
+    // Bought pearls can be added now the island is loaded; then the shop, once the island is in view.
+    if (this.pearlShop && this.eco) {
+      this.carryPearls();
+      this.pearlShop.start();
+      void this.pearlShop.load();
+      if (this.pearlShop.canBuy) setTimeout(() => this.ui?.showPearlAd(true), 6500);
+    }
     // Back to a saved island: once the clouds have parted, say what happened while you were away.
     if (this.awaySince) {
       const away = (Date.now() - this.awaySince) / 1000;
@@ -1685,13 +1720,13 @@ export class Game {
       flatten: 'Hold and drag to <b>level</b> land to the layer you start on',
       harvest: 'Tap or drag over trees, rocks and fruit to mark them · tap a pig, goat, chicken or tapir to hunt it',
       area: 'Drag over trees and rocks to <b>select an area</b>, then choose <b>Clear area</b> · Esc to finish',
-      bless: 'Tap near your farms to bless their crops',
-      rain: 'Tap anywhere to summon rain',
-      calm: 'Tap the active volcano or a storm to calm it · 50 Belief',
-      m_healrain: `Tap near your people or fields to let the <b>healing rain</b> fall · ${POWERS.miracles.healrain.cost} Belief`,
-      m_harvest: `Tap over your fields for a <b>bountiful harvest</b> · ${POWERS.miracles.harvest.cost} Belief`,
-      m_quake: `Tap the ground to <b>shake</b> it · ${POWERS.miracles.quake.cost} Belief`,
-      m_locusts: `Tap over fields to send the <b>locusts</b> · ${POWERS.miracles.locusts.cost} Belief`,
+      bless: `Tap near your farms to bless their crops · ${POWERS.bless.cost} Belief or ${POWERS.bless.pearls} pearls`,
+      rain: `Tap anywhere to summon rain · ${POWERS.rain.cost} Belief or ${POWERS.rain.pearls} pearls`,
+      calm: `Tap the active volcano or a storm to calm it · ${POWERS.calm.cost} Belief or ${POWERS.calm.pearls} pearls`,
+      m_healrain: `Tap near your people or fields to let the <b>healing rain</b> fall · ${POWERS.miracles.healrain.cost} Belief or ${POWERS.miracles.healrain.pearls} pearls`,
+      m_harvest: `Tap over your fields for a <b>bountiful harvest</b> · ${POWERS.miracles.harvest.cost} Belief or ${POWERS.miracles.harvest.pearls} pearls`,
+      m_quake: `Tap the ground to <b>shake</b> it · ${POWERS.miracles.quake.cost} Belief or ${POWERS.miracles.quake.pearls} pearls`,
+      m_locusts: `Tap over fields to send the <b>locusts</b> · ${POWERS.miracles.locusts.cost} Belief or ${POWERS.miracles.locusts.pearls} pearls`,
       path: `Hold and drag to lay a <b>stone path</b> · ${PATHS.stonePerCell} stone per cell · Esc to finish`,
       dirtpath: 'Hold and drag to tread a <b>dirt path</b> · free · Esc to finish',
       unpath: 'Hold and drag over a path or bridge to <b>remove</b> it · Esc to finish',
@@ -3429,7 +3464,18 @@ export class Game {
     this.reloadIsland();
   }
 
+  /** Pearls kept from the island before (a new island starts with the old one's pearls). */
+  private carryPearls(): void {
+    try {
+      const n = Math.floor(Number(localStorage.getItem(PEARL_CARRY_KEY) ?? 0));
+      localStorage.removeItem(PEARL_CARRY_KEY);
+      if (n > 0) { this.eco.goods.pearls += n; this.save(); }
+    } catch { /* storage unavailable */ }
+  }
+
   newIsland(sandbox = false, type: IslandType = 'classic'): void {
+    // Pearls (bought or found) go with the player to the new island.
+    try { if (this.eco.goods.pearls >= 1) localStorage.setItem(PEARL_CARRY_KEY, String(Math.floor(this.eco.goods.pearls))); } catch { /* storage unavailable */ }
     // A new game starts with a gentle tilt-shift (the player can still turn it off in Settings).
     if (this.settings) {
       this.settings.dof = true;
@@ -3897,6 +3943,7 @@ export class Game {
       this.milestoneTimer = 1;
       this.progression.refresh();
       this.announceStage();
+      this.offerFullIsland();
       this.checkMilestones();
       this.updateForecasts();
     }
@@ -3950,6 +3997,34 @@ export class Game {
     this.ui?.toast(`Research complete: ${t.name}. Unlocked: ${unlocks.join(', ')}.`, 'milestone');
     this.ui?.renderInfo(true);
     this.saveHandler?.();
+  }
+
+  /** When the Full Island was last offered at the stage gate (real ms; once a game day is plenty). */
+  private fullIslandOffered = -Infinity;
+  private fullIslandWasOpen?: boolean;
+
+  /**
+   * The village has done everything the next title asks, but the stages after Village need the
+   * Full Island: say so in a pop-up (not again for a while if the player says Not now).
+   */
+  private offerFullIsland(): void {
+    if (!this.progression.waitingForUnlock || this.ui.tutorialOpen) return;
+    const now = performance.now();
+    if (now - this.fullIslandOffered < 20 * 60 * 1000) return;
+    this.fullIslandOffered = now;
+    this.ui.offerFullIsland(true);
+  }
+
+  /** Bought, restored or refunded: open (or close) the later stages straight away. */
+  private onFullIslandChange(): void {
+    const open = this.fullIsland.unlocked;
+    if (this.fullIslandWasOpen === false && open) {
+      this.progression.refresh();
+      this.ui.notice({ title: 'The whole island is yours', line: 'Every settlement stage is open', benefit: 'Temples, the palace, wonders and the ancestors await', icon: 'tick', important: true, kicker: 'Full Island' });
+      haptic('success');
+    }
+    this.fullIslandWasOpen = open;
+    this.ui?.onFullIslandChange();
   }
 
   /** The settlement stage last seen (undefined until the first check, so loading never announces). */

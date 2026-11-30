@@ -9,7 +9,7 @@ import { GOD_NAME } from './names';
 import type { VolcanoSave } from '../entities/Volcano';
 import type { ResearchSave } from '../economy/Research';
 import type { ForecastSave } from '../economy/Forecast';
-import { BuildingKey, DECREES, GOOD_KEYS, GoodKey, ResourceKey, SAVE, type DecreeKey } from '../config';
+import { BUILDINGS, BuildingKey, DECREES, GOOD_KEYS, GoodKey, ResourceKey, SAVE, type DecreeKey } from '../config';
 import type { Game } from '../Game';
 import type { Islander, Role } from '../entities/Islander';
 import { PlantState } from '../vegetation/Vegetation';
@@ -337,6 +337,8 @@ export function applyRest(g: Game, d: SaveData): void {
   g.veg.refreshHeights(0, 0, g.world.N - 1, g.world.N - 1);
   const idMap = new Map<number, number>();
   for (const b of d.buildings) {
+    // A kind of building the game no longer has (from a test build) is left out rather than failing the load.
+    if (!(b.key in BUILDINGS)) continue;
     const nb = g.buildings.restore(b.key, b.cx, b.cz, b.rot, b);
     nb.monumentPaid = b.monumentPaid;
     if (typeof b.belief === 'number' && b.belief > 0) nb.belief = b.belief;

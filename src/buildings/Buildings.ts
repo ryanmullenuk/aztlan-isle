@@ -652,6 +652,8 @@ export class BuildingSystem {
   /** Called when a building completes (for milestones, sounds, AI). */
   earnedWorkshopTier: () => number = () => 0;
   progressionRequirement: (key: BuildingKey) => string = () => '';
+  /** Why a building waits for the Full Island ('' when it doesn't), even in sandbox. */
+  paywall: (key: BuildingKey) => string = () => '';
   progressionUpgrade: (b: Building) => string = () => '';
   recordProgress: (event:string) => void = () => {};
   recordPrayer: (seconds:number) => void = () => {};
@@ -831,6 +833,7 @@ export class BuildingSystem {
   }
 
   constructionRequirement(key: BuildingKey): string {
+    const paid = this.paywall?.(key); if (paid) return paid;
     if (!this.eco.godMode) { const reason=this.progressionRequirement?.(key); if(reason)return reason; }
     if (this.eco.godMode || !needsStonemason(key)) return '';
     const tier = Math.max(this.earnedWorkshopTier?.() ?? 0, ...this.list.filter(b => b.key === 'stonemason' && b.complete).map(b => b.tier));

@@ -1,6 +1,8 @@
 import { ECONOMY, FOOD_KEYS, GoodKey, ResourceKey, TEMPLE } from '../config';
 
 export type Cost = { wood: number; stone: number; belief: number; carvedStone?: number; food?: number };
+/** How a power or miracle will be paid: in Belief or in pearls, and how many. */
+export type PowerPrice = { kind: 'belief' | 'pearls'; n: number };
 
 /** Global stockpile. Physical delivery is simulated by carriers; this tracks the totals and capacities. */
 /** Longest absence that still counts, and the share of normal gathering done while away. */
@@ -22,6 +24,8 @@ export class Economy {
   private rateTimer = 0;
   /** Test mode: everything is free and stores never run out. */
   godMode = false;
+  /** Pay for powers and miracles with pearls when there are enough (the player's choice in the Power menu). */
+  preferPearls = false;
   static readonly GOD_AMOUNT = 9999;
 
   get food(): number {
@@ -34,6 +38,28 @@ export class Economy {
     if (k === 'belief') return this.beliefCap - this.res.belief;
     if (k === 'wood' || k === 'stone') return this.woodCap - this.res[k];
     return this.foodCap - this.food;
+  }
+
+  /**
+   * How a power costing `belief` Belief or `pearls` pearls would be paid now: pearls when the player
+   * prefers them and has enough, otherwise Belief, otherwise pearls; null when neither is enough.
+   */
+  priceOf(belief: number, pearls: number): PowerPrice | null {
+    if (this.godMode) return { kind: 'belief', n: belief };
+    const b = this.res.belief >= belief, p = this.goods.pearls >= pearls;
+    if (this.preferPearls && p) return { kind: 'pearls', n: pearls };
+    if (b) return { kind: 'belief', n: belief };
+    if (p) return { kind: 'pearls', n: pearls };
+    return null;
+  }
+
+  /** Pay for a power or miracle (see priceOf). Returns what was paid, or null. */
+  payPower(belief: number, pearls: number): PowerPrice | null {
+    const price = this.priceOf(belief, pearls);
+    if (!price || this.godMode) return price;
+    if (price.kind === 'pearls') this.goods.pearls -= price.n;
+    else this.res.belief -= price.n;
+    return price;
   }
 
   /** Adds up to n; returns the amount actually stored. */

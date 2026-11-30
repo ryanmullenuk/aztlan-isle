@@ -910,9 +910,10 @@ export const JETTY = {
 export const POWERS = {
   sculptCostPerCell: 1,
   sculptRadius: 1.6,
-  bless: { cost: 30, radius: 12, duration: 180 },
-  rain: { cost: 40, duration: 120 },
-  calm: { cost: 50 },
+  /** Each power and miracle can be paid in Belief (`cost`) or in pearls (`pearls`, about 1 pearl to 8 Belief). */
+  bless: { cost: 30, pearls: 4, radius: 12, duration: 180 },
+  rain: { cost: 40, pearls: 5, duration: 120 },
+  calm: { cost: 50, pearls: 6 },
   /** Chance, rolled at each dusk, of a thunderstorm that night (x1.4 in autumn). */
   stormChancePerNight: 0.35,
   /** Chance, rolled at each dawn, of a (rarer) daytime storm (x1.4 in autumn). */
@@ -936,12 +937,12 @@ export const POWERS = {
    */
   miracles: {
     tiers: [0.25, 0.5, 0.75] as [number, number, number],
-    healrain: { cost: 35, cooldown: 150, radius: 10, happy: 0.15, cropGrowth: 0.2, seconds: 7 },
-    harvest: { cost: 50, cooldown: 300, radius: 12, bonus: 0.5 },
-    rainbow: { cost: 80, cooldown: 900, seconds: 600, happy: 0.1, mood: 0.1, belief: 2 },
-    quake: { cost: 30, cooldown: 180, radius: 11, damage: 0.35, floor: 0.45, belief: 50, prayDelay: 15, seconds: 4.5 },
-    locusts: { cost: 45, cooldown: 300, radius: 12, seconds: 20, stock: 0.5, belief: 80, prayDelay: 10 },
-    volcano: { cost: 90, cooldown: 1200, rumble: 12, belief: 170 },
+    healrain: { cost: 35, pearls: 4, cooldown: 150, radius: 10, happy: 0.15, cropGrowth: 0.2, seconds: 7 },
+    harvest: { cost: 50, pearls: 6, cooldown: 300, radius: 12, bonus: 0.5 },
+    rainbow: { cost: 80, pearls: 9, cooldown: 900, seconds: 600, happy: 0.1, mood: 0.1, belief: 2 },
+    quake: { cost: 30, pearls: 4, cooldown: 180, radius: 11, damage: 0.35, floor: 0.45, belief: 50, prayDelay: 15, seconds: 4.5 },
+    locusts: { cost: 45, pearls: 5, cooldown: 300, radius: 12, seconds: 20, stock: 0.5, belief: 80, prayDelay: 10 },
+    volcano: { cost: 90, pearls: 11, cooldown: 1200, rumble: 12, belief: 170 },
   },
 };
 
