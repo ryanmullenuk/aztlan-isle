@@ -65,6 +65,7 @@ import { Letterbox } from './ui/Letterbox';
 import { setGroundSeason, setTramplers } from './terrain/groundFx';
 import { MorayEels } from './entities/MorayEels';
 import { SeaStacks } from './water/SeaStacks';
+import { CanopyDrift } from './render/CanopyDrift';
 import { Breeze } from './render/Breeze';
 import { Economy } from './economy/Economy';
 import { BuildingSystem, Building, turnsFreely } from './buildings/Buildings';
@@ -288,6 +289,7 @@ export class Game {
   seaArch: SeaArch;
   tubeCoral: TubeCoral;
   breeze: Breeze;
+  private canopyDrift: CanopyDrift;
   buildings: BuildingSystem;
   pathfinder: Pathfinder;
   colony: Colony;
@@ -532,7 +534,8 @@ export class Game {
     this.driftClouds = new DriftClouds(opts.seed);
     this.scene.add(this.driftClouds.group);
     this.breeze = new Breeze(this.world, opts.seed);
-    this.scene.add(this.breeze.group);
+    this.canopyDrift = new CanopyDrift(this.world);
+    this.scene.add(this.breeze.group, this.canopyDrift.mesh);
     // Rocky coasts first: they stamp foam into the sea the water is built from.
     this.coastRocks = new CoastRocks(this.world, opts.seed, this.veg.plants.filter((p) => p.kind === 'searock' && p.state === PlantState.Alive).map((p) => ({ x: p.x, z: p.z })));
     this.scene.add(this.coastRocks.group);
@@ -3766,6 +3769,8 @@ export class Game {
     this.lighting.update(this.photoLight ?? (this.settings.dayNight ? this.time.t : RENDER.fixedTimeOfDay), this.rig.target, this.rig.viewRadius);
     const ls = this.lighting.state;
     this.atmosphere.update(realDt, ls, this.settings.motion);
+    const driftLight = this.settings.motion ? ls.day * (1 - this.lighting.overcast) * (1 - this.lighting.eclipse) : 0;
+    this.canopyDrift.update(realDt, this.preset, this.rig.target, this.rig.viewRadius, driftLight);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(ls.fog);
     (this.scene.background as THREE.Color).copy(ls.fog);
