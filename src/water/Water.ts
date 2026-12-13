@@ -516,11 +516,16 @@ const waterFrag = /* glsl */ `
     float r1 = hsh(cell);
     float twinkle = pow(clamp(0.5 + 0.5 * sin(t * (0.7 + r1 * 0.9) + r1 * 40.0), 0.0, 1.0), 3.0);
     vec2 fc = fract(gp) - 0.5 - (vec2(hsh(cell + 11.3), hsh(cell + 5.9)) - 0.5) * 0.55;
-    float dot1 = smoothstep(0.16, 0.0, length(fc));
+    // Feather the point over its pixel footprint before it fades out at distance.
+    float dot1 = 1.0 - smoothstep(0.0, 0.17 + min(fw, 0.08), length(fc));
     float spark = step(0.76, hsh(cell + 9.1)) * twinkle * dot1 * min(Dg * 0.02, 1.0) * 3.6 * (1.0 - smoothstep(0.03, 0.08, fw));
     // At night the moon path is softened so the living light reads over it.
     float sunVis = (1.0 - uStorm * 0.85) * smoothstep(-0.02, 0.12, L.y) * (1.0 - 0.75 * (1.0 - smoothstep(0.28, 0.58, uDay)));
-    lit += uSunCol * (glare * 0.9 + spark * 0.8) * uSunI * 0.3 * sunVis;
+    lit += uSunCol * (glare * 0.9 + spark * (0.8 + 0.38 * uDay)) * uSunI * 0.3 * sunVis;
+
+    // A broad apricot reflection around the low sun, outside the tight specular path.
+    float halo = smoothstep(0.52, 1.0, dot(R, L)) * (1.0 - smoothstep(0.12, 0.62, L.y));
+    lit += uSunCol * (0.13 * halo * sunVis * uDay * uSwash);
 
     // Whitecaps: thick in storms; in fair weather a few flecks where the wind ruffles the open water.
     float capN = vnoise(p * 1.7 + vec2(t * 0.25, -t * 0.15));
@@ -583,7 +588,11 @@ const waterFrag = /* glsl */ `
       float drain = smoothstep(0.26, 0.5, fSw) * (1.0 - smoothstep(0.62, 0.97, fSw));
       float cells = (1.0 - abs(vnoise(p * 4.2 - outward * fSw * 3.0) * 2.0 - 1.0)) * 0.75 + vnoise(p * 9.0 + 3.0) * 0.25;
       float holes = mix(0.3, 0.72, smoothstep(0.3, 0.9, fSw));
-      backwash = (1.0 - smoothstep(0.0, 0.3, depth)) * drain * exposure * beachK * smoothstep(holes, holes + 0.16, cells);
+      // A fine bright rim at the edge of each opening dissolves into softer foam.
+      float lace = smoothstep(holes - 0.06, holes + 0.08, cells);
+      float sheet = smoothstep(holes + 0.08, holes + 0.24, cells);
+      backwash = (1.0 - smoothstep(0.0, 0.3, depth)) * drain * exposure * beachK
+               * lace * (1.42 - 0.6 * sheet);
     }
     // The old gentle ripples on rivers and pools.
     float bandMask = (1.0 - smoothstep(0.08, 0.5, depth)) * (1.0 - uSwash);
@@ -659,6 +668,9 @@ const waterFrag = /* glsl */ `
     // (less of the featureless sea floor shows through far out).
     float alpha = mix(0.22, 0.6, smoothstep(0.0, 0.9, cdepth));
     alpha = mix(alpha, 0.66, smoothstep(0.9, 3.6, cdepth));
+    // Reveal the reef when looking down in clear daylight. Keep grazing reflections intact.
+    float reef = smoothstep(0.12, 0.75, cdepth) * (1.0 - smoothstep(1.35, 3.6, cdepth));
+    alpha -= 0.13 * reef * uSwash * uDay * (1.0 - uStorm) * V.y * V.y;
     alpha = mix(alpha, 0.8, openK * uSwash);
     // Crystal-clear over the coral, so its colours show through.
     alpha *= hr.a;
