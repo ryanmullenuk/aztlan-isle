@@ -3769,8 +3769,10 @@ export class Game {
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(ls.fog);
     (this.scene.background as THREE.Color).copy(ls.fog);
-    fog.near = Math.max(RENDER.fogNear, this.rig.cur.dist * 1.6);
-    fog.far = fog.near + RENDER.fogFar;
+    // Keep the focus plane clear and separate distant ridges in low, hazy light.
+    const haze = 0.18 * ls.day + 0.22 * ls.golden + 0.15 * ls.mist;
+    fog.near = Math.max(RENDER.fogNear * (1 - haze), this.rig.cur.dist * (1.6 - haze));
+    fog.far = fog.near + RENDER.fogFar * (1 - haze * 0.7);
     this.renderer.toneMappingExposure = ls.exposure;
     // The sun and moon in the sky (seen when the view looks up: free-roam, or tilted low).
     this.skyBodies.update(this.rig.camera, ls, this.lighting.overcast, this.settings.dayNight ? this.time.t : RENDER.fixedTimeOfDay, t, this.rare.cover);

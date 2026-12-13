@@ -149,6 +149,6 @@ export class LightShafts {
     u.uK.value = k;
     u.uTime.value = time;
     // The sun's own colour, deeper gold at golden hour; never bright enough to wash the trees out.
-    u.uCol.value.copy(ls.sunColor).multiplyScalar(0.2 + 0.1 * ls.golden + 0.12 * ls.mist);
+    u.uCol.value.copy(ls.sunColor).multiplyScalar(0.2 + 0.16 * ls.golden + 0.15 * ls.mist);
   }
 }
