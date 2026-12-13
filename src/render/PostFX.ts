@@ -199,6 +199,9 @@ const GradeShader = {
       vec3 warm = mix(vec3(1.0, 0.82, 0.58), vec3(0.75, 0.85, 1.0), uNight);
       c += (warm - 0.75) * uWarm * (1.0 + 0.9 * uGolden) * smoothstep(0.35, 1.0, l);
       c += mix(vec3(-0.05, 0.28, 0.32), vec3(-0.05, 0.05, 0.35), max(uNight, uDusk)) * uTeal * (1.0 + 0.8 * uDusk) * (1.0 - smoothstep(0.0, 0.45, l));
+      // Peach midtones under a low sun. Leave blacks and bright foam neutral.
+      float amber = uGolden * smoothstep(0.08, 0.45, l) * (1.0 - smoothstep(0.58, 0.95, l));
+      c += vec3(0.034, 0.009, -0.016) * amber;
       // Moonlight is cooler and less saturated; golden light a little richer.
       c = mix(vec3(l), c, uSat * (1.0 - uNight * 0.3) * (1.0 + 0.07 * uGolden));
       // Feared: a little greyer and cooler, the edges darker. Loved: a little warmer and richer.

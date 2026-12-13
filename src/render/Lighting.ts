@@ -214,11 +214,11 @@ export class Lighting {
     s.mist = at.mist;
     s.shafts = at.shafts;
     if (g > 0.001) {
-      s.sunColor.lerp(GOLD_SUN, 0.45 * g);
+      s.sunColor.lerp(GOLD_SUN, 0.62 * g);
       this.sun.color.copy(s.sunColor);
       this.hemi.color.lerp(GOLD_SKY, 0.3 * g);
-      this.hemi.groundColor.lerp(GOLD_GROUND, 0.4 * g);
-      s.fog.lerp(GOLD_FOG, 0.3 * g);
+      this.hemi.groundColor.lerp(GOLD_GROUND, 0.48 * g);
+      s.fog.lerp(GOLD_FOG, 0.46 * g);
       s.exposure *= 1 + 0.04 * g;
     }
     if (bl > 0.001) {
@@ -239,7 +239,7 @@ export class Lighting {
     }
     this.ambient.color.copy(AMB_DAY).lerp(AMB_GOLD, 0.6 * g).lerp(AMB_BLUE, Math.max(0.5 * bl, 0.35 * mo));
     // Long, low shadows fall softer-edged than the short ones of midday.
-    this.sun.shadow.radius = 1.6 + 1.1 * g;
+    this.sun.shadow.radius = 1.85 + 1.35 * g;
 
     if (this.ultra) {
       // Deeper blue-black sky, retaining moonlight and emissive lamps for navigation.
