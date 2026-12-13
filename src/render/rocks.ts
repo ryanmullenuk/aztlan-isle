@@ -187,7 +187,7 @@ export function rockColor(moss = 0.5, wetY = -Infinity, seaMoss?: SeaMoss): Colo
     const v = hash(Math.floor(p.x * 3), Math.floor(p.y * 3), Math.floor(p.z * 3));
     let col = ROCK_PAL.dark.clone().lerp(ROCK_PAL.side, Math.min(1, up * 1.3)).lerp(ROCK_PAL.light, Math.max(0, up - 0.6) * 1.6);
     if (n.y > 0.8) col.lerp(ROCK_PAL.top, 0.5);
-    col.multiplyScalar(0.9 + face * 0.14 + v * 0.03);
+    col.multiplyScalar(0.86 + face * 0.21 + v * 0.04);
     // Lichen flecks on faces that see the sky.
     const lk = hash(Math.round(p.x * 2.6), Math.round(p.y * 2.6) + 11, Math.round(p.z * 2.6));
     if (n.y > -0.05 && p.y > wetY + 0.15) {
@@ -195,7 +195,11 @@ export function rockColor(moss = 0.5, wetY = -Infinity, seaMoss?: SeaMoss): Colo
       else if (lk < 0.1) col.lerp(LICHEN.grey, 0.55);
     }
     if (moss > 0 && n.y > 0.62 && hash(Math.round(p.x * 1.7), 0, Math.round(p.z * 1.7)) < moss) col.lerp(ROCK_PAL.moss.clone().lerp(ROCK_PAL.mossLight, v), 0.55 + 0.3 * face);
-    if (p.y < wetY) col.lerp(ROCK_PAL.wet, 0.55);
+    // A dark tide mark at the foot of the rock fades into dry facets above it.
+    if (p.y < wetY + 0.18) {
+      const damp = 1 - THREE.MathUtils.smoothstep(p.y, wetY - 0.04, wetY + 0.18);
+      col.lerp(ROCK_PAL.wet, 0.62 * damp);
+    }
     // Patchy green weed in a ragged band round the waterline, thickest low down.
     if (seaMoss && p.y > seaMoss.y0 && p.y < seaMoss.y1) {
       const ragged = seaMoss.y1 - (seaMoss.y1 - seaMoss.y0) * 0.45 * hash(Math.round(p.x * 2.3), 7, Math.round(p.z * 2.3));
