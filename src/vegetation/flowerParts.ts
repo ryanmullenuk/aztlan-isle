@@ -30,7 +30,12 @@ export function flowerHead(b: GeoBuilder, at: THREE.Vector3, size: number, c0: T
     ax.set(Math.cos(a), cup, Math.sin(a)).normalize();
     q.setFromUnitVectors(z, ax);
     q2.setFromAxisAngle(ax, rng.range(-0.3, 0.3));
-    b.add(leafGeometry(size, size * 0.5, 0.2), { color: c0.clone().lerp(c1, rng.next()), leaf: 1, sway }, new THREE.Matrix4().compose(at, q2.multiply(q), new THREE.Vector3(1, 1, 1)));
+    // Keep the per-petal variation and draw a lighter lip away from the centre.
+    const petal = c0.clone().lerp(c1, rng.next()), shade = new THREE.Color();
+    b.add(leafGeometry(size, size * 0.5, 0.2), {
+      color: (p) => shade.copy(petal).lerp(c1, 0.65 * Math.min(1, p.distanceToSquared(at) / (size * size))),
+      leaf: 1, sway,
+    }, new THREE.Matrix4().compose(at, q2.multiply(q), new THREE.Vector3(1, 1, 1)));
   }
   b.add(new THREE.OctahedronGeometry(size * 0.28, 0), { color: 0xf6d34a, leaf: 1, sway }, M.t(at.x, at.y + size * 0.1, at.z));
 }

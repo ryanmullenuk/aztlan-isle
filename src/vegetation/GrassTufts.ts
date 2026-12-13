@@ -50,7 +50,12 @@ function tuftGeometry(n = 6): THREE.BufferGeometry {
     }
     // The odd blade drier and yellower than the rest.
     const tipCol = tip.clone().lerp(dry, hash(k, 6) > 0.7 ? 0.45 : hash(k, 6) * 0.15);
-    b.add(blade, { color: (p) => base.clone().lerp(tipCol, Math.min(0.85, 0.2 + 0.7 * p.y / top)), sway: (p) => Math.min(1, p.y / top) * 0.9 });
+    // Shaded roots, with a pale sunlit edge on just the folded tips.
+    if (bent) tipCol.lerp(dry, 0.16);
+    b.add(blade, {
+      color: (p) => base.clone().lerp(tipCol, 0.08 + 0.9 * p.y / top).multiplyScalar(0.82 + 0.24 * p.y / top),
+      sway: (p) => Math.min(1, p.y / top) * 0.9,
+    });
   }
   return b.build();
 }
