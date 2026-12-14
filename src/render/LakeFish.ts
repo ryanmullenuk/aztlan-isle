@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, M, P } from './GeoBuilder';
-import { stylisedMaterial } from './materials';
+import { addFishSwim } from '../entities/creatureAssets';
+import { fishMaterial } from './materials';
 import { SEA_SURFACE } from '../water/Water';
 import { RNG } from '../world/rng';
 import type { World } from '../world/World';
@@ -40,7 +41,7 @@ export class LakeFish {
       }
     }
     if (!this.fish.length) return;
-    const geo = fishGeometry(), mat = stylisedMaterial();
+    const geo = addFishSwim(fishGeometry()), mat = fishMaterial(7);
     const mesh = new THREE.InstancedMesh(geo, mat, this.fish.length);
     // Orange, gold and dusky olive.
     const tints = [0xffffff, 0xffd27a, 0x8a9a6a];
@@ -57,9 +58,10 @@ export class LakeFish {
     this.fish.forEach((f, i) => {
       const a = f.a + time * f.speed, wob = Math.sin(time * 0.7 + f.wig) * 0.12;
       const x = f.cx + Math.cos(a) * (f.r + wob), z = f.cz + Math.sin(a) * (f.r + wob);
-      // Facing along the circle, the body flexing a little side to side as it swims.
-      const heading = Math.atan2(-Math.sin(a) * Math.sign(f.speed), Math.cos(a) * Math.sign(f.speed));
-      this.e.set(0, heading + Math.sin(time * 6 + f.wig) * 0.12, 0, 'YXZ');
+      // Follow the actual tangent as the shoal weaves in and out.
+      const radial = Math.cos(time * 0.7 + f.wig) * 0.084, along = (f.r + wob) * f.speed;
+      const heading = Math.atan2(radial * Math.cos(a) - along * Math.sin(a), radial * Math.sin(a) + along * Math.cos(a));
+      this.e.set(0.04 * Math.sin(time * 1.6 + f.wig), heading, 0.35 * f.speed, 'YXZ');
       mesh.setMatrixAt(i, this.m.compose(this.p.set(x, f.y, z), this.q.setFromEuler(this.e), this.s));
     });
     mesh.instanceMatrix.needsUpdate = true;

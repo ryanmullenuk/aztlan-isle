@@ -420,15 +420,16 @@ export class Sharks {
   }
 
   private draw(): void {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), attitude = new THREE.Euler();
     const arr = this.swim.array as Float32Array;
     let n = 0;
     for (const s of this.sharks) {
       if (!View.sees(s.x, s.y, s.z, s.scale)) continue;
-      q.setFromAxisAngle(up, s.heading);
+      const bank = THREE.MathUtils.clamp(-s.turn * 0.19, -0.38, 0.38);
+      q.setFromEuler(attitude.set(0.035 * Math.sin(s.phase * 0.32), s.heading, bank, 'YXZ'));
       this.mesh.setMatrixAt(n, m.compose(p.set(s.x, s.y, s.z), q, sc.setScalar(s.scale)));
       arr[n * 3] = s.phase;
-      arr[n * 3 + 1] = 0.045 + 0.025 * Math.min(1, s.speed / 2);
+      arr[n * 3 + 1] = 0.024 + 0.046 * Math.min(1, s.speed / 2) * (0.84 + 0.16 * Math.cos(s.phase * 0.24));
       // Bend into the turn (the tail swings out the other way).
       arr[n * 3 + 2] = THREE.MathUtils.clamp(-s.turn * 0.09, -0.12, 0.12);
       n++;

@@ -1,3 +1,4 @@
+import { FishPose } from './FishPose';
 import * as THREE from 'three';
 import { FAUNA, WILDLIFE } from '../config';
 import { fishMaterial } from '../render/materials';
@@ -65,6 +66,7 @@ interface RSchool {
 }
 
 export interface RFish {
+  pose?: FishPose;
   school: number;
   x: number;
   y: number;
@@ -409,8 +411,7 @@ export class ReefFish {
       const c = lo ? cntLo : cnt;
       const i = c.get(s.type) ?? 0;
       // The body bends in the shader; a small yaw on top keeps the head searching.
-      const wig = Math.sin(this.time * (3 + f.speed * 4) + f.phase) * (0.03 + f.speed * 0.02);
-      _e.set(0, f.heading + wig, 0, 'YXZ');
+      (f.pose ??= new FishPose()).apply(_e, f, this.time, f.speed);
       _q.setFromEuler(_e);
       // (f.scale already maps the model to the fish's world length.)
       _m.compose(_p.set(f.x, f.y, f.z), _q, _s.setScalar(f.scale));

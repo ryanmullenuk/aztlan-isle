@@ -205,7 +205,9 @@ export class MorayEels {
     }
     rig.root.visible = true;
     rig.root.position.set(e.x, e.y, e.z);
-    rig.root.rotation.set(e.pitch, e.heading, 0);
+    const breath = this.time * 1.85 + e.seed;
+    const sway = e.state === 'lurk' ? 0.045 : 0.012;
+    rig.root.rotation.set(e.pitch + sway * Math.sin(breath), e.heading, sway * Math.sin(breath * 0.61));
     if (e.state === 'hide') rig.play('Swim fast', 0.15, -(MORAY.hideSpeed * FAST_SECS) / (SWIM_STRIDE * e.length));
     else if (e.state === 'swim') rig.play('Swim', 0.6, (MORAY.swimSpeed * SWIM_SECS) / (SWIM_STRIDE * e.length));
     else rig.play('Idle', 0.8, 1);
