@@ -361,7 +361,21 @@ const waterFrag = /* glsl */ `
         float age = t - rp.z;
         if (rp.w == 0.0 || age < 0.0 || age > 14.0) continue;
         vec2 dv = p - rp.xy;
+        // Skip wave maths outside the moving footprint. Small contacts
+        // have a short lifetime and never send a whale-sized wave ashore.
+        bool smallContact = rp.w > 0.0 && rp.w <= 0.32;
+        float reach = smallContact ? 3.5 : (rp.w < 0.0 ? 5.8 : 4.0 + age * 2.8);
+        if (dot(dv, dv) > reach * reach) continue;
         float r = length(dv) + 1e-3;
+        if (smallContact) {
+          if (age > 2.2) continue;
+          float offset = r - (0.09 + age * 1.25);
+          float wave = cos(offset * 23.0);
+          float energy = rp.w * exp(-offset * offset / 0.07 - age * 1.45);
+          grad += (dv / r) * wave * energy * 0.85;
+          ripFoam += energy * (0.75 + 0.65 * wave);
+          continue;
+        }
         // Small player touches use the same bounded pool, with short clean rings rather than churn.
         if (rp.w < 0.0) {
           if (age > 2.5) continue;

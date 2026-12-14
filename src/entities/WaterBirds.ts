@@ -170,6 +170,7 @@ export interface WaterBirdHooks {
   buildings: () => { x: number; z: number; key: string }[];
   splash: (x: number, z: number, n: number, speed: number, r: number) => void;
   sfx: (name: string, x: number, z: number) => void;
+  waterContact?: (x: number, z: number, diving: boolean) => void;
   seaLevel: number;
 }
 
@@ -457,6 +458,10 @@ export class WaterBirds {
         b.y += (land - b.y) * Math.min(1, dt * 6);
         if (b.timer <= 0) {
           b.y = land;
+          // Only wet feet disturb the sea. Rocks and dry beaches remain quiet.
+          if ((b.spot?.water || b.spot?.feed) && w.heightAt(b.x, b.z) < sea && w.isSeaAt(b.x, b.z)) {
+            h.waterContact?.(b.x, b.z, false);
+          }
           this.arrive(b);
         }
         break;
@@ -512,6 +517,7 @@ export class WaterBirds {
         if (b.y <= sea + 0.03) {
           b.y = sea - 0.06;
           h.splash(b.x, b.z, 45, 1.8, 0.25);
+          h.waterContact?.(b.x, b.z, true);
           h.sfx('splash', b.x, b.z);
           h.scatterDeep(b.x, b.z, 3);
           h.scatterReef(b.x, b.z, 2.5);

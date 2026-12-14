@@ -6,7 +6,7 @@ import { patchStylised } from '../render/materials';
 import { View } from '../render/View';
 import { RNG } from '../world/rng';
 import { World } from '../world/World';
-import { Water } from '../water/Water';
+import { SEA_SURFACE, Water } from '../water/Water';
 import { Particles } from './Boats';
 import { poseWhale, sampleRise, riseSiteOk, RISE_T, RISE_REACH, WHALE_GIRTH, type WhaleDrive } from './WhaleMotion';
 import { createWhale, type WhaleRig } from './WhaleModel';
@@ -1286,6 +1286,17 @@ export class Marine {
     w.foam.rotation.y += dt * 0.5 * (1 - f);
     (w.foam.material as THREE.MeshBasicMaterial).opacity = Math.max(0, f < 0.15 ? f / 0.15 : 1 - (f - 0.15) / 0.85) * 0.95;
     if (f >= 1) w.foam.visible = false;
+  }
+
+  /** Small contacts reuse the spray pool without consuming the wildlife RNG. */
+  contactSpray(x: number, z: number, count: number): void {
+    if (!View.sees(x, SEA_SURFACE, z, 2)) return;
+    for (let k = 0; k < count; k++) {
+      const angle = x + z + 2.39996 * k;
+      const out = 0.34 + (k % 4) * 0.17;
+      this.spray.spawn(x, SEA_SURFACE + 0.012, z, Math.cos(angle) * out,
+        0.85 + (k % 5) * 0.19, Math.sin(angle) * out, 0.44, 0.055 + (k % 3) * 0.018);
+    }
   }
 
   /** A splash of droplets (whales surfacing, birds diving, a lunging alligator). */
