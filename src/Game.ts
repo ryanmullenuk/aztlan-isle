@@ -743,6 +743,12 @@ export class Game {
     this.flotsam = new Flotsam(this.world);
     this.scene.add(this.flotsam.group);
     this.jumpingFish = new JumpingFish(this.world, this.water);
+    this.wildlife.sharks.onStrike = (x, z, heading) => {
+      if (!this.settings.motion || this.powers.state === 'storm') return;
+      const eye = this.rig.camera.position;
+      if ((eye.x-x)**2 + (eye.z-z)**2 > 55**2) return;
+      this.jumpingFish.feedingBurst(x, z, heading, this.preset === 'low' ? 2 : this.preset === 'medium' ? 3 : 4);
+    };
     this.jumpingFish.onSplash = (x, z, landing) => {
       this.audio.sfx('splash', x, z);
       this.marine.contactSpray(x, z, landing ? 10 : 6);

@@ -130,6 +130,28 @@ export class JumpingFish {
   private pool: THREE.Mesh[] = [];
   private live: Leap[] = [];
   private wait = 4;
+  private feedingCooldown = 0;
+
+  /** A hammerhead drives baitfish through the surface. Reuse the four
+   * decorative jumpers without consuming catchable fish or hunt RNG. */
+  feedingBurst(x: number, z: number, heading: number, limit: number): void {
+    if (this.feedingCooldown > 0 || this.pool.length < 2) return;
+    const count = Math.min(limit, this.pool.length);
+    for (let i = 0; i < count; i++) {
+      const a = heading + [0.36, -0.72, 1.1, -0.18][i];
+      const dx = Math.sin(a), dz = Math.cos(a);
+      const px = x + dx * .44, pz = z + dz * .44;
+      const dist = 1.1 + .23 * i;
+      const clear = (d: number) => {
+        const wx = px + dx*d, wz = pz + dz*d, cell = this.world.cellIndexAt(wx,wz);
+        return cell >= 0 && this.world.isSea(cell) && !this.world.blocked(cell)
+          && !this.world.occ[cell] && !this.world.bridge[cell] && this.world.heightAt(wx,wz) < -.42;
+      };
+      if (!clear(0) || !clear(dist/2) || !clear(dist)) continue;
+      this.live.push({mesh:this.pool.pop()!, x:px, z:pz, dx, dz, t:-i*.145, dur:.54+i*.07, h:.34+.16*(i%3), dist});
+      this.feedingCooldown = 24;
+    }
+  }
   private rng: RNG;
   /** Called on each splash (for the sound). */
   onSplash: (x: number, z: number, landing: boolean) => void = () => {};
@@ -153,6 +175,7 @@ export class JumpingFish {
 
   update(dt: number, target: THREE.Vector3, fishing: { x: number; z: number }[], storm: boolean): void {
     if (dt <= 0) return;
+    this.feedingCooldown -= dt;
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait = (fishing.length ? 2 : 5) + this.rng.next() * 6;
@@ -161,6 +184,12 @@ export class JumpingFish {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const l = this.live[i];
       l.t += dt;
+      if (l.t < 0) continue;
+      if (!l.mesh.visible) {
+        l.mesh.visible = true;
+        this.water.disturb(l.x,l.z,.28);
+        this.onSplash(l.x,l.z,false);
+      }
       const u = l.t / l.dur;
       if (u >= 1) {
         this.water.disturb(l.x + l.dx * l.dist, l.z + l.dz * l.dist, 0.3);

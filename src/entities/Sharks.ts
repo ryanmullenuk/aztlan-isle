@@ -219,6 +219,7 @@ export interface SharkPrey {
  * tail and curve into each turn. Off screen they keep swimming but aren't drawn.
  */
 export class Sharks {
+  onStrike?: (x: number, z: number, heading: number) => void;
   readonly group = new THREE.Group();
   readonly sharks: Shark[] = [];
   readonly pods: Pod[] = [];
@@ -338,6 +339,7 @@ export class Sharks {
       const hunter = this.sharks.find(s => s.pod === k && Math.hypot(school.x - s.x, school.z - s.z) < 5);
       if (p.scareT <= 0 && hunter) {
         this.prey.scatter(hunter.x, hunter.z, 3.2);
+        this.onStrike?.(school.x, school.z, hunter.heading);
         p.scareT = 0.4;
       }
     }
