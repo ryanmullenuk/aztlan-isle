@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { shadowProxy } from '../render/ShadowLayer';
 import { RENDER, VEG, PresetName } from '../config';
-import { fadingMaterial, setFadeFar, stylisedMaterial, stylisedMaterialDouble, treeMaterial, treeMaterialDouble } from '../render/materials';
+import { contactTreeMaterial, fadingMaterial, setFadeFar, stylisedMaterial, stylisedMaterialDouble, treeMaterial, treeMaterialDouble } from '../render/materials';
 import { RNG } from '../world/rng';
 import { FINE } from './detail';
 import { TREE_POP, springPop } from './pop';
@@ -568,7 +568,7 @@ export class Vegetation {
     for (const def of this.defs.values()) {
       if (!def.mid) continue;
       const tall = /^(palm|broadleaf|banana|apple1)/.test(def.key);
-      const mat = tall ? (def.double ? treeMaterialDouble() : treeMaterial()) : def.double ? stylisedMaterialDouble() : stylisedMaterial();
+      const mat = tall ? contactTreeMaterial(!!def.double) : def.double ? stylisedMaterialDouble() : stylisedMaterial();
       const mesh = new THREE.InstancedMesh(def.hi, mat, VEG.fineCap * 3);
       mesh.receiveShadow = true;
       mesh.count = 0;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GROUND_FX, TRAMPLERS } from '../terrain/groundFx';
 
 /** Uniforms shared by every patched material, updated once per frame. */
 export const FX = {
@@ -128,6 +129,44 @@ function patchTreeStyle(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMate
         }
         #include <opaque_fragment>`);
   };
+  return mat;
+}
+
+// Only fine instances pay for contact. Use the same nearby feet as grass and flowers.
+const contactTrees = new Map<boolean, THREE.MeshStandardMaterial>();
+export function contactTreeMaterial(double: boolean): THREE.MeshStandardMaterial {
+  const cached = contactTrees.get(double);
+  if (cached) return cached;
+  const base = double ? treeMaterialDouble() : treeMaterial();
+  const mat = base.clone();
+  mat.customProgramCacheKey = () => base.customProgramCacheKey() + '-contact';
+  mat.onBeforeCompile = (shader, renderer) => {
+    base.onBeforeCompile(shader, renderer);
+    shader.uniforms.uTramplers = GROUND_FX.uTramplers;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform vec4 uTramplers[${TRAMPLERS}];`)
+      .replace('#include <project_vertex>', `
+        #ifdef USE_INSTANCING
+          if (aVeg.y > 0.5 && position.y < 1.25) {
+            vec3 here = (instanceMatrix * vec4(transformed, 1.0)).xyz;
+            vec2 push = vec2(0.0);
+            for (int i = 0; i < ${TRAMPLERS}; ++i) {
+              vec4 foot = uTramplers[i];
+              vec3 d = here - foot.xyz;
+              d.y *= 0.47;
+              push += d.xz * max(0.0, foot.w * 1.55 - dot(d,d));
+            }
+            // Transform the world push back to the rotated, uniformly scaled tree.
+            mat3 basis = mat3(instanceMatrix);
+            vec3 local = vec3(push.x, 0.0, push.y) * basis;
+            transformed += local * (0.42 * smoothstep(0.0, 0.18, aVeg.x)
+              * (1.0 - smoothstep(0.7, 1.25, position.y)) / max(0.2, dot(basis[0], basis[0])));
+          }
+        #endif
+        #include <project_vertex>`);
+  };
+  contactTrees.set(double, mat);
   return mat;
 }
 
