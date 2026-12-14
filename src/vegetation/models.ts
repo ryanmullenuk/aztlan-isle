@@ -137,6 +137,7 @@ export function broadleafGeometry(variant: number, lo: boolean, seed: number): T
   if (!lo && tall) boleVine(b, t, trunkH + 0.3, dr, TREE.vine, TREE.lime);
   const cx = t.top.x * 0.6, cz = t.top.z * 0.6, cy = trunkH + 0.7;
   const sides = tall ? 4 : 3;
+  trunkFerns(b, t, seed, lo);
   const a0 = rng.range(0, Math.PI * 2);
   lobe(b, cx, cy + 0.42, cz, tall ? 1.0 : 0.95, 0.8, seed * 13, lo, LEAF.jungle);
   const tips: THREE.Vector3[] = [];
@@ -153,15 +154,17 @@ export function broadleafGeometry(variant: number, lo: boolean, seed: number): T
     tips.push(tip);
   }
   {
-    // A lower limb: a small spray of leaves on its own bough (variant 0), or a bare snag (variant 1).
+    // A lower limb: a small spray of leaves on its own bough (variant 0), or a shaded second tier (variant 1).
     const a = a0 + Math.PI / sides + rng.range(-0.2, 0.2);
     const from = t.at(tall ? 0.62 : 0.7);
     if (!tall) {
       const p = new THREE.Vector3(cx + Math.cos(a) * 0.98, trunkH - 0.02, cz + Math.sin(a) * 0.98);
       lobe(b, p.x, p.y, p.z, 0.44, 0.75, seed * 13 + 7, lo, LEAF.jungle, lo);
       limb(b, from, new THREE.Vector3(p.x - Math.cos(a) * 0.12, p.y - 0.08, p.z - Math.sin(a) * 0.12), 0.055, lo, br, trunkH);
-    } else if (!lo) {
-      limb(b, from, new THREE.Vector3(from.x + Math.cos(a) * 0.5, from.y + 0.42, from.z + Math.sin(a) * 0.5), 0.05, false, br, trunkH);
+    } else {
+      const tip = from.clone().add(new THREE.Vector3(Math.cos(a) * 0.78, 0.45, Math.sin(a) * 0.78));
+      limb(b, from, tip, 0.055, lo, br, trunkH);
+      lobe(b, tip.x, tip.y + 0.12, tip.z, 0.57, 0.66, seed * 13 + 7, lo, LEAF.giant, lo);
     }
   }
   if (!lo) {
@@ -697,6 +700,32 @@ function trunk(b: GeoBuilder, h: number, r0: number, r1: number, lo: boolean, rn
   return { h, top: at(1), at, rad };
 }
 
+/** Broad epiphytes in the trunk mesh. They follow felling, growth and
+ * see-through fading without extra plant instances or shadow casters. */
+function trunkFerns(b: GeoBuilder, t: Bole, seed: number, lo: boolean): void {
+  if (lo) return;
+  const rng = new RNG(seed * 101 + 37);
+  for (let k = 0; k < 2; k++) {
+    const u = k ? 0.49 : 0.12;
+    const angle = seed * 2.4 + k * 2.8;
+    const base = t.at(u).addScaledVector(new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)), t.rad(u) * 0.8);
+    for (let j = 0; j < 9; j++) {
+      const a = angle + (j * 2.4 % 3.8) - 1.9;
+      const length = rng.range(0.5, 0.97) * (k ? 0.79 : 1);
+      const lift = rng.range(0.36, 0.94);
+      if (!FINE.on && j >= 5) continue;
+      const side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
+      const path = (v: number) => new THREE.Vector3(
+        base.x + Math.cos(a) * length * v, base.y + length * v * (lift - 0.53 * v), base.z + Math.sin(a) * length * v);
+      const blade = ribbon(path, v => 0.006 + (FINE.on ? 0.13 : 0.18) * Math.sin(v * Math.PI), 2, side, 0.5);
+      b.add(doubleSide(blade), {
+        color: p => mix(PAL.jungleDark, j % 3 ? PAL.jungleBright : PAL.fernTip, p.distanceTo(base) / length),
+        leaf: 1, sway: p => 0.06 * u + p.distanceTo(base) * 0.22,
+      });
+    }
+  }
+}
+
 /**
  * A limb from the trunk into the crown: out first, then turning up, with a side twig when close.
  * From afar (`lo`) a three-sided stick.
@@ -835,6 +864,7 @@ export function treeGeometry(variant: number, lo: boolean, seed: number): THREE.
     case 6: {
       // (6 = the same with hanging vines)
       const t = trunk(b, 1.6, 0.2, 0.14, lo, rng, 0.08, 1.5);
+      trunkFerns(b, t, seed, lo);
       if (!lo && variant === 6) boleVine(b, t, 1.8, dr, TREE.vine, TREE.lime);
       const cx = t.top.x * 0.6, cz = t.top.z * 0.6;
       const a0 = rng.range(0, Math.PI * 2);
@@ -864,6 +894,7 @@ export function treeGeometry(variant: number, lo: boolean, seed: number): THREE.
     case 5: {
       // jungle giant: a tall trunk on finned buttresses, a broad dark crown in tiers, vines
       const t = trunk(b, 3.3, 0.3, 0.18, lo, rng, 0.05, 1.1);
+      trunkFerns(b, t, seed, lo);
       const fa = rng.range(0, Math.PI * 2);
       for (let k = 0; k < 5; k++) buttress(b, fa + (k / 5) * Math.PI * 2 + rng.range(-0.25, 0.25), 0.3, rng.range(0.85, 1.5), rng.range(0.7, 1.05), 3.3);
       if (!lo) boleVine(b, t, 3.4, dr, TREE.vine, TREE.deepLight);
