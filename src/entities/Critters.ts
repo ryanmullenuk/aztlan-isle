@@ -1,7 +1,8 @@
+import { SEA_SURFACE } from '../water/Water';
 import * as THREE from 'three';
 import { CRITTERS } from '../config';
 import { ColorFn, GeoBuilder, M, P, facet, tube } from '../render/GeoBuilder';
-import { FX } from '../render/materials';
+import { FX, underwater } from '../render/materials';
 import { View } from '../render/View';
 import { RNG, hash2 } from '../world/rng';
 import { SpatialHash } from '../world/SpatialHash';
@@ -306,6 +307,7 @@ export class Critters {
           }`);
     };
     rayMat.customProgramCacheKey = () => 'stingray';
+    underwater(rayMat, SEA_SURFACE);
     const rg = rayGeometry();
     this.rayAnim = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, this.rays.length) * 3), 3);
     this.rayAnim.setUsage(THREE.DynamicDrawUsage);
@@ -521,7 +523,7 @@ export class Critters {
     }
     if (!rig) {
       const a = this.rayModel!, k = RAY_LEN / a.length;
-      rig = this.rayRigs[i] = new CreatureRig(a, RAY_LEN);
+      rig = this.rayRigs[i] = new CreatureRig(a, RAY_LEN, { material: m => underwater(m, SEA_SURFACE) });
       // Nose at the procedural ray's front edge, the disc centred on its midplane.
       rig.body.position.set(-(a.box.min.x + a.box.max.x) / 2 * k, -(a.box.min.y + a.box.max.y) / 2 * k, RAY.front - a.box.max.z * k);
       this.group.add(rig.root);

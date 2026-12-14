@@ -724,14 +724,8 @@ export function peopleSkinnedMaterial(bones: THREE.DataTexture, map: THREE.Textu
  * weight for the pectoral fins, and a phase so the bend travels down the body as a wave.
  * Each instance swims out of step with the others (phase from its position).
  */
-/**
- * @param surfaceY for fish seen through a water surface drawn before them: each fish takes the
- *   depth of the point where the view ray enters the water, so the water surface (which writes
- *   depth) no longer hides it, while land, trees, rocks and buildings in front of that point still
- *   do. The fish are then drawn after the water with normal depth testing.
- */
 export function fishMaterial(rate: number, params: THREE.MeshStandardMaterialParameters = {}, surfaceY?: number): THREE.MeshStandardMaterial {
-  const mat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, ...params }), 0.5);
+  const mat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, ...params }), surfaceY === undefined ? 0.5 : 0.18);
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
     base.call(mat, shader, r);
@@ -759,25 +753,44 @@ export function fishMaterial(rate: number, params: THREE.MeshStandardMaterialPar
           transformed.x += sign(position.x) * flap * aFish.y * 0.006;
           transformed.z += flap * aFish.y * 0.008;
         }`);
-    if (surfaceY !== undefined) {
-      shader.uniforms.uSurfaceY = { value: surfaceY };
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\n        uniform float uSurfaceY;')
-        .replace('#include <project_vertex>', `#include <project_vertex>
-        {
-          #ifdef USE_INSTANCING
-            vec4 fw = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
-          #else
-            vec4 fw = modelMatrix * vec4(transformed, 1.0);
-          #endif
-          // Depth where the view ray enters the water (a hair nearer than the surface itself).
-          vec3 ray = fw.xyz - cameraPosition;
-          float tS = ray.y < -1e-4 ? clamp((uSurfaceY - cameraPosition.y) / ray.y, 0.0, 1.0) : 1.0;
-          vec4 sc = projectionMatrix * viewMatrix * vec4(cameraPosition + ray * tS, 1.0);
-          gl_Position.z = (sc.z / sc.w - 0.0002) * gl_Position.w;
-        }`);
-    }
   };
-  mat.customProgramCacheKey = () => (surfaceY !== undefined ? 'fish-surface' : 'fish');
+  mat.customProgramCacheKey = () => 'fish';
+  return surfaceY === undefined ? mat : underwater(mat, surfaceY);
+}
+
+/** Render before the ocean at real depth. The surface supplies reflections and
+ * foam. Filter the fish's own pigments by depth and ripple the sunlight across
+ * its back in world space, including after skeletal and instance transforms. */
+export function underwater(mat: THREE.MeshStandardMaterial, surfaceY: number): THREE.MeshStandardMaterial {
+  const compile = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (shader, renderer) => {
+    compile.call(mat, shader, renderer);
+    shader.uniforms.uSeaLevel = { value: surfaceY };
+    shader.uniforms.uRippleTime = FX.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform float uSeaLevel;
+        uniform float uRippleTime;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+          {
+            vec4 point = vec4(transformed, 1.0);
+            #ifdef USE_INSTANCING
+              point = instanceMatrix * point;
+            #endif
+            vec3 seaPos = (modelMatrix * point).xyz;
+            float depth = max(0.0, uSeaLevel - seaPos.y);
+            float wet = smoothstep(0.0, 0.09, depth);
+            float deep = smoothstep(0.12, 2.8, depth);
+            vec2 uvSea = seaPos.xz * 9.0;
+            float sun = sin(uvSea.x + 1.3 * uRippleTime) + sin(uvSea.y - uvSea.x * 0.6 - uRippleTime);
+            float glint = 0.16 * smoothstep(1.32, 1.95, sun) * (1.0 - deep);
+            vec3 filterRGB = mix(vec3(0.94, 1.06, 1.09), vec3(0.42, 0.83, 1.0), deep);
+            vColor.rgb = mix(vColor.rgb, vColor.rgb * (filterRGB + glint) + vec3(0.0, 0.021, 0.034) * (1.0 + deep), wet);
+          }
+        #endif`);
+  };
+  mat.customProgramCacheKey = () => key + '|underwater';
   return mat;
 }

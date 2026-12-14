@@ -1,3 +1,4 @@
+import { SEA_SURFACE } from '../water/Water';
 import { FishPose } from './FishPose';
 import * as THREE from 'three';
 import { WILDLIFE } from '../config';
@@ -124,7 +125,7 @@ export class Wildlife {
     // Hammerhead sharks patrol the reefs and hunt the reef fish.
     this.sharks = new Sharks(world, this.coral.patches, this.reef);
     this.group.add(this.animals.group, this.birds.group, this.monkeys.group, this.critters.group, this.reef.group, this.coral.group, this.coral.bubbles.points, this.coral.clownfish.mesh, this.seabed.group, this.sharks.group);
-    const fmat = fishMaterial(11);
+    const fmat = fishMaterial(11, {}, SEA_SURFACE);
     const cap = Math.max(1, WILDLIFE.schools * WILDLIFE.schoolFishShown);
     const mk = (g: THREE.BufferGeometry) => {
       const m = new THREE.InstancedMesh(g, fmat, cap);

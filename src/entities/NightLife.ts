@@ -137,7 +137,7 @@ export class JumpingFish {
   constructor(private world: World, private water: Water) {
     this.rng = new RNG(world.seed * 31 + 9);
     const geo = fishGeometry('silver', 'lo');
-    const mat = fishMaterial(17);
+    const mat = fishMaterial(17, {}, SEA_SURFACE);
     for (let k = 0; k < 4; k++) {
       const m = new THREE.Mesh(geo, mat);
       m.scale.setScalar(2.6);

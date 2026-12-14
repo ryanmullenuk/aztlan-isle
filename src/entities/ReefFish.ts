@@ -121,18 +121,13 @@ export class ReefFish {
     }
     this.findReefs(reefPoints);
     this.spawn();
-    // Drawn after the water, softly blended, so their colours read through the surface. They are
-    // depth-tested at the point where the view ray enters the sea, so the surface doesn't hide them
-    // but land, trees, rocks and buildings in front do.
-    const mat = fishMaterial(8, { transparent: true, opacity: 0.62 }, SEA_SURFACE);
-    mat.depthWrite = false;
+    const mat = fishMaterial(8, {}, SEA_SURFACE);
     for (const t of TYPES) {
       const n = this.fish.filter((f) => this.schools[f.school].type === t).length;
       for (const lo of [false, true]) {
         const m = new THREE.InstancedMesh(lo ? fishGeometry(STAND_IN(t), 'lo') : geoHi.get(t)!, mat, Math.max(1, n));
         m.castShadow = false;
         m.frustumCulled = false;
-        m.renderOrder = 12;
         m.count = 0;
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         (lo ? this.meshesLo : this.meshes).set(t, m);

@@ -43,15 +43,11 @@ export class Clownfish {
     this.modelLen = Math.max(0.01, geo.boundingBox!.max.z - geo.boundingBox!.min.z);
     const rng = new RNG(world.seed * 71 + 29);
     for (let i = 0; i < hosts.length * 2; i++) this.phase.push(rng.next());
-    // Drawn after the sea's surface like the other reef fish, so their orange and white read
-    // through the water instead of being greyed by it.
-    const mat = fishMaterial(9, { transparent: true, opacity: 0.9 }, SEA_SURFACE);
-    mat.depthWrite = false;
+    const mat = fishMaterial(9, {}, SEA_SURFACE);
     this.mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, hosts.length * 2));
     this.mesh.name = 'clownfish';
     this.mesh.castShadow = false;
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 12;
     this.mesh.count = 0;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     swapToFish('clownfish', this.modelLen, [this.mesh]);

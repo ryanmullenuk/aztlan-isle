@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder, M, P } from '../render/GeoBuilder';
-import { patchStylised } from '../render/materials';
+import { patchStylised, underwater } from '../render/materials';
 import { View } from '../render/View';
 import { RNG } from '../world/rng';
 import { World } from '../world/World';
@@ -142,7 +142,7 @@ function sharkMaterial(): THREE.MeshStandardMaterial {
         }`);
   };
   mat.customProgramCacheKey = () => 'hammerhead-v5-natural-depth';
-  return mat;
+  return underwater(mat, SEA_SURFACE);
 }
 
 interface Shark {

@@ -1,3 +1,5 @@
+import { underwater } from '../render/materials';
+import { SEA_SURFACE } from '../water/Water';
 import * as THREE from 'three';
 import { View } from '../render/View';
 import { RNG } from '../world/rng';
@@ -198,7 +200,7 @@ export class MorayEels {
     }
     if (!rig) {
       const a = this.model!, k = e.length / a.length;
-      rig = this.rigs[i] = new CreatureRig(a, e.length);
+      rig = this.rigs[i] = new CreatureRig(a, e.length, { material: m => underwater(m, SEA_SURFACE) });
       rig.body.position.set(-(a.box.min.x + a.box.max.x) / 2 * k, -(a.box.min.y + a.box.max.y) / 2 * k, -a.box.max.z * k);
       rig.root.rotation.order = 'YXZ';
       this.group.add(rig.root);
