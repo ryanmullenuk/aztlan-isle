@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { processMedicine } from './Herbalist';
 import { seasonFloor } from './SafetyUpgrades';
 import { needsStonemason, masonryCost, STONEMASON, BOAT_WORKSHOP, DECREES, PALACE_RULES, type DecreeKey } from '../config';
-import { BUILDINGS, BUILD_RISE, BUILD_SITES, BuildingDef, BuildingKey, ECONOMY, FARM, HOMES, JETTY, TEMPLE, FARM_TYPES, isFarm, isDecor, isPhased, isWonder } from '../config';
+import { TIME, BUILDINGS, BUILD_RISE, BUILD_SITES, BuildingDef, BuildingKey, ECONOMY, FARM, HOMES, JETTY, TEMPLE, FARM_TYPES, isFarm, isDecor, isPhased, isWonder } from '../config';
 import { Economy, Cost } from '../economy/Economy';
 import { BeliefBubbles } from '../economy/BeliefBubbles';
 import { finerFaces } from './handmade';
@@ -39,6 +39,7 @@ import { FireLights, FireSpot } from './FireLights';
 import { BATCHED_LAYER, BuildingShadows, batchingWorks } from './BuildingShadows';
 import { WATER_UNIFORMS, leanWater, waterGeometry, waterMaterial, type BuildingWater } from './water';
 import { VillageSmoke, hearthStrength, type SmokeSpot } from './VillageSmoke';
+import { finishWalls } from './Patina';
 import { homeProps, type Cloth } from './HomeProps';
 import { Doors, Washing } from './Doors';
 import { wearInPlace, wearLean, wearLevel, withWearMarks } from './Wear';
@@ -153,6 +154,9 @@ export class Building {
   cloths?: Cloth[];
   /** How worn its model was last drawn (0 sound, 1 damaged, 2 badly damaged: see Wear). */
   wear = 0;
+  // Cosmetic only. Saturate after six days, independent of damage and repairs.
+  exposure = 0;
+  patina = 0;
   /** Seconds left of the drop as a new foundation is set down (see BuildingSystem.updateDrops). */
   drop = 0;
   /** The look its houses were built in (the district style when it was built or last upgraded). */
@@ -1223,7 +1227,7 @@ export class BuildingSystem {
   }
 
   /** Recreate a building from a save without paying or re-running completion effects. */
-  restore(key: BuildingKey, cx: number, cz: number, rot: number, d: { complete: boolean; progress: number; tier: number; upgrading: boolean; growth: number; stock: number; bless: number; integrity?: number; fire?: number; ruined?: boolean; repairing?: boolean; repairProgress?: number; fireAlerted?: boolean; style?: string; yaw?: number }): Building {
+  restore(key: BuildingKey, cx: number, cz: number, rot: number, d: { complete: boolean; progress: number; tier: number; upgrading: boolean; growth: number; stock: number; bless: number; integrity?: number; fire?: number; ruined?: boolean; repairing?: boolean; repairProgress?: number; fireAlerted?: boolean; style?: string; exposure?: number; yaw?: number }): Building {
     const hook = this.onComplete;
     this.onComplete = () => {};
     this.restoring = true;
@@ -1232,7 +1236,8 @@ export class BuildingSystem {
     this.restoreStyle = undefined;
     this.restoring = false;
     this.onComplete = hook;
-    if (d.tier > 1) {
+    b.exposure = Math.min(6, Math.max(0, d.exposure ?? 0));
+    if (d.tier > 1 || b.exposure >= 1) {
       b.tier = d.tier;
       const model = this.modelFor(b);
       replaceFinished(b, withBuildingGround(model.finished,b,this.world));
@@ -1360,6 +1365,10 @@ export class BuildingSystem {
     // Lived in: the household's things round the house, different for every home and the same
     // every session, more of them with each level (part of the one model, so they cost no draw).
     const seed = lookSeed(b);
+    b.patina = Math.floor(b.exposure);
+    if (!isFarm(b.key) && !isDecor(b.key) && !NO_WEAR.has(b.key)) {
+      finishWalls(model.finished, seed, b.patina);
+    }
     if (b.key === 'hut' || b.key === 'home') {
       const props = homeProps(b.key, b.tier, seed, !b.style || b.style === 'village');
       const merged = props.geo && mergeGeometries([model.finished, props.geo]);
@@ -1966,6 +1975,9 @@ export class BuildingSystem {
     WATER_UNIFORMS.uTime.value = time;
     WATER_UNIFORMS.uDay.value = 0.25 + 0.75 * (1 - night);
     for (const b of this.list) {
+      if (b.complete && !b.ruined && b.exposure < 6 && !NO_WEAR.has(b.key) && !isFarm(b.key) && !isDecor(b.key)) {
+        b.exposure = Math.min(6, b.exposure + dt / TIME.dayLength);
+      }
       if (b.glow) b.glow.visible = b.complete && !b.ruined && b.fire <= 0 && night > (b.glowAt ?? 0.4);
       // Water stands in a finished building (not one still going up, nor a ruin).
       if (b.water) b.water.visible = b.complete && !b.ruined && b.finished.visible && b.finished.scale.y === 1;
@@ -1987,7 +1999,8 @@ export class BuildingSystem {
       this.updateLod();
       // A building whose condition has changed (damaged, or repaired) is redrawn: one at a time, so a
       // storm that harms a whole street never stalls a frame.
-      const worn = this.list.find((b) => b.finished && b.finishedHi && b.complete && wearOf(b) !== b.wear);
+      const worn = this.list.find((b) => b.finished && b.finishedHi && b.complete && wearOf(b) !== b.wear)
+        ?? this.list.find(b => b.finishedHi && settled(b) && b.patina !== Math.floor(b.exposure));
       if (worn) this.refreshLook(worn);
     }
     // Lived in: doors, washing and hearth smoke.

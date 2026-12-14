@@ -84,6 +84,7 @@ export interface SaveData {
     marketStock?: Partial<Record<ResourceKey, number>>;
     integrity?: number; fire?: number; ruined?: boolean; repairing?: boolean; repairProgress?: number; fireAlerted?: boolean;
     /** Houses: the district style they were built in. */
+    exposure?: number;
     style?: string;
     /** Belief waiting in the building's bubble. */
     belief?: number;
@@ -237,6 +238,7 @@ export function serialize(g: Game): SaveData {
       ...(b.monumentPaid!==undefined ? {monumentPaid:b.monumentPaid} : {}),
       ...(b.decree ? { decree: b.decree } : {}),
       ...(b.decree2 ? { decree2: b.decree2 } : {}),
+      ...(b.exposure > 0 ? { exposure: b.exposure } : {}),
       ...(b.style && b.style !== 'village' ? { style: b.style } : {}),
       ...((b.integrity < 1 || b.ruined || b.fire > 0 || b.repairing) ? {
         integrity: b.integrity, fire: b.fire, ruined: b.ruined, repairing: b.repairing,

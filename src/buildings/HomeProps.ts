@@ -230,11 +230,16 @@ export function homeProps(key: string, tier: number, seed: number, plain = true)
   const free = slots.filter((s) => plain || !s.front);
   // A seeded shuffle of the places; the first few are filled.
   for (let i = free.length - 1; i > 0; i--) { const j = rng.int(0, i); [free[i], free[j]] = [free[j], free[i]]; }
+  // Give each household a signature activity in a compatible slot without
+  // adding objects to the plot or covering a decorated frontage.
+  const focus = 'LJBWT'[seed % 5];
+  const primary = free.findIndex(s => s.kinds.includes(focus));
+  if (primary > 0) [free[0], free[primary]] = [free[primary], free[0]];
   const b = new GeoBuilder(), used = new Set<string>();
   for (const s of free.slice(0, propCount(key, tier))) {
     // The first thing that fits here and is not already somewhere else (jars and baskets can repeat).
     const kinds = s.kinds.split('') as Kind[];
-    const start = rng.int(0, kinds.length - 1);
+    const start = s === free[0] && primary >= 0 ? s.kinds.indexOf(focus) : rng.int(0, kinds.length - 1);
     let kind: Kind | null = null;
     for (let k = 0; k < kinds.length && !kind; k++) {
       const t = kinds[(start + k) % kinds.length];
