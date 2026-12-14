@@ -10,7 +10,8 @@ import { PartKey, SKELETON, Skeleton, buildPeopleParts } from './PeopleModels';
 import { BI, BONE_COUNT, GlbModel, type ClipName } from './glbPeople';
 import { loadIslanderModels } from './islanderModels';
 import { CarryPose } from './CarryPose';
-import { applyGesture, applyLook, applySlump, blankPlan, blankState, bodyScale, easeActing, planActing, tradeCloth, LOOK_REACH, type ActPlan, type ActState } from './IslanderActing';
+import type { Animal } from './Animals';
+import { swing, applyGesture, applyLook, applySlump, blankPlan, blankState, bodyScale, easeActing, planActing, tradeCloth, LOOK_REACH, type ActPlan, type ActState } from './IslanderActing';
 
 /** World units per metre: islanders are modelled at ~1.8 m and stand ~0.62 units tall. */
 const S0 = 0.62 / 1.8;
@@ -225,9 +226,14 @@ export function poseFor(isl: Islander, female: boolean, skel?: Skeleton, out?: P
     case 'carry': {
       // Base gait; drawSkinned solves the final hand contacts against each load's mesh.
       const kind = isl.carry?.kind;
-      stride(p, t * 6.8, 0.34, 0.66, 0.12, 0.8);
+      const heavy = kind === 'log' || kind === 'stone';
+      const step = t * (heavy ? 7.35 : kind === 'chicken' ? 6.55 : 6.8);
+      stride(p, step, heavy ? .31 : .34, heavy ? .55 : .66, heavy ? .17 : .12, .8);
       p.lean = 0.02;
-      p.roll *= 1.4;
+      p.roll *= heavy ? 1.2 : kind === 'chicken' ? 1 : .68;
+      p.bob *= heavy ? .55 : .8;
+      if (kind === 'chicken') p.roll -= .045;
+      if (kind === 'stone') p.lean = .075;
       if (kind === 'log') {
         // Log across the shoulders: both hands up beside the head holding it, elbows out.
         p.uaLx = p.uaRx = -2.35;
@@ -244,7 +250,7 @@ export function poseFor(isl: Islander, female: boolean, skel?: Skeleton, out?: P
         p.wrRx = -0.3;
       } else {
         // Load balanced on the head: both arms up steadying it, elbows bent, hands flat.
-        p.uaLx = p.uaRx = -2.7 + Math.sin(t * 6.8) * 0.05;
+        p.uaLx = p.uaRx = -2.7 + Math.sin(step) * 0.05;
         p.uaLz = p.uaRz = 0.32;
         p.faL = p.faR = -0.7;
         p.wrLx = p.wrRx = 0.55;
@@ -866,6 +872,7 @@ export class IslanderRig {
   private clock = 0;
   /** The islanders near enough to act in full, and when they were last matched with their nearest neighbour. */
   private nearby: Islander[] = [];
+  wildlife: readonly Animal[] = [];
   private searchT = 0;
   private searchN = 0;
   private trade = new THREE.Color();
@@ -903,6 +910,16 @@ export class IslanderRig {
       }
       const st = this.actState(a.id);
       st.near = best;
+      st.wildlife = undefined;
+      // Scan at the neighbour refresh rate. Only notice animals coming towards us.
+      let closest = reach2;
+      for (const animal of this.wildlife ?? []) {
+        if (!animal.alive || animal.heldBy || animal.speed < .06 || Math.abs(animal.y - a.y) > .75) continue;
+        const dx = a.x - animal.x, dz = a.z - animal.z, d = dx * dx + dz * dz;
+        if (d >= closest || dx * Math.sin(animal.heading) + dz * Math.cos(animal.heading) <= .1) continue;
+        st.wildlife = animal;
+        closest = d;
+      }
       st.stamp = this.searchN;
     }
   }
@@ -1000,6 +1017,13 @@ export class IslanderRig {
         const back = near ? this.acts.get(near.id) : undefined;
         base = clipFor(isl, this.celebrate);
         plan = planActing(this.plan, isl, base, shownAnim(isl), world, near, !!back && back.stamp === this.searchN && back.near === isl);
+        const visitor = st.stamp === this.searchN && st.wildlife;
+        if (visitor && !plan.look && !plan.chase && plan.gesture === 'none' && !isl.carry &&
+            !isl.flung && !this.afraid && (base === 'idle' || base === 'walk')) {
+          plan.look = true;
+          plan.lookX = visitor.x;
+          plan.lookZ = visitor.z;
+        }
         easeActing(st, plan, isl, _dt);
       }
       // Drawn where the game has them, but for children chasing round in play, a turn of the body
@@ -1168,6 +1192,26 @@ export class IslanderRig {
       if (!gripping && !isl.carry) {
         applySlump(W, act.slump);
         applyGesture(W, set.model, act.gesture, ease(act.g), this.clock, isl.id);
+      }
+      // Roll the upper body over the supporting leg without moving either foot.
+      const free = !gripping && !isl.carry && !isl.flung && !isl.warrior && isl.tool === 'none';
+      const idle = free && isl.anim === 'idle' && act.gesture === 'none' && (name === 'idle' || name === 'talk' || name === 'chat');
+      const phase = this.clock + isl.id * 2.37;
+      const target = idle ? .064 * Math.tanh(1.7 * Math.sin(phase * .94)) : 0;
+      act.balance = (act.balance ?? 0) + (target - (act.balance ?? 0)) * Math.min(1, this.frameDt * 4);
+      if (free && (idle || name === 'walk')) {
+        swing(W, BI.spine, 0, 0, 1, act.balance);
+        swing(W, BI.neck, 0, 0, 1, -act.balance * .7);
+        if (name === 'chat' || name === 'talk') {
+          const beat = Math.max(0, Math.sin(phase * 4.7)) * (.5 + .5 * Math.cos(phase * 1.8));
+          swing(W, BI.chest, 0, 1, 0, .15 * beat);
+          swing(W, BI.head, 1, 0, 0, .12 * beat, BI.chest);
+        }
+        if (name === 'walk') {
+          const gait = W[BI.footL].elements[14] - W[BI.footR].elements[14];
+          swing(W, BI.spine, 1, 0, 0, isElder(isl) ? .12 : isl.child ? .055 : .015);
+          swing(W, BI.chest, 0, 1, 0, gait * (isl.child ? .16 : isElder(isl) ? -.055 : .045));
+        }
       }
       applyLook(W, act, plan, x, z, facing, this.frameDt || 0);
     }

@@ -378,6 +378,9 @@ export function applyGesture(W: THREE.Matrix4[], model: Pick<GlbModel, 'len' | '
       break;
     }
     case 'listen': {
+      // Lean towards the speaker, then tip the head as the nod subsides.
+      swing(W, BI.spine, 1, 0, 0, (.05 + .035 * Math.sin(ph)) * k, hips);
+      swing(W, H, 0, 0, 1, .09 * Math.cos(ph * .85) * k, hips);
       // Nodding along, in spells.
       const spell = Math.max(0, Math.sin(ph * 0.9) - 0.2);
       turnHead(W, 0, Math.max(0, Math.sin(ph * 5.5)) * 0.16 * spell * k);
@@ -468,6 +471,8 @@ export function applySlump(W: THREE.Matrix4[], k: number): void {
 export interface ActState {
   gesture: Gesture;
   g: number;
+  wildlife?: { x: number; z: number };
+  balance?: number;
   look: number;
   yaw: number;
   ox: number;

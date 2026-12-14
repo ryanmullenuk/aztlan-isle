@@ -3914,6 +3914,7 @@ export class Game {
     this.updateBelief(dt, realDt);
     this.healers.update(dt);
     const healers = this.healers.list;
+    this.rig3d.wildlife = this.wildlife.animals.list;
     this.rig3d.celebrate = this.fireworks.active;
     // How the people carry themselves: afraid (an eclipse, the volcano), or gathered in grief at a funeral.
     this.rig3d.afraid = this.rare.afraid || this.eruptionFear;
