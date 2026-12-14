@@ -513,7 +513,6 @@ export class Game {
     this.veg.refreshHeights(0, 0, this.world.N - 1, this.world.N - 1);
 
     this.rig = new CameraRig(cw / ch, this.world);
-    this.rig.boundRadius = this.world.half * 0.95;
     this.scene.fog = new THREE.Fog(RENDER.fogColor, RENDER.fogNear, RENDER.fogFar);
     this.scene.background = new THREE.Color(RENDER.fogColor);
 

@@ -24,9 +24,11 @@ export class CameraRig {
   /** A scripted camera move (see Cinematics) is driving the view: keep the camera above the ground. */
   scripted = false;
   private groundY = 0;
-  boundRadius = 80;
+  /** Allow a full extra pan radius offshore without changing the playable map. */
+  readonly boundRadius: number;
 
   constructor(aspect: number, private world: World) {
+    this.boundRadius = world.half * 0.95 * 2;
     this.camera = new THREE.PerspectiveCamera(RENDER.fov, aspect, RENDER.near, RENDER.far);
   }
 
@@ -56,10 +58,10 @@ export class CameraRig {
     const top = smoothstep(CAMERA.maxDistance * 0.8, this.maxDist, this.cur.dist);
     // Player tilt offsets the automatic zoom-based pitch (kept between a low view and straight down).
     const base = lerp(CAMERA.pitchClose, CAMERA.pitch, t);
-    return (clamp(lerp(base + this.cur.tilt, CAMERA.overviewPitch, top), 16, 86) * Math.PI) / 180;
+    return (clamp(lerp(base, CAMERA.overviewPitch, top) + this.cur.tilt, 16, 86) * Math.PI) / 180;
   }
 
-  /** Furthest zoom: far enough to fit the whole map (and a margin of sea) on screen. */
+  /** Overview and scripted framing: far enough to fit the whole map (and a margin of sea) on screen. */
   get maxDist(): number {
     const span = this.world.N * 1.12;
     const vh = 2 * Math.tan((RENDER.fov * Math.PI) / 360);
@@ -108,10 +110,10 @@ export class CameraRig {
     const k = 1 / Math.max(0.5, Math.sin(this.pitch));
     this.goal.x += -rx * dx * u + fx * dy * u * k;
     this.goal.z += -rz * dx * u + fz * dy * u * k;
-    // Keep immediate response for drags.
+    // Clamp before smoothing so a quick drag cannot fling the view past the limit.
+    this.clampGoal();
     this.cur.x = lerp(this.cur.x, this.goal.x, 0.6);
     this.cur.z = lerp(this.cur.z, this.goal.z, 0.6);
-    this.clampGoal();
   }
 
   /** Pan with keyboard: forward/right in [-1,1], scaled per second. */
@@ -131,8 +133,9 @@ export class CameraRig {
   /** Zoom by a factor, optionally toward a world point. */
   zoom(factor: number, toward?: { x: number; z: number }): void {
     const old = this.goal.dist;
-    // The photo lens may come in closer than play allows.
-    this.goal.dist = clamp(old * factor, this.lens ? Math.min(3, CAMERA.minDistance) : CAMERA.minDistance, this.maxDist);
+    // Manual zoom can pull twice as far back as the automatic overview.
+    // Keep the old limit for wildlife tracking.
+    this.goal.dist = clamp(old * factor, this.lens ? Math.min(3, CAMERA.minDistance) : CAMERA.minDistance, this.maxDist * (this.cinematicTarget ? 1 : 2));
     this.saved = null;
     if (toward && !this.cinematicTarget) {
       const k = 1 - this.goal.dist / old;
@@ -195,6 +198,13 @@ export class CameraRig {
   private apply(): void {
     const p = this.pitch;
     const d = this.cur.dist;
+    // A portrait overview can now exceed the original far clip. Use whole
+    // steps to avoid rebuilding the projection on every easing frame.
+    const far = Math.max(RENDER.far, Math.ceil((d * 2 + 400) / 400) * 400);
+    if (this.camera.far !== far) {
+      this.camera.far = far;
+      this.camera.updateProjectionMatrix();
+    }
     this.target.set(this.cur.x, this.groundY, this.cur.z);
     this.camera.position.set(
       this.cur.x + Math.sin(this.cur.yaw) * Math.cos(p) * d,
