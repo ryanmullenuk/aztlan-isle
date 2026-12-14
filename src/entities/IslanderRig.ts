@@ -853,6 +853,12 @@ export class IslanderRig {
   groundAt: ((x: number, z: number) => number) | null = null;
   /** Per islander: the last pose drawn, and a short blend from it when the activity changes. */
   private blends = new Map<number, { anim: string; from: Pose; last: Pose; t: number }>();
+  floorAt?: (isl: Islander, x: number, z: number) => number;
+
+  private support(isl: Islander, x: number, z: number): number {
+    return isl.floorY === null ? this.groundAt?.(x, z) ?? isl.y : this.floorAt?.(isl, x, z) ?? isl.floorY;
+  }
+
   /** Each foot's ground this frame (reused). */
   private feet: [number, number] = [0, 0];
   /** The pose each islander is posed into this frame (reused). */
@@ -951,7 +957,7 @@ export class IslanderRig {
     // (Lazily made: some tests build the rig without its constructor.)
     const out = (this.feet ??= [0, 0]);
     out[0] = out[1] = 0;
-    if (!this.groundAt || isl.floorY !== null || p.lying) return out;
+    if (!this.groundAt || p.lying) return out;
     const L = model.len;
     const sin = Math.sin(isl.heading), cos = Math.cos(isl.heading);
     for (const side of [0, 1] as const) {
@@ -959,7 +965,7 @@ export class IslanderRig {
       // The foot's place in the body's frame: out to its side, and forward or back with the stride.
       const fx = (side ? 1 : -1) * Math.abs(model.joint.footL.x), fz = -(L.thigh * Math.sin(a) + L.shin * Math.sin(a + k));
       const wx = isl.x + (fx * cos + fz * sin) * sc, wz = isl.z + (-fx * sin + fz * cos) * sc;
-      out[side] = THREE.MathUtils.clamp((this.groundAt(wx, wz) - isl.y) / sc, -0.08, 0.08);
+      out[side] = THREE.MathUtils.clamp((this.support(isl, wx, wz) - (isl.floorY ?? isl.y)) / sc, -0.12, 0.12);
     }
     return out;
   }
@@ -1134,6 +1140,33 @@ export class IslanderRig {
     if (hs !== 1) W[BI.head].multiply(this.tmp.makeScale(hs, hs, hs));
   }
 
+  // Imported walk cycles already include their own lift. Correct the planted
+  // leg in its swing plane, preserving bone lengths and the animated toe angle.
+  private plantClip(isl: Islander, model: GlbModel, sc: number, facing: number): void {
+    const sin = Math.sin(facing), cos = Math.cos(facing);
+    for (let side = 0; side < 2; side++) {
+      const thigh = side ? BI.thighR : BI.thighL, shin = side ? BI.shinR : BI.shinL, foot = side ? BI.footR : BI.footL;
+      const h = this.W[thigh].elements, k = this.W[shin].elements, f = this.W[foot].elements;
+      const planted = 1 - THREE.MathUtils.smoothstep(f[13] - (model.ankle ?? FOOT_H), .025, .16);
+      if (!planted) continue;
+      const x = isl.x + sc * (cos * f[12] + sin * f[14]);
+      const z = isl.z + sc * (cos * f[14] - sin * f[12]);
+      const lift = planted * THREE.MathUtils.clamp((this.support(isl, x, z) - (isl.floorY ?? isl.y)) / sc, -.12, .15);
+      if (Math.abs(lift) < .003) continue;
+      const a = Math.hypot(h[13] - k[13], k[14] - h[14]), b = Math.hypot(k[13] - f[13], f[14] - k[14]);
+      if (Math.min(a, b) < .01) continue;
+      const down = h[13] - f[13] - lift, forward = f[14] - h[14];
+      const bend = Math.acos(THREE.MathUtils.clamp((down * down + forward * forward - a*a - b*b) / (2*a*b), -1, 1));
+      const upper = Math.atan2(k[14] - h[14], h[13] - k[13]);
+      const lower = Math.atan2(f[14] - k[14], k[13] - f[13]);
+      const turn = upper - Math.atan2(forward, down) - Math.atan2(b * Math.sin(bend), a + b * Math.cos(bend));
+      const flex = bend - (upper - lower);
+      swing(this.W, thigh, 1, 0, 0, turn);
+      swing(this.W, shin, 1, 0, 0, flex);
+      swing(this.W, foot, 1, 0, 0, -turn - flex);
+    }
+  }
+
   /** Ease from the last frame shown into a new source (another clip, or the procedural pose) over a quarter second. */
   private crossfade(isl: Islander, name: ClipName | null, clip: unknown): void {
     const st = this.clipState(isl.id), W = this.W;
@@ -1212,6 +1245,9 @@ export class IslanderRig {
           swing(W, BI.spine, 1, 0, 0, isElder(isl) ? .12 : isl.child ? .055 : .015);
           swing(W, BI.chest, 0, 1, 0, gait * (isl.child ? .16 : isElder(isl) ? -.055 : .045));
         }
+      }
+      if (clip && this.groundAt && !isl.flung && !plan.chase && (name === 'walk' || name === 'run' || name === 'jog' || name === 'idle')) {
+        this.plantClip(isl, set.model, sc, facing);
       }
       applyLook(W, act, plan, x, z, facing, this.frameDt || 0);
     }

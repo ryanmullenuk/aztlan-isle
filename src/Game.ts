@@ -9,7 +9,7 @@ import { buildingSafe } from './buildings/BuildingCondition';
 import { snapPlacement, placementSlope } from './buildings/Placement';
 import { pickBuilding } from './buildings/Picking';
 import { Progression, STAGES, TITLES, BUILD_STAGE } from './economy/Progression';
-import { HOUSE_STYLES, type HouseStyle } from './buildings/models';
+import { HALL, HEAL, HOUSE_STYLES, type HouseStyle } from './buildings/models';
 import { Research } from './economy/Research';
 import { Forecaster, type Hazard } from './economy/Forecast';
 import { idleForGroup, IdleGroupTap } from './ai/GroupSelection';
@@ -602,6 +602,17 @@ export class Game {
     this.rig3d = new IslanderRig();
     // Each foot stands on the ground under it, on slopes and steps.
     this.rig3d.groundAt = (x, z) => this.world.groundY(x, z);
+    this.rig3d.floorAt = (isl, x, z) => {
+      const task = isl.task;
+      if (task && (task.kind === 'hall' || task.kind === 'heal')) {
+        const building = this.buildings.byId(task.target);
+        if (building) {
+          const [lx, lz] = building.toLocal(x, z);
+          return building.y + (task.kind === 'hall' ? HALL : HEAL).floorY(lx, lz);
+        }
+      }
+      return isl.floorY ?? isl.y;
+    };
     this.healers = new Healers(this.buildings);
     this.scene.add(this.rig3d.group);
     this.sculptor = new Sculptor(this.world, this.terrain, this.water, this.veg, this.eco);
