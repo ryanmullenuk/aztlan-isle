@@ -165,58 +165,6 @@ function underwater<T extends THREE.Material>(mat: T, key: string): T {
 
 // ---------------- Effects textures ----------------
 
-function spiralFoamTexture(): THREE.Texture {
-  const s = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = s;
-  const g = c.getContext('2d')!;
-  const cx = s / 2;
-  const grd = g.createRadialGradient(cx, cx, 0, cx, cx, cx);
-  grd.addColorStop(0, 'rgba(255,255,255,0.95)');
-  grd.addColorStop(0.35, 'rgba(240,252,255,0.75)');
-  grd.addColorStop(0.75, 'rgba(230,250,255,0.25)');
-  grd.addColorStop(1, 'rgba(230,250,255,0)');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, s, s);
-  // Swirling streaks, like the whirl of foam where a whale went down.
-  g.lineCap = 'round';
-  for (let k = 0; k < 90; k++) {
-    const r0 = 10 + Math.random() * 110;
-    const a0 = Math.random() * Math.PI * 2;
-    const len = 0.5 + Math.random() * 1.4;
-    g.strokeStyle = `rgba(255,255,255,${0.25 + Math.random() * 0.55})`;
-    g.lineWidth = 1 + Math.random() * 3.5;
-    g.beginPath();
-    for (let u = 0; u <= 1; u += 0.05) {
-      const a = a0 + u * len;
-      const r = r0 + u * 14;
-      const x = cx + Math.cos(a) * r, y = cx + Math.sin(a) * r;
-      if (u === 0) g.moveTo(x, y);
-      else g.lineTo(x, y);
-    }
-    g.stroke();
-  }
-  // Lacy foam: rings of bubbles, denser toward the middle.
-  for (let k = 0; k < 520; k++) {
-    const a = Math.random() * Math.PI * 2, r = Math.pow(Math.random(), 0.7) * 118;
-    g.strokeStyle = `rgba(255,255,255,${0.2 + Math.random() * 0.5 * (1 - r / 130)})`;
-    g.lineWidth = 0.8 + Math.random() * 1.6;
-    g.beginPath();
-    g.arc(cx + Math.cos(a) * r, cx + Math.sin(a) * r, 2 + Math.random() * 7, 0, Math.PI * 2);
-    g.stroke();
-  }
-  for (let k = 0; k < 160; k++) {
-    const a = Math.random() * Math.PI * 2, r = Math.random() * 120;
-    g.fillStyle = `rgba(255,255,255,${Math.random() * 0.8})`;
-    g.beginPath();
-    g.arc(cx + Math.cos(a) * r, cx + Math.sin(a) * r, 0.8 + Math.random() * 2.2, 0, Math.PI * 2);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 /** A soft, broken ring of foam for dolphin ripples. */
 function foamRingTexture(): THREE.Texture {
   const s = 256;
@@ -325,7 +273,6 @@ interface Whale {
   flags: Set<string>;
   glow: THREE.Mesh;
   patch: THREE.Mesh;
-  foam: THREE.Mesh;
 }
 
 interface Pod {
@@ -405,7 +352,7 @@ export class Marine {
     this.group.add(this.spray.points, this.blowMist.points, this.white.points, this.churn.points, this.fog.points);
     (this.blowMist.points.material as THREE.ShaderMaterial).blending = THREE.NormalBlending;
 
-    const foamTex = spiralFoamTexture(), soft = softTexture();
+    const soft = softTexture();
     const ringTex = foamRingTexture();
     const ringGeo = new THREE.RingGeometry(0.72, 1, 64, 1).rotateX(-Math.PI / 2);
     for (let k = 0; k < 48; k++) {
@@ -446,8 +393,6 @@ export class Marine {
       glow.renderOrder = 9;
       const patch = mk(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: 0, depthWrite: false, fog: true }));
       patch.renderOrder = 9;
-      const foam = mk(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, opacity: 0, depthWrite: false, fog: true }));
-      foam.renderOrder = 15;
       const a = this.rng.range(0, Math.PI * 2);
       this.whales.push({
         mother: k === 2 ? this.whales[1] : undefined,
@@ -456,7 +401,7 @@ export class Marine {
         route: { x: s.x, z: s.z, r: 10 + this.rng.next() * 10, a, dir: this.rng.chance(0.5) ? 1 : -1 },
         state: 'swim', breach: false, surf: { y0: -MARINE.swimDepth, p0: 0, glide: 3, fluke: false, pMax: 116, pEnd: 105 }, sink: 0, sinkV: 0, vy: 0, vPitch: 0, lift: 0, liftV: 0, t: 0,
         nextRise: MARINE.firstRise + k * 9 + this.rng.next() * 10, nextSpout: MARINE.firstSurface + k * 5 + this.rng.next() * 8, nextPrint: 1 + this.rng.next() * 3,
-        lean: 12, from: { y: 0, pitch: 0, roll: 0 }, travelled: 0, seek: null, wantRise: false, length: L, flags: new Set(), glow, patch, foam,
+        lean: 12, from: { y: 0, pitch: 0, roll: 0 }, travelled: 0, seek: null, wantRise: false, length: L, flags: new Set(), glow, patch,
         swimPhase: k * 2.1, pose: { y: -MARINE.swimDepth, pitch: 90, roll: 0, yaw: a }, turnRate: 0, wanderSeed: this.rng.next() * 100,
       });
     });
@@ -1063,18 +1008,15 @@ export class Marine {
         if (P.y > -0.2 * L) this.whaleWash(tx, tz, Math.sin(P.yaw), Math.cos(P.yaw), L, 0.16);
       }
       w.glow.visible = w.patch.visible = false;
-      this.fadeFoam(w, dt);
       this.track(w);
       return;
     }
     if (w.state === 'surface') {
       this.updateSurfacing(w, dt);
-      this.fadeFoam(w, dt);
       this.track(w);
       return;
     }
     this.updateRise(w, dt);
-    this.fadeFoam(w, dt);
     this.track(w);
   }
 
@@ -1176,11 +1118,10 @@ export class Marine {
       (w.patch.material as THREE.MeshBasicMaterial).opacity = rising * 0.8;
     }
 
-    // The head bursts through: a mound of water heaves up round it and pours off, and rings of
-    // waves spread out across the sea.
+    // Keep the breach splash directional. Radial disturbances leave a circular wake.
     once('break', headY > -0.02 * L && t > T.breakout - 1, () => {
       this.sfx('splash', hx, hz);
-      this.water.disturb(hx, hz, 1.1);
+      if (!w.breach) this.water.disturb(hx, hz, 1.1);
       this.burst(hx, hz, 90, 2.4, 0.5);
       for (let m = 0; m < 44; m++) {
         const a = this.rng.next() * Math.PI * 2, r = this.rng.next() * 0.14 * L, o = 0.5 + this.rng.next() * 1.4;
@@ -1242,11 +1183,9 @@ export class Marine {
 
     once('impact', w.breach && t >= BREACH_IMPACT, () => {
       this.sfx('splash', cx, cz);
-      this.water.disturb(cx, cz, 1.65);
       this.impactFan(w, fx, fz, false);
     });
     once('wash', w.breach && t >= BREACH_IMPACT + 0.23, () => {
-      this.water.disturb(cx + fx * L * 0.26, cz + fz * L * 0.26, 0.94);
       this.impactFan(w, fx, fz, true);
     });
 
@@ -1283,13 +1222,8 @@ export class Marine {
         return;
       }
       this.sfx('splash', tx, tz);
-      this.water.disturb(tx, tz, 0.6);
       this.burst(tx, tz, 70, 2.2, 0.45);
-      // The smooth, glassy footprint the flukes leave behind.
-      w.foam.visible = true;
-      w.foam.position.set(tx, FOAM_Y, tz);
-      w.foam.rotation.y = P.yaw;
-      w.foam.userData = { t: 0, x: tx, z: tz };
+      this.whaleWash(tx, tz, fx, fz, L, 0.75);
     });
 
     if (t >= T.end) {
@@ -1324,21 +1258,6 @@ export class Marine {
       if (this.rng.next() < 0.18) this.white.spawn(x, y, z, vx, vy, vz, 0.7 + this.rng.next() * 0.4, (0.16 + this.rng.next() * 0.2) * Ls, 0.15 * Ls, 0.7, 0.3);
       else this.spray.spawn(x, y, z, vx + (this.rng.next() - 0.5) * 0.3, vy, vz + (this.rng.next() - 0.5) * 0.3, 0.6 + this.rng.next() * 0.5, 0.05 + this.rng.next() * 0.08, 0.02);
     }
-  }
-
-  /** Swirling foam left by the impact spreads and fades over seven seconds. */
-  private fadeFoam(w: Whale, dt: number): void {
-    const u = w.foam.userData as { t?: number };
-    if (!w.foam.visible || u.t === undefined) return;
-    u.t += dt;
-    const f = u.t / 7;
-    const L = w.length;
-    const r = L * (0.45 + 0.8 * (1 - Math.pow(1 - Math.min(1, f), 2)));
-    // Drawn out along the length of the body that landed there.
-    w.foam.scale.set(r, 1, r * 1.45);
-    w.foam.rotation.y += dt * 0.5 * (1 - f);
-    (w.foam.material as THREE.MeshBasicMaterial).opacity = Math.max(0, f < 0.15 ? f / 0.15 : 1 - (f - 0.15) / 0.85) * 0.95;
-    if (f >= 1) w.foam.visible = false;
   }
 
   /** Detached foam streaks slide aft and separate as they fade. */
