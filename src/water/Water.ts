@@ -415,13 +415,19 @@ const waterFrag = /* glsl */ `
     float cdepth = max(level - mix(-7.0, (bs / 12.0) * 0.7 + hr.r * 0.3, inMap), 0.0) + uDeepen;
     float reefN = vnoise(p * 0.07 + 3.7) * 0.6 + vnoise(p * 0.19 - 1.3) * 0.4;
     float cd = cdepth * (0.75 + 0.5 * reefN) + (vnoise(p * 0.031 + 9.1) - 0.5) * 0.7 * smoothstep(0.3, 1.2, cdepth) + openK * 7.0 * uSwash;
+    // Break the shelf into turquoise tongues and darker channels using the
+    // existing reef field. Preserve the inland depth ramp and open ocean.
+    float shelf = uSwash * smoothstep(0.28, 1.2, cd) * (1.0 - smoothstep(3.0, 5.8, cd));
+    cd += shelf * ((reefN - 0.5) * 0.92 - 0.24);
     vec3 col = mix(cShallowB, cShallow, smoothstep(0.05, 0.75, cd));
     col = mix(col, cMid, smoothstep(0.6, 2.8, cd));
     col = mix(col, cDeep2, smoothstep(2.2, 5.6, cd));
     col = mix(col, cDeep, smoothstep(5.0, 10.0, cd));
     // Very soft, very large colour drift (like light and shade from passing clouds) — no visible tiling.
     float drift = vnoise(p * 0.018 + vec2(t * 0.006, -t * 0.004)) * 0.6 + vnoise(p * 0.05 - vec2(t * 0.01, 0.0)) * 0.4;
-    col *= 0.93 + 0.14 * drift;
+    // Broad changes in blue offshore, finer variation above the coral.
+    col *= 1.0 + (drift - 0.5) * (0.14 + 0.26 * openK * uSwash);
+    col *= 1.0 + (reefN - 0.5) * shelf * 0.27;
     // Ruffled wind patches read slightly darker and bluer than the glassy calms.
     col *= mix(1.04, 0.93, gWind * smoothstep(1.5, 4.0, cdepth));
 
@@ -693,7 +699,7 @@ const waterFrag = /* glsl */ `
     #ifdef USE_FOG
       // A round horizon: well beyond the islands the sea melts into the haze, so the edge of the
       // water plane (and any hint of the square map) never shows, even zoomed right out.
-      float rim = smoothstep(uWorld * 0.85, uWorld * 2.2, length(vW.xz)) * 0.92;
+      float rim = smoothstep(uWorld * 1.1, uWorld * 2.65, length(vW.xz)) * 0.92;
       // A sea-blue haze rather than flat grey, so it reads as distance, not a wall of mist.
       vec3 hazeCol = mix(fogColor, cDeep * 1.5 + vec3(0.02, 0.05, 0.08) * uDay, 0.5);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeCol, rim);
@@ -1072,11 +1078,21 @@ export class Water {
         depthWrite: true,
       });
     this.oceanMat = make(0);
-    this.oceanMat.uniforms.uSwash.value = 1;
+    // Mint in the surf, turquoise above the shelf, cobalt beyond the drop.
+    // Keep the river and canal materials on their original inland palette.
+    const sea = this.oceanMat.uniforms;
+    sea.uSwash.value = 1;
+    sea.cShallowB.value.setHex(0x91f2d8);
+    sea.cShallow.value.setHex(0x20d2bf);
+    sea.cMid.value.setHex(0x087d99);
+    sea.cDeep2.value.setHex(0x084a78);
+    sea.cDeep.value.setHex(0x062954);
     this.riverMat = make(1, 0.5);
     this.canalMat = make(0.4, 0.7);
 
-    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(WORLD.oceanSize, WORLD.oceanSize, 1, 1).rotateX(-Math.PI / 2), this.oceanMat);
+    // Cover low-angle offshore shots at the extended zoom with the same two triangles.
+    const span = WORLD.oceanSize * 4;
+    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(span, span, 1, 1).rotateX(-Math.PI / 2), this.oceanMat);
     ocean.name = 'ocean';
     ocean.position.y = SEA_SURFACE;
     ocean.renderOrder = 10;
@@ -1086,7 +1102,7 @@ export class Water {
     // colour behind. Coloured and lit like the island's own deep seabed (the terrain's fully absorbed
     // tint), so the sea looks the same over both and the map's square edge never shows.
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(WORLD.oceanSize, WORLD.oceanSize, 1, 1).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(span, span, 1, 1).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.03, 0.15, 0.24, THREE.LinearSRGBColorSpace), roughness: 1, metalness: 0 })
     );
     floor.position.y = -6.2;
