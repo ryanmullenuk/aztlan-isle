@@ -62,3 +62,54 @@ test('pose: flippers fling out wide, the body curves into a turn, flukes stroke 
   const l = r.fluke.worldToLocal(world(r.lobeTipL)), rr = r.fluke.worldToLocal(world(r.lobeTipR));
   assert.ok(Math.abs(l.y - rr.y) < 1e-6 && Math.abs(l.y) > 0.002, `lobes ${l.y} ${rr.y}`);
 });
+
+test('swimming sends a stroke down the spine and flexes both wrists behind the shoulders', () => {
+  const r = createWhale(new THREE.MeshBasicMaterial());
+  poseWhale(r, drive({ phase: 1.5, stroke: 1, flap: 0.22, flapPhase: 0.6 }));
+  assert.ok(r.tail[0].rotation.x > 0 && r.tail[8].rotation.x < 0);
+  const left = r.finL.map((b) => b.quaternion.clone());
+  const right = r.finR.map((b) => b.quaternion.clone());
+  poseWhale(r, drive({ phase: 3.4, stroke: 1, flap: 0.22, flapPhase: 2.8 }));
+  assert.ok(r.tail[8].rotation.x > 0);
+  for (const j of [0, 1, 2]) {
+    assert.ok(left[j].angleTo(r.finL[j].quaternion) > 0.02);
+    assert.ok(right[j].angleTo(r.finR[j].quaternion) > 0.02);
+  }
+});
+
+test('breach flex travels to the flukes even between strokes and the fins counter the roll', () => {
+  const r = createWhale(new THREE.MeshBasicMaterial());
+  poseWhale(r, drive({ breachTime: 3.55 }));
+  assert.ok(r.tail[0].rotation.x > 0 && r.tail[8].rotation.x < 0);
+  assert.ok(r.fluke.rotation.x < -0.2);
+  poseWhale(r, drive({ breachTime: 4.4, fin: 1, twist: 90 }));
+  assert.ok(r.fluke.rotation.x > 0.2);
+  assert.ok(world(r.finTipL).y < world(r.finTipR).y - 0.05);
+  poseWhale(r, drive({ breachTime: 4.4, fin: 1, twist: -90 }));
+  assert.ok(world(r.finTipR).y < world(r.finTipL).y - 0.05);
+});
+
+test('on either flank the tail hangs back before the shoulder lands and recoils afterwards', () => {
+  const r = createWhale(new THREE.MeshBasicMaterial());
+  for (const rollSide of [-1, 1]) {
+    poseWhale(r, drive({ breachTime: 4.8, rollSide }));
+    assert.ok(world(r.fluke).x * rollSide < -0.07);
+    poseWhale(r, drive({ breachTime: 5.5, rollSide }));
+    assert.ok(world(r.fluke).x * rollSide > 0.05);
+    poseWhale(r, drive({ breachTime: 7, rollSide }));
+    assert.ok(Math.abs(world(r.fluke).x) < 1e-6);
+  }
+});
+
+test('straight swimming drives the tail vertically without a lateral stroke', () => {
+  const r = createWhale(new THREE.MeshBasicMaterial());
+  const heights: number[] = [];
+  for (let i = 0; i < 32; i++) {
+    poseWhale(r, drive({ phase: i * Math.PI / 16, stroke: 1 }));
+    const tail = world(r.fluke);
+    assert.ok(Math.abs(tail.x) < 1e-6);
+    assert.ok(Math.abs(world(r.lobeTipL).y - world(r.lobeTipR).y) < 1e-6);
+    heights.push(tail.y);
+  }
+  assert.ok(Math.max(...heights) - Math.min(...heights) > 0.08);
+});

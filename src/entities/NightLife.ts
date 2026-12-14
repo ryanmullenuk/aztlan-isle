@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { stylisedMaterial } from '../render/materials';
+import { fishMaterial } from '../render/materials';
 import { SEA_SURFACE } from '../water/Water';
 import type { Water } from '../water/Water';
 import { RNG } from '../world/rng';
@@ -132,13 +132,14 @@ export class JumpingFish {
   private wait = 4;
   private rng: RNG;
   /** Called on each splash (for the sound). */
-  onSplash: (x: number, z: number) => void = () => {};
+  onSplash: (x: number, z: number, landing: boolean) => void = () => {};
 
   constructor(private world: World, private water: Water) {
     this.rng = new RNG(world.seed * 31 + 9);
     const geo = fishGeometry('silver', 'lo');
+    const mat = fishMaterial(17);
     for (let k = 0; k < 4; k++) {
-      const m = new THREE.Mesh(geo, stylisedMaterial());
+      const m = new THREE.Mesh(geo, mat);
       m.scale.setScalar(2.6);
       m.visible = false;
       this.pool.push(m);
@@ -163,7 +164,7 @@ export class JumpingFish {
       const u = l.t / l.dur;
       if (u >= 1) {
         this.water.disturb(l.x + l.dx * l.dist, l.z + l.dz * l.dist, 0.3);
-        this.onSplash(l.x + l.dx * l.dist, l.z + l.dz * l.dist);
+        this.onSplash(l.x + l.dx * l.dist, l.z + l.dz * l.dist, true);
         l.mesh.visible = false;
         this.pool.push(l.mesh);
         this.live.splice(i, 1);
@@ -173,7 +174,7 @@ export class JumpingFish {
       const y = SEA_SURFACE - 0.1 + 4 * l.h * u * (1 - u);
       l.mesh.position.set(l.x + l.dx * l.dist * u, y, l.z + l.dz * l.dist * u);
       const slope = (4 * l.h * (1 - 2 * u)) / l.dist;
-      l.mesh.rotation.set(-Math.atan(slope), Math.atan2(l.dx, l.dz), Math.sin(l.t * 30) * 0.25, 'YXZ');
+      l.mesh.rotation.set(-Math.atan(slope), Math.atan2(l.dx, l.dz), Math.sin(u * Math.PI) * Math.sin(u * 7) * 0.38, 'YXZ');
     }
   }
 
@@ -194,7 +195,7 @@ export class JumpingFish {
     const l: Leap = { mesh, x, z, dx: Math.cos(a), dz: Math.sin(a), t: 0, dur: 0.7 + this.rng.next() * 0.35, h: 0.45 + this.rng.next() * 0.45, dist: 1 + this.rng.next() * 0.8 };
     mesh.visible = true;
     this.water.disturb(x, z, 0.25);
-    this.onSplash(x, z);
+    this.onSplash(x, z, false);
     this.live.push(l);
   }
 }

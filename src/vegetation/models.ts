@@ -13,17 +13,17 @@ const mix = (a: THREE.Color, b: THREE.Color, t: number) => a.clone().lerp(b, THR
 const PAL = {
   trunk: c(0x9c7a52),
   trunkDark: c(0x6e5236),
-  frondBase: c(0x33602c),
-  frondMid: c(0x557f38),
+  frondBase: c(0x245729),
+  frondMid: c(0x719b28),
   frondTip: c(COLORS.frondTip),
   jungleDark: c(COLORS.jungleDark),
   jungleBright: c(COLORS.jungleBright),
-  jungleSun: c(0x82a04a),
+  jungleSun: c(0xa0bd35),
   bark: c(0x6b4a2e),
   fern: c(0x3e6d30),
   fernTip: c(0x7c9a46),
-  bushDark: c(0x31592b),
-  bushLight: c(0x63853c),
+  bushDark: c(0x194628),
+  bushLight: c(0x62992b),
   apple: c(0xd8352a),
   banana: c(0xf2d33a),
   bananaLeaf: c(0x4d8038),
@@ -81,8 +81,8 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
     const a = f * 2.39996 + spearA + rng.range(-0.22, 0.22);
     const L = tier === 0 ? rng.range(1.1, 1.35) : tier === 1 ? rng.range(1.6, 1.9) : rng.range(1.3, 1.55);
     const lift = tier === 0 ? rng.range(0.9, 1.1) : tier === 1 ? rng.range(0.45, 0.8) : rng.range(-0.1, 0.15);
-    const droop = tier === 0 ? 1.1 : tier === 1 ? 1.3 : 1.2;
-    const reach = L * (tier === 0 ? 0.7 : tier === 1 ? 1 : 0.85);
+    const droop = tier === 0 ? 1.1 : tier === 1 ? 1.22 : 1.32;
+    const reach = L * (tier === 0 ? 0.75 : tier === 1 ? 1.06 : 0.9);
     // From afar a thinner crown, keeping some of each age.
     if (lo && (f === 2 || f === 7 || f === 10)) continue;
     const dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
@@ -92,12 +92,12 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
     const frondCol = (p: THREE.Vector3) => {
       const d = Math.hypot(p.x - top.x, p.z - top.z) / reach;
       const col = d < 0.5 ? mix(PAL.frondBase, PAL.frondMid, d * 2) : mix(PAL.frondMid, PAL.frondTip, (d - 0.5) * 1.6);
-      if (tier === 0) return col.lerp(PAL.frondTip, 0.2);
+      if (tier === 0) return col.lerp(PAL.frondTip, 0.34);
       return tier === 2 ? col.lerp(PALM_DRY, 0.12 + d * 0.3) : col;
     };
     const frondSway = (p: THREE.Vector3) => 0.5 + (Math.hypot(p.x - top.x, p.z - top.z) / reach) * 0.9;
     if (lo || !FINE.on) {
-      const wide = (lo ? 0.3 : 0.26) * (tier === 0 ? 0.8 : 1);
+      const wide = (lo ? 0.35 : 0.3) * (tier === 0 ? 0.8 : 1);
       b.add(ribbon(spine, (t) => wide * Math.sin(Math.PI * Math.pow(t, 0.75)) + 0.02, segs, side, 0.55), { color: frondCol, leaf: 1, sway: frondSway });
       continue;
     }
@@ -113,7 +113,7 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
         const ax = side.clone().multiplyScalar(sd).addScaledVector(tan, 0.7).add(new THREE.Vector3(0, -0.3 - t * 0.4 - tier * 0.18, 0)).normalize();
         const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), ax);
         const roll = new THREE.Quaternion().setFromAxisAngle(ax, sd * 0.5);
-        b.add(leafGeometry(len, 0.058, 0.5), { color: frondCol(p0).multiplyScalar(0.9 + dr.next() * 0.2), leaf: 1, sway: frondSway(p0) + 0.15 }, new THREE.Matrix4().compose(p0, roll.multiply(q), new THREE.Vector3(1, 1, 1)));
+        b.add(leafGeometry(len, 0.067, 0.45), { color: frondCol(p0).multiplyScalar(0.9 + dr.next() * 0.2), leaf: 1, sway: frondSway(p0) + 0.15 }, new THREE.Matrix4().compose(p0, roll.multiply(q), new THREE.Vector3(1, 1, 1)));
       }
     }
   }
@@ -237,13 +237,13 @@ export function bushGeometry(flowers: boolean, lo: boolean, seed: number, apple 
   clumps.forEach(([bx, by, bz, rad], k) => {
     // Each clump a little warmer or cooler than the next.
     const lt = mix(light, k % 2 ? c(0x86a03c) : c(0x4c8442), k === 0 ? 0 : 0.3);
-    sites.push(...leafClump(b, bx, by, bz, rad, 0.8, seed + k * 7, lo, {
+    sites.push(...leafClump(b, bx, by, bz, rad, k === 0 ? 0.93 : 0.71, seed + k * 7, lo, {
       dark: PAL.bushDark,
       light: lt,
-      sun: mix(lt, c(0x9db455), 0.55),
+      sun: mix(lt, c(0xb6ca42), 0.64),
       fresh: c(0xb4cc5c),
-      len: 0.2,
-      w: 0.09,
+      len: 0.225,
+      w: 0.105,
       sway: 0.12 + by * 0.25,
     }, clumps.filter((_, i) => i !== k)));
   });
@@ -511,7 +511,7 @@ interface Leafy {
 }
 const sunOf = (light: THREE.Color) => mix(light, c(0xa6b566), 0.35);
 const LEAF: Record<string, Leafy> = {
-  jungle: { dark: PAL.jungleDark, light: PAL.jungleBright, sun: PAL.jungleSun, len: 0.34, w: 0.13 },
+  jungle: { dark: PAL.jungleDark, light: PAL.jungleBright, sun: PAL.jungleSun, len: 0.375, w: 0.155 },
   lime: { dark: TREE.limeDark, light: TREE.lime, sun: sunOf(TREE.lime), density: 23 },
   poplar: { dark: TREE.olive, light: TREE.yellowGreen, sun: c(0xb4bd60), len: 0.27, w: 0.105, density: 25 },
   spread: { dark: TREE.deepLight, light: TREE.lime, sun: sunOf(TREE.lime) },
@@ -565,7 +565,8 @@ const _z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1);
 function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squash: number, seed: number, lo: boolean, pal: Leafy, bare = false, sway0 = 0.12 + Math.max(0, cy - 1) * 0.12): void {
   const rng = new RNG(seed * 7 + 3);
   const shade = pal.dark.clone().multiplyScalar(0.66);
-  const cr = R * 0.74;
+  // Fill gaps under jungle sprays, including the coarse distant silhouette.
+  const cr = R * (pal === LEAF.jungle ? 0.8 : 0.74);
   // (small masses are all but hidden by their leaves: a coarse body does)
   const core = P.sphere(cr, lo || R < 0.5 ? 0 : 1);
   const cp = core.getAttribute('position');
@@ -598,6 +599,8 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
     const sc = new THREE.Vector3(cx + _d.x * R * reach, cy + _d.y * R * squash * reach * (cph < 0 ? UNDER : 1), cz + _d.z * R * reach);
     const up = _d.y * 0.5 + 0.5;
     const tone = mix(pal.dark, pal.light, rng.range(0.25, 0.95) * (0.55 + up * 0.6));
+    // Colour in groups so the tiers remain readable at overview scale.
+    if (pal === LEAF.jungle) tone.lerp(pal.sun, 0.38 * Math.max(0, cph));
     const sprayRoll = rng.range(0, Math.PI * 2);
     const droop = rng.range(0.25, 0.6);
     const tw = rng.range(0.3, 0.5);

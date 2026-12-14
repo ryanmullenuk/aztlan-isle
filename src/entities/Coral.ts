@@ -196,27 +196,6 @@ export class Coral {
     };
     const tot = WEIGHTS.reduce((s, [, n]) => s + n, 0);
     const q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
-    for (const patch of this.reefCandidates) {
-      const rng = new RNG(w.seed*43+Math.round(patch.x*31)+Math.round(patch.z*173));
-      const n = rng.int(18, 30);
-      for (let k = 0; k < n; k++) {
-        const a = rng.range(0, Math.PI * 2), d = Math.sqrt(rng.next()) * patch.r;
-        const x = patch.x + Math.cos(a) * d, z = patch.z + Math.sin(a) * d;
-        const bed = w.heightAt(x, z);
-
-        let r = rng.next() * tot, kind: CoralKind = 'branch';
-        for (const [kk, wt] of WEIGHTS) if ((r -= wt) <= 0) {
-          kind = kk;
-          break;
-        }
-        // Bigger pieces toward the middle of the reef.
-        const s = rng.range(0.7, 1.2) * (1.25 - (d / patch.r) * 0.5) * (kind === 'branch' ? 1.35 : kind === 'table' ? 1.1 : 1);
-        e.set(rng.range(-0.12, 0.12), rng.range(0, Math.PI * 2), rng.range(-0.12, 0.12));
-        q.setFromEuler(e);
-        const m = new THREE.Matrix4().compose(p.set(x, bed - 0.02, z), q, sc.setScalar(s));
-        items[kind].push({ m, c: tint(kind, rng) });
-      }
-    }
     // One big anemone in each reef, standing upright in a clearing among the boulders: home to a pair of clownfish.
     const hosts: AnemoneHost[] = [], hostOf = new Map<ReefPatch, AnemoneHost>();
     for (const patch of this.reefCandidates) {
@@ -227,6 +206,53 @@ export class Coral {
       items.anemone.push({ m, c: tint('anemone', rng) });
       hosts.push({ x, z, s });
       hostOf.set(patch, hosts[hosts.length - 1]);
+    }
+    type Footprint = { x: number; z: number; radius: number };
+    const beds = new Map<ReefPatch, Footprint[]>();
+    for (const patch of this.reefCandidates) {
+      const rng = new RNG(w.seed*43+Math.round(patch.x*31)+Math.round(patch.z*173));
+      const n = rng.int(18, 30);
+      // Grow along two or three offset ridges. Keep the layout independent
+      // of terrain edits so a restored shelf regrows the same neighbourhood.
+      const host = hostOf.get(patch)!;
+      const axis = rng.range(0, Math.PI), dx = Math.cos(axis), dz = Math.sin(axis);
+      const colonies = rng.int(2, 3);
+      const placed: Footprint[] = [];
+      beds.set(patch, placed);
+      for (let k = 0; k < n; k++) {
+        let r = rng.next() * tot, kind: CoralKind = 'branch';
+        for (const [kk, wt] of WEIGHTS) if ((r -= wt) <= 0) {
+          kind = kk;
+          break;
+        }
+        // Large central colonies taper into small outliers. A bounded retry
+        // leaves bare sand between crowded heads instead of stacking them.
+        let x = 0, z = 0, d = 0, fits = false;
+        const scale = rng.range(0.7, 1.2) * (kind === 'branch' ? 1.35 : kind === 'table' ? 1.1 : 1);
+        const lane = k % colonies;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const along = rng.range(-0.86, 0.86);
+          const across = (lane / (colonies - 1) - 0.5) * 0.82
+            + 0.18 * Math.sin(along * 3 + lane) + rng.range(-0.23, 0.23);
+          d = Math.hypot(along, across) * patch.r;
+          if (d > patch.r) continue;
+          x = patch.x + patch.r * (dx * along - dz * across);
+          z = patch.z + patch.r * (dz * along + dx * across);
+          const radius = FOOT[kind]! * scale * (1.25 - 0.5 * d / patch.r);
+          if (Math.hypot(x - host.x, z - host.z) < host.s * 0.22 + radius) continue;
+          if (placed.some(o => Math.hypot(x - o.x, z - o.z) < radius + o.radius)) continue;
+          fits = true;
+          break;
+        }
+        if (!fits) continue;
+        const bed = w.heightAt(x, z);
+        const s = scale * (1.25 - 0.5 * d / patch.r);
+        placed.push({ x, z, radius: FOOT[kind]! * s });
+        e.set(rng.range(-0.12, 0.12), rng.range(0, Math.PI * 2), rng.range(-0.12, 0.12));
+        q.setFromEuler(e);
+        const m = new THREE.Matrix4().compose(p.set(x, bed - 0.02, z), q, sc.setScalar(s));
+        items[kind].push({ m, c: tint(kind, rng) });
+      }
     }
     // And more through the big reef fields of the sea floor (Seabed.ts keeps a clearing round each).
     const field = new Simplex2(new RNG(w.seed * 7 + 3)), S = 6.5;
@@ -265,6 +291,12 @@ export class Coral {
         // No boulder on top of the reef's big anemone.
         const host = hostOf.get(patch);
         if (host && Math.hypot(x - host.x, z - host.z) < size * 1.15 + 0.25 * host.s) continue;
+        // Let rubble meet the sand apron, but leave space for the living
+        // crowns and avoid piling multiple boulders on the same spot.
+        const bedSites = beds.get(patch)!;
+        const radius = size * Math.max(1, wide) * 0.79;
+        if (bedSites.some(o => Math.hypot(x - o.x, z - o.z) < radius + o.radius)) continue;
+        bedSites.push({ x, z, radius });
         q.setFromEuler(e.set(0, turn, 0));
         const m = new THREE.Matrix4().compose(p.set(x, bed - 0.08, z), q,
           sc.set(size, tall, size * wide));

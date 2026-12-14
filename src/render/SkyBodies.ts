@@ -123,6 +123,8 @@ const STAR_VS = /* glsl */ `
     float haze = smoothstep(-0.01, 0.3, up);
     float tw = sin(uTime * (1.7 + aPhase * 3.1) + aPhase * 41.0) * 0.5 + sin(uTime * (4.3 + aPhase * 2.3) + aPhase * 17.0) * 0.5;
     vA = uVis * haze * (0.34 + 1.9 * aMag) * (1.0 + tw * mix(0.45, 0.2, haze));
+    // The sea mirror uses a submerged camera. Keep the direct sky at full strength.
+    if (cameraPosition.y < 0.0) vA *= 0.24;
     vCol = aCol * mix(vec3(1.0, 0.8, 0.6), vec3(1.0), haze);
     gl_PointSize = uPx * (1.1 + 2.6 * aMag);
   }`;
@@ -161,12 +163,13 @@ const MILKY_FS = /* glsl */ `
     vec3 d = normalize(vDir);
     float lat = dot(d, uPole);
     vec3 onBand = normalize(d - uPole * lat + 1e-5);
-    float toCore = 0.5 + 0.5 * dot(onBand, uCore);
+    float toCore = clamp(0.5 + 0.5 * dot(onBand, uCore), 0.0, 1.0);
     float n = fbm(d * 5.0), n2 = fbm(d * 13.0 + 3.0), n3 = fbm(d * 31.0 - 5.0);
     // The wandering band: wider and brighter toward the core, broken up into star clouds.
     float w = 0.07 + 0.08 * toCore * toCore + (n - 0.5) * 0.06;
-    float band = exp(-pow(lat / w, 2.0)) * (0.25 + 0.75 * pow(toCore, 2.5));
-    float bulge = exp(-pow(lat / 0.16, 2.0)) * pow(toCore, 10.0);
+    vec2 offset = vec2(lat / w, lat / 0.16);
+    float band = exp(-offset.x * offset.x) * (0.25 + 0.75 * pow(toCore, 2.5));
+    float bulge = exp(-offset.y * offset.y) * pow(toCore, 10.0);
     float clump = smoothstep(0.3, 0.8, n2 * 0.65 + n3 * 0.55);
     float I = band * (0.2 + 1.4 * clump) + bulge * (0.5 + 0.6 * clump);
     // Dark dust lanes down the middle: wandering, ragged and broken.

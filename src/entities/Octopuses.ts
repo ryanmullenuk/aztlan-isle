@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { OctopusArm } from './OctopusArms';
 import { View } from '../render/View';
 import { SEA_SURFACE } from '../water/Water';
 import { warmLoads, warmWith } from '../render/WarmUp';
@@ -117,6 +118,9 @@ export interface Octopus {
   weights: Record<OctoClip, number>;
   root: THREE.Object3D;
   mixer: THREE.AnimationMixer | null;
+  arms: OctopusArm[];
+  hips?: THREE.Object3D;
+  crawlBlend: number;
   actions: Partial<Record<OctoClip, THREE.AnimationAction>>;
   /** The clip that leads what it is doing. */
   playing: OctoClip | null;
@@ -153,6 +157,7 @@ export class Octopuses {
   private inkGeo = new THREE.IcosahedronGeometry(0.5, 1);
   private inkMat = new THREE.MeshStandardMaterial({ color: 0x0c0912, roughness: 1, metalness: 0, flatShading: true });
   private ready = false;
+  private time = 0;
 
   constructor(private world: World) {
     this.group.name = 'octopuses';
@@ -164,6 +169,9 @@ export class Octopuses {
       .catch((err) => console.error('Octopus model failed to load.', err)));
     warmWith(new THREE.Mesh(this.inkGeo, this.inkMat));
   }
+
+  private hipInverse = new THREE.Matrix4();
+  private armBed = (x: number, z: number) => this.bed(x, z);
 
   /** The seabed under (x, z). */
   private bed(x: number, z: number): number {
@@ -195,7 +203,7 @@ export class Octopuses {
       vel: 0, course: 0, speed: 0, turn: 0, flee: 0, pitch: 0, roll: 0, lift: 0.02, vlift: 0, floor: this.bed(s.x, s.z),
       stroke: rnd(), gait: rnd(), surge: 1, idleRate: 1,
       weights: { Idle: 1, Swim: 0, 'Swim fast': 0, 'Swim backward': 0 },
-      root: new THREE.Group(), mixer: null, actions: {}, playing: 'Idle',
+      root: new THREE.Group(), mixer: null, arms: [], crawlBlend: 0, actions: {}, playing: 'Idle',
     }));
     for (const o of this.list) { o.course = o.heading; o.root.rotation.order = 'YXZ'; }
   }
@@ -205,6 +213,11 @@ export class Octopuses {
     this.list.forEach((o, k) => {
       const body = cloneSkinned(scene);
       body.traverse((n) => {
+        const arm = /^(Left|Right)Arm([1-4])$/.exec(n.name);
+        if (arm && n.parent && n.children[0]?.children[0]?.children[0]?.children[0]) {
+          o.hips = n.parent;
+          o.arms.push(new OctopusArm(n, Number(arm[2]), arm[1] === 'Right'));
+        }
         const m = n as THREE.SkinnedMesh;
         if (!m.isMesh) return;
         m.frustumCulled = false;
@@ -295,6 +308,7 @@ export class Octopuses {
   /** Real time `dt`; `threats` are boats and swimmers on the water. */
   update(dt: number, threats: { x: number; z: number }[]): void {
     if (dt <= 0) return;
+    this.time += dt;
     for (const o of this.list) {
       o.timer -= dt;
       // Something big on the water close by: off it goes.
@@ -398,19 +412,25 @@ export class Octopuses {
       } else if (state === 'dash') pitch += OCTOPUS.dashLean * Math.min(1, o.vel / OCTOPUS.dash + 0.3) * aloft;
       else if (state !== 'back') pitch += OCTOPUS.lean * Math.min(1, way) * aloft;
       roll -= THREE.MathUtils.clamp(o.turn * OCTOPUS.bank * Math.min(1, way), -0.45, 0.45) * aloft;
+      const rhythm = this.time * 1.73 + o.home.x;
+      const breath = Math.sin(rhythm + 0.45 * Math.sin(this.time * 0.72 + o.home.z));
+      pitch += 0.024 * breath + 0.075 * (o.surge - 1) * aloft;
+      roll += 0.055 * Math.sin(rhythm * 0.68) * aloft;
       o.pitch += (pitch - o.pitch) * Math.min(1, dt * (state === 'dash' ? 6 : 2.5));
       o.roll += (roll - o.roll) * Math.min(1, dt * 3.5);
       o.root.position.set(o.x, o.y, o.z);
       o.root.rotation.set(o.pitch, o.heading + yaw, o.roll);
       // The body stretches a touch along its travel on each surge.
       const stretch = jets ? (o.surge - 1) * 0.05 * aloft : 0;
-      o.root.scale.set(1 - stretch * 0.5, 1 - stretch * 0.5, 1 + stretch);
+      o.root.scale.set(1 - stretch * 0.5, 1 - stretch * 0.5 + 0.035 * breath * (1 - aloft), 1 + stretch);
       // The pose: each clip's share eases towards what this state calls for.
       const mix = STATE_MIX[state], fade = Math.min(1, dt * (state === 'dash' ? 9 : 3.5));
       for (const c of CLIPS) o.weights[c] += ((mix[c] ?? 0) - o.weights[c]) * fade;
       o.idleRate += ((state === 'crawl' ? 2.3 : 1) - o.idleRate) * Math.min(1, dt * 2);
+      o.crawlBlend += ((state === 'crawl' ? 1 : 0) - o.crawlBlend) * Math.min(1, dt * 7);
       if (o.mixer) {
         const seen = View.sees(o.x, o.y, o.z, 1) && View.dist2(o.x, o.y, o.z) < OCTOPUS.far * OCTOPUS.far;
+        if (!seen && o.root.visible) for (const arm of o.arms) arm.release();
         o.root.visible = seen;
         if (seen) {
           for (const c of CLIPS) {
@@ -421,7 +441,19 @@ export class Octopuses {
             // The swimming clips keep time with the strokes: the mantle squeezes as it surges.
             else { const u = o.stroke + SQUEEZE_AT[c]; a.time = (u - Math.floor(u)) * a.getClip().duration; }
           }
+          // Restore the sampled pose before mixing, even if an arm track is idle.
+          for (const arm of o.arms) arm.restore();
           o.mixer.update(dt);
+          // Lower the shoulders within reach without moving the simulation.
+          o.root.children[0].position.y = -0.03 * o.crawlBlend;
+          if (o.hips && o.crawlBlend >= 0.001) {
+            o.hips.updateWorldMatrix(true, false);
+            this.hipInverse.copy(o.hips.matrixWorld).invert();
+          }
+          const swim = aloft * (1 - o.weights.Idle) * (1 - o.crawlBlend);
+          for (const arm of o.arms) {
+            arm.pose(this.hipInverse, o.gait, o.crawlBlend, o.stroke, swim, rhythm, this.armBed);
+          }
         }
       }
     }

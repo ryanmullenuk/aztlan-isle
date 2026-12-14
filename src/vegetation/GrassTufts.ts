@@ -25,10 +25,10 @@ function tuftGeometry(n = 6): THREE.BufferGeometry {
     const a = k * 2.39996 + (hash(k, 1) - 0.5) * 0.6;
     const out = 0.25 + 0.75 * hash(k, 2);
     // Inner blades stand tall and straight; outer ones are shorter and lean right out.
-    const lean = 0.12 + out * 0.5, h = (0.27 - out * 0.09) * (0.85 + hash(k, 3) * 0.3), w = 0.02 + hash(k, 4) * 0.014;
+    const lean = 0.13 + out * 0.57, h = (0.27 - out * 0.09) * (0.85 + hash(k, 3) * 0.3), w = 0.023 + hash(k, 4) * 0.016;
     const ca = Math.cos(a), sa = Math.sin(a), twist = a + Math.PI / 2 + (hash(k, 5) - 0.5) * 1.2;
     const wx = Math.cos(twist) * w, wz = Math.sin(twist) * w;
-    const fx = ca * 0.025 * out, fz = sa * 0.025 * out;
+    const fx = ca * 0.035 * out, fz = sa * 0.035 * out;
     const at = (d: number, l: number): [number, number, number] => [fx + ca * Math.sin(l) * d, Math.cos(l) * d, fz + sa * Math.sin(l) * d];
     // Normals lean out with the blade (as the old clumps'), so the grass is shaded a little darker than the meadow, not paler.
     const up = [ca * Math.sin(0.55), Math.cos(0.55), sa * Math.sin(0.55)];
@@ -187,7 +187,7 @@ export class GrassTufts {
     const geo = tuftGeometry();
     const mat = grassMaterial();
     const col = new THREE.Color();
-    const lime = new THREE.Color(0xffffff), olive = new THREE.Color(0xc8d0a0);
+    const lime = new THREE.Color(0xffffff), olive = new THREE.Color(0xb8d491);
     for (let c = 0; c < this.C * this.C; c++) {
       const list = this.tufts.filter((t) => t.chunk === c);
       const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));

@@ -149,7 +149,14 @@ export class CoastRocks {
       this.sites.push({ x, z, sx, sz, r, top, prev: 0, rising: false, cool: rng.range(0, 2) });
       this.stampFoam(x, z, r + 1.1);
     }
-    for (const e of extra) this.sites.push({ x: e.x, z: e.z, sx: 0, sz: 0, r: 0.5, top: SEA_SURFACE + 0.3, prev: 0, rising: false, cool: rng.range(0, 2) });
+    for (const { x, z } of extra) {
+      // Scattered boulders also have an exposed face. Follow the bed downhill.
+      let sx = w.heightAt(x - 1, z) - w.heightAt(x + 1, z);
+      let sz = w.heightAt(x, z - 1) - w.heightAt(x, z + 1);
+      if (Math.hypot(sx, sz) < 0.01) { sx = x; sz = z; }
+      const len = Math.hypot(sx, sz) || 1;
+      this.sites.push({ x, z, sx: sx / len, sz: sz / len, r: 0.5, top: SEA_SURFACE + 0.3, prev: 0, rising: false, cool: rng.range(0, 2) });
+    }
     if (b.vertexCount) {
       const mesh = new THREE.Mesh(b.build(), stylisedMaterial());
       mesh.castShadow = true;
@@ -183,11 +190,14 @@ export class CoastRocks {
     const C = COAST_ROCKS;
     for (const s of this.sites) {
       s.cool -= dt;
-      if (!View.sees(s.x, SEA_SURFACE + 0.3, s.z, 2.5)) continue;
+      if (this.calm || !View.sees(s.x, SEA_SURFACE + 0.3, s.z, 2.5)) {
+        s.rising = false;
+        continue;
+      }
       // A crest has just passed when the swell stops rising.
-      const h = water.waveHeight(s.x, s.z, time);
+      const h = water.waveHeight(s.x + s.sx * s.r, s.z + s.sz * s.r, time);
       const rising = h > s.prev;
-      if (!this.calm && s.rising && !rising && h > C.crashAt && s.cool <= 0) {
+      if (s.rising && !rising && h > C.crashAt && s.cool <= 0) {
         this.crash(s, Math.min(1.4, 0.5 + (h - C.crashAt) * 7));
         s.cool = C.cooldown;
       }
@@ -206,27 +216,37 @@ export class CoastRocks {
     const y = SEA_SURFACE + 0.05;
     // The wave arrives from the sea side (towards the shore).
     const ix = -s.sx, iz = -s.sz;
-    const bx = s.x + s.sx * s.r * 0.7, bz = s.z + s.sz * s.r * 0.7;
+    const tx = -iz, tz = ix;
     const n = Math.round(26 + 30 * k);
+    const peak = (Math.random() - 0.5) * 0.55;
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const side = (Math.random() - 0.5) * 2;
-      const px = bx - iz * side * s.r * 1.1, pz = bz + ix * side * s.r * 1.1;
-      const up = (2.4 + Math.random() * 2.8) * k;
-      const fwd = 0.2 + Math.random() * 1.4;
-      this.spray.spawn(px, y + Math.random() * 0.2, pz, ix * fwd + Math.cos(a) * 0.6, up, iz * fwd + Math.sin(a) * 0.6, 0.7 + Math.random() * 0.6, 0.16 + Math.random() * 0.2);
+      // Break hardest at one point and peel off to either side of the rounded face.
+      const side = Math.random() * 2 - 1;
+      const face = Math.sqrt(1 - side * side);
+      const px = s.x + (s.sx * face + tx * side) * s.r;
+      const pz = s.z + (s.sz * face + tz * side) * s.r;
+      const up = (2.5 + Math.random() * 2.6) * k * (1 - 0.42 * Math.abs(side - peak));
+      const fwd = Math.random() * 1.6 - 0.68;
+      const fan = side * (0.6 + k) + (Math.random() - 0.5) * 0.45;
+      const size = 0.11 + Math.random() * 0.14 + 0.15 * (1 - face);
+      this.spray.spawn(px, y, pz, ix * fwd + tx * fan, up, iz * fwd + tz * fan, 2 * up / 7 + 0.08, size);
     }
-    // A white mound of broken water heaving up against the rock face.
+    // A short, heavy lip falls back under gravity. The foam stays at the waterline.
     for (let i = 0; i < 9; i++) {
-      const side = (Math.random() - 0.5) * 2;
-      this.foam.spawn(bx - iz * side * s.r, y + 0.05, bz + ix * side * s.r, ix * 0.3, 0.5 + Math.random() * 0.7 * k, iz * 0.3, 0.55 + Math.random() * 0.35, 0.4 + Math.random() * 0.3, 0.6);
+      const side = Math.random() * 1.6 - 0.8;
+      const up = (1.5 + Math.random() * 1.2) * k;
+      this.spray.spawn(s.x + (s.sx + tx * side) * s.r, y, s.z + (s.sz + tz * side) * s.r,
+        tx * side, up, tz * side, 2 * up / 7, 0.32 + Math.random() * 0.2, 0.3);
     }
-    // Then a ring of white water spreading out round it.
+    // Two diverging wakes sweep past the shoulders of the rock.
     for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2 + Math.random() * 0.4;
-      const d = s.r * (0.7 + Math.random() * 0.4);
-      const v = 0.4 + Math.random() * 0.5;
-      this.foam.spawn(s.x + Math.cos(a) * d, y, s.z + Math.sin(a) * d, Math.cos(a) * v, 0.03, Math.sin(a) * v, 1.4 + Math.random() * 0.9, 0.5 + Math.random() * 0.35, 0.6);
+      const a = (0.2 + Math.random() * 1.65) * (i % 2 ? 1 : -1);
+      const side = Math.sin(a), face = Math.cos(a);
+      const d = s.r * (1 + Math.random() * 0.28);
+      const fan = side * (0.4 + Math.random() * 0.55);
+      const flow = k * (0.5 - 0.85 * face);
+      this.foam.spawn(s.x + (s.sx * face + tx * side) * d, y, s.z + (s.sz * face + tz * side) * d,
+        ix * flow + tx * fan, 0.01, iz * flow + tz * fan, 1.3 + Math.random() * 0.9, 0.4 + Math.random() * 0.34, 0.6);
     }
   }
 }

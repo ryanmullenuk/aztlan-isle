@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { World } from '../src/world/World';
 import { marinePathClear } from '../src/entities/MarineClearance';
+import { SEA_SURFACE } from '../src/water/Water';
 import { Marine } from '../src/entities/Marine';
 import { generateIsland } from '../src/world/generator';
 import { growIslets } from '../src/world/islets';
@@ -44,11 +45,12 @@ test('marine population has opposite adults and a calf; dolphin routes clear coa
   assert.ok(disturbances.includes(0.38), 'take-off displaces the water');
   assert.ok(disturbances.includes(0.65), 'landing displaces the water');
   assert.ok(m.rings.some((r: any) => r.life >= 3), 'landing ripples linger');
+  assert.ok(m.rings.some((r: any) => r.life >= 3 && r.mesh.position.y > SEA_SURFACE), 'rings clear the depth-writing ocean');
   m.dolphinChurn(0, 0, 1, 0, true);
   m.churn.update(1);
   const foam = m.churn.points.geometry;
   const position = foam.getAttribute('position'), alpha = foam.getAttribute('aAlpha');
-  assert.ok(Array.from(alpha.array as Float32Array).some((a, i) => a > 0.05 && position.getY(i) > 0), 'foam remains on the surface after one second');
+  assert.ok(Array.from(alpha.array as Float32Array).some((a, i) => a > 0.05 && position.getY(i) > SEA_SURFACE), 'foam remains on the surface after one second');
   let furthest = 0;
   for (let t = 0; t < 1200; t++) {
     m.update(0.1, new THREE.Vector3());
@@ -56,4 +58,44 @@ test('marine population has opposite adults and a calf; dolphin routes clear coa
     for (const whale of m.whales) assert.ok(Number.isFinite(whale.x + whale.z + whale.pose.y));
   }
   assert.ok(furthest < 25, `calf left its mother: ${furthest}`);
+});
+
+test('only adults breach, displacing water twice on landing without a foam ring', () => {
+  const world = new World();
+  generateIsland(world, WORLD.islandSeed);
+  const events: number[] = [];
+  const m = new Marine(world, { shared: { uDay: { value: 1 } },
+    disturb(_x: number, _z: number, k: number) { events.push(k); } } as any) as any;
+  const [adult, , calf] = m.whales;
+  // Open ocean, beyond the generated shelf.
+  adult.x = world.half * 1.6;
+  adult.pose.yaw = 0;
+  m.rise(adult);
+  assert.ok(adult.breach);
+  const fans: boolean[] = [];
+  const launch: number[] = [];
+  let highJets = 0;
+  const spray = m.white.spawn.bind(m.white);
+  m.white.spawn = (...args: number[]) => {
+    if (!fans.length && args[4] > 4 && args[1] < 0.2) launch.push(adult.t);
+    if (!fans.length && args[4] >= 6 && args[1] < 0.2 && args[7] >= 1) highJets++;
+    spray(...args);
+  };
+  const impact = m.impactFan.bind(m);
+  m.impactFan = (...args: any[]) => { fans.push(args[3]); impact(...args); };
+  for (let i = 0; i < 150; i++) m.updateWhale(adult, 0.1, new THREE.Vector3());
+  assert.equal(adult.state, 'swim');
+  assert.ok(adult.flags.has('flukeup') && adult.flags.has('flukedown'));
+  assert.deepEqual(events, [], 'no radial shader waves during the breach');
+  assert.ok(highJets >= 44, 'broad jets lift clear of the water before landing');
+  assert.ok(launch.length >= 44 && launch[0] < 3.4, 'spray at breakout');
+  assert.ok(launch[launch.length - 1] - launch[0] > 0.35, 'upwash follows the shoulders');
+  assert.deepEqual(fans, [false, true], 'impact followed by wash');
+  assert.ok(m.rings.every((r: { t: number; life: number }) => r.t >= r.life));
+  m.rise(adult);
+  assert.equal(adult.breach, false);
+  calf.x = world.half * 1.6;
+  m.rise(calf);
+  assert.equal(calf.state, 'rise');
+  assert.equal(calf.breach, false);
 });

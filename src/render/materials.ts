@@ -747,13 +747,15 @@ export function fishMaterial(rate: number, params: THREE.MeshStandardMaterialPar
           #else
             vec3 fo = modelMatrix[3].xyz;
           #endif
-          float fph = fo.x * 7.3 + fo.z * 5.1 + fo.y * 3.0;
-          // Swim speed wobbles a little per fish so a school doesn't beat in unison.
-          float rate = uSwim * (0.85 + 0.3 * fract(sin(fph) * 43758.5));
-          float wave = sin(uTime * rate + fph - aFish.z);
+          // Shift the phase gently as fish travel. Never multiply elapsed time by a
+          // moving frequency, which makes the tail jitter in long sessions.
+          float fph = dot(fo, vec3(0.51, 1.7, 0.73));
+          float pulse = sin(uTime * 1.64 + fph);
+          float beat = uTime * uSwim + fph + 0.62 * pulse;
+          float wave = sin(beat - aFish.z) * (0.74 + 0.25 * pulse);
           transformed.x += wave * aFish.x;
           // Pectoral fins scull: their tips swing out and back, a beat out of step with the tail.
-          float flap = sin(uTime * rate * 0.7 + fph * 1.7);
+          float flap = sin(beat * 0.71 + fph);
           transformed.x += sign(position.x) * flap * aFish.y * 0.006;
           transformed.z += flap * aFish.y * 0.008;
         }`);

@@ -241,22 +241,10 @@ html.native-app .splash-hint { display: none; }
 .splash-tips.out { opacity: 0; }
 /* Play: cloud fills the screen, then parts to reveal the island (src/ui/CloudReveal.ts). */
 .cloud-reveal { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; }
-.cloud-veil { position: absolute; inset: 0; background: linear-gradient(180deg, #f6f9fb 0%, #e9eff3 60%, #dfe7ec 100%); }
-.cloud-reveal i {
-  position: absolute; transform: translate(-50%, -50%); will-change: transform, opacity;
-  /* A cumulus: soft overlapping lobes over a flatter, greyer base. */
-  background:
-    radial-gradient(ellipse 30% 30% at 54% 42%, #ffffff 0%, #fafcfd 45%, #e6edf1 80%, rgba(230, 237, 241, 0) 100%),
-    radial-gradient(ellipse 25% 25% at 31% 55%, #ffffff 0%, #f6f9fb 45%, #e2e9ee 80%, rgba(226, 233, 238, 0) 100%),
-    radial-gradient(ellipse 23% 23% at 75% 57%, #fdfeff 0%, #f3f7f9 45%, #dfe7ec 80%, rgba(223, 231, 236, 0) 100%),
-    radial-gradient(ellipse 44% 22% at 52% 66%, #eef3f6 0%, #e3eaef 55%, #d6e0e6 82%, rgba(214, 224, 230, 0) 100%);
-}
-.cloud-reveal i:nth-child(3n) {
-  background:
-    radial-gradient(ellipse 27% 27% at 40% 45%, #ffffff 0%, #fafcfd 45%, #e6edf1 80%, rgba(230, 237, 241, 0) 100%),
-    radial-gradient(ellipse 22% 22% at 64% 40%, #ffffff 0%, #f7fafb 45%, #e3eaee 80%, rgba(227, 234, 238, 0) 100%),
-    radial-gradient(ellipse 26% 26% at 70% 60%, #fbfdfe 0%, #f1f5f8 45%, #dde6eb 80%, rgba(221, 230, 235, 0) 100%),
-    radial-gradient(ellipse 46% 20% at 48% 66%, #edf2f5 0%, #e1e9ee 55%, #d4dee5 82%, rgba(212, 222, 229, 0) 100%);
+.cloud-veil { position: absolute; inset: 0; background: linear-gradient(155deg, #fff5de, #deebf3 48%, #9db3d0); }
+.cloud-reveal canvas {
+  position: absolute; top: -17%; width: 82%; height: 134%;
+  will-change: transform, opacity;
 }
 @keyframes play-arrive { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {

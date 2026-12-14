@@ -513,7 +513,6 @@ export class Game {
     this.veg.refreshHeights(0, 0, this.world.N - 1, this.world.N - 1);
 
     this.rig = new CameraRig(cw / ch, this.world);
-    this.rig.boundRadius = this.world.half * 0.95;
     this.scene.fog = new THREE.Fog(RENDER.fogColor, RENDER.fogNear, RENDER.fogFar);
     this.scene.background = new THREE.Color(RENDER.fogColor);
 
@@ -738,7 +737,10 @@ export class Game {
     this.scene.add(this.bees.group);
     this.fireflies = new Fireflies(this.world, Math.round(70 * cfg.vegDensity));
     this.jumpingFish = new JumpingFish(this.world, this.water);
-    this.jumpingFish.onSplash = (x, z) => this.audio.sfx('splash', x, z);
+    this.jumpingFish.onSplash = (x, z, landing) => {
+      this.audio.sfx('splash', x, z);
+      this.marine.contactSpray(x, z, landing ? 10 : 6);
+    };
     this.scene.add(this.fireflies.points, this.jumpingFish.group);
     this.turtles = new SeaTurtles(this.world, SEA_SURFACE);
     this.scene.add(this.turtles.meshes.group);
@@ -1085,6 +1087,11 @@ export class Game {
       canoes: () => this.boats.fishing(),
       buildings: () => this.buildings.list.map((b) => ({ x: b.x, z: b.z, key: b.key })),
       splash: (x, z, n, sp, r) => this.marine.splash(x, z, n, sp, r),
+      waterContact: (x, z, diving) => {
+        if (!View.sees(x, SEA_SURFACE, z, 3)) return;
+        this.water.disturb(x, z, diving ? 0.46 : 0.28);
+        if (!diving) this.marine.contactSpray(x, z, 12);
+      },
       sfx,
       seaLevel: SEA_SURFACE,
     };

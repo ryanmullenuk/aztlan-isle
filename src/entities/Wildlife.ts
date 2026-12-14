@@ -1,3 +1,4 @@
+import { FishPose } from './FishPose';
 import * as THREE from 'three';
 import { WILDLIFE } from '../config';
 import { fishMaterial } from '../render/materials';
@@ -40,6 +41,7 @@ export interface School {
 }
 
 interface Fish {
+  pose?: FishPose;
   x: number;
   y: number;
   z: number;
@@ -330,8 +332,7 @@ export class Wildlife {
       const s = this.schools[f.school];
       const n = shown[f.school]++;
       if (n >= this.shownFor(s) || !s.vis || !View.sees(f.x, f.y, f.z, 0.2)) continue;
-      const wig = Math.sin(this.time * 4 + f.phase) * 0.05;
-      _e.set(0, f.heading + wig, 0, 'YXZ');
+      (f.pose ??= new FishPose()).apply(_e, f, this.time, Math.hypot(f.vx, f.vz));
       _q.setFromEuler(_e);
       _m.compose(_p.set(f.x, f.y, f.z), _q, _s.setScalar(f.scale));
       if (View.dist2(f.x, f.y, f.z) < FISH_LOD2) this.fishMesh.setMatrixAt(hi++, _m);
