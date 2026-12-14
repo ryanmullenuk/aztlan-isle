@@ -28,7 +28,7 @@ const FS = /* glsl */ `
     a *= a;
     // Faint at the feet, strongest across the top.
     a *= smoothstep(0.0, 0.25, vBand.y) * smoothstep(1.0, 0.75, vBand.y) * 0.7 + 0.3 * sin(3.14159 * vBand.y);
-    gl_FragColor = vec4(c, a * uAmt * 0.38);
+    gl_FragColor = vec4(c, a * uAmt * 0.19);
   }`;
 
 /**
