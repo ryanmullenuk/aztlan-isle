@@ -18,7 +18,10 @@ const CHAIN: [number, number][] = [[B.head, Z.head], [B.neck, Z.neck], [B.torso,
 const FIN = { t: 0.7, v: -0.4, span: 0.31, elbow: 0.1, wrist: 0.205 };
 /** Rest (bind) direction of the left flipper: out, down and swept back (the right is its mirror). */
 const FIN_DIR = new THREE.Vector3(0.8, -0.34, -0.5).normalize();
-const FLUKE_SPAN = 0.165;
+const FLUKE_SPAN = 0.2;
+const FLUKE_CHORD: [number, number][] = [[0, 0.042], [0.07, 0.071], [0.23, 0.09], [0.47, 0.085], [0.7, 0.067], [0.88, 0.042], [0.97, 0.022], [1, 0.004]];
+const flukeFront = (u: number) => -0.476 - 0.09 * u ** 1.8;
+const finFront = (u: number) => 0.038 - 0.015 * u - 0.047 * u * u;
 
 export interface WhaleRig {
   mesh: THREE.SkinnedMesh;
@@ -347,7 +350,7 @@ function foilSection(le: THREE.Vector3, chord: number, thick: number, n: number,
 /** Humpback flipper (left side, local frame: span +x, normal +y, chord +z = leading edge). */
 function flipperGeometry(): { geo: THREE.BufferGeometry; span: number[] } {
   const L = FIN.span;
-  const chordK: [number, number][] = [[-0.05, 0.066], [0, 0.07], [0.12, 0.078], [0.35, 0.072], [0.6, 0.058], [0.8, 0.042], [0.92, 0.026], [0.98, 0.012], [1, 0.004]];
+  const chordK: [number, number][] = [[-0.05, 0.071], [0, 0.08], [0.12, 0.096], [0.35, 0.102], [0.6, 0.086], [0.8, 0.064], [0.92, 0.04], [0.98, 0.021], [1, 0.004]];
   const rings: THREE.Vector3[][] = [];
   const span: number[] = [];
   const N = 24;
@@ -355,8 +358,8 @@ function flipperGeometry(): { geo: THREE.BufferGeometry; span: number[] } {
     const s = -0.05 + (1.05 * i) / 44;
     const u = Math.max(0, s);
     // Knobbly leading edge (the tubercles), swept back along its length and drooping a little.
-    const knob = u > 0.05 && u < 0.94 ? 0.0055 * (1 - 0.4 * u) * Math.pow(Math.max(0, Math.sin((Math.PI * (u - 0.05) * 10) / 0.89)), 1.4) : 0;
-    const le = new THREE.Vector3(s * L, -0.014 * u * u, 0.03 - 0.02 * u - 0.03 * u * u + knob);
+    const knob = u > 0.05 && u < 0.94 ? 0.009 * (1 - 0.35 * u) * Math.pow(Math.max(0, Math.sin((Math.PI * (u - 0.05) * 10) / 0.89)), 1.4) : 0;
+    const le = new THREE.Vector3(s * L, -0.014 * u * u, finFront(u) + knob);
     const chord = curve(chordK, s) + knob * 0.6;
     const thick = Math.max(0.05, 0.21 * (1 - 0.35 * u));
     const ring = foilSection(le, chord, thick, N, 0.02);
@@ -377,13 +380,12 @@ function flipperGeometry(): { geo: THREE.BufferGeometry; span: number[] } {
 
 /** One fluke lobe (the right, +x): swept, pointed tip, scalloped trailing edge; the notch at the middle. */
 function flukeLobeGeometry(): THREE.BufferGeometry {
-  const chordK: [number, number][] = [[0, 0.05], [0.07, 0.066], [0.2, 0.072], [0.45, 0.064], [0.7, 0.047], [0.88, 0.028], [0.97, 0.012], [1, 0.003]];
   const rings: THREE.Vector3[][] = [];
   const N = 22;
   for (let i = 0; i <= 40; i++) {
     const s = i / 40;
-    const chord = curve(chordK, s);
-    const le = new THREE.Vector3(s * FLUKE_SPAN, 0, -0.482 - 0.07 * Math.pow(s, 1.6));
+    const chord = curve(FLUKE_CHORD, s);
+    const le = new THREE.Vector3(s * FLUKE_SPAN, 0, flukeFront(s));
     const thick = clamp(0.012 / Math.max(chord, 1e-3), 0.1, 0.2) * (1 - 0.3 * s);
     // Scallops cut into the trailing edge only (the rest of the section keeps its smooth shape).
     const scallop = s < 0.93 ? 0.0035 * Math.sin(s * Math.PI * 11) ** 2 : 0;
@@ -398,14 +400,14 @@ function flukeLobeGeometry(): THREE.BufferGeometry {
 /** Small, swept dorsal fin standing on the hump (local frame: height +y, chord -z from the leading edge). */
 function dorsalFinGeometry(): THREE.BufferGeometry {
   const t0 = 0.345, z0 = t0 - 0.5;
-  const base = curve(TOP, t0) + 0.009 - 0.008;
+  const base = curve(TOP, t0) - 0.013;
   const rings: THREE.Vector3[][] = [];
   const N = 16;
   for (let i = 0; i <= 14; i++) {
     const s = i / 14;
     const fillet = s < 0.2 ? 0.024 * (1 - s / 0.2) ** 2 : 0;
     const chord = 0.058 * Math.pow(1 - s, 1.1) + 0.006 + fillet;
-    const le = new THREE.Vector3(0, base + s * 0.034, z0 + 0.032 - 0.042 * Math.pow(s, 1.2) + fillet * 0.4);
+    const le = new THREE.Vector3(0, base + s * 0.042, z0 + 0.032 - 0.063 * Math.pow(s, 1.2) + fillet * 0.4);
     // An airfoil section standing upright: its thickness across the body (x).
     const ring = foilSection(new THREE.Vector3(0, 0, le.z), chord, 0.3, N).map((p) => new THREE.Vector3(-p.y, le.y, p.z));
     rings.push(ring);
@@ -539,11 +541,11 @@ function whaleGeometry(): NonNullable<typeof cached> {
       // Underside: white, a few grey mottles.
       return _c.copy(C.belly).lerp(C.pleat, vn(local.x * 60, local.z * 60) > 0.78 ? 0.6 : 0).clone();
     }
-    // Upper side: slate near the root, white toward the tip and along the knobbly leading edge.
-    const m = sstep(u, 0.15, 0.55) * 0.75 + (local.z > 0.015 - 0.05 * u * u ? 0.35 : 0) + (vn(local.x * 40, local.z * 40) - 0.5) * 0.6;
-    _c.copy(C.finTop).lerp(C.belly, clamp(m, 0, 1));
-    if (vn(local.x * 120 + 7, local.z * 120) > 0.86 && local.z > 0.0) _c.lerp(C.barnacle, 0.7);
-    return _c.clone();
+    // Broken ivory leading edge broadening into a pale paddle tip.
+    const fleck = vn(local.x * 118, local.z * 105);
+    const band = finFront(u) - local.z - 0.012 - 0.026 * u ** 3 + (fleck - 0.5) * 0.037;
+    _c.copy(C.finTop).lerp(C.mottle, vn(local.x * 38, local.z * 44) * 0.5);
+    return _c.lerp(C.belly, sstep(band, 0.006, -0.006)).clone();
   };
   const rootL = new THREE.Vector3(), rootR = new THREE.Vector3();
   const qL = finFrame(1), qR = finFrame(-1);
@@ -576,7 +578,7 @@ function whaleGeometry(): NonNullable<typeof cached> {
     }, (p) => finSkin(side, loc.copy(p).applyMatrix4(inv)), m);
   }
 
-  // Flukes: black above, white with dark marks beneath, a dark trailing edge.
+  // Flukes: slate above with a flecked ivory rim and pale undersides.
   const lobe = flukeLobeGeometry();
   const flukeSkin = (p: THREE.Vector3): Skin => {
     const ax = Math.abs(p.x);
@@ -585,13 +587,13 @@ function whaleGeometry(): NonNullable<typeof cached> {
     return [[p.x > 0 ? B.lobeL : B.lobeR, lw * (1 - stock)], [B.fluke, (1 - lw) * (1 - stock)], [B.tail0 + Z.tail.length - 1, stock]];
   };
   const flukeColor = (p: THREE.Vector3, n: THREE.Vector3) => {
-    if (n.y > -0.2) return _c.copy(C.top).lerp(C.flank, vn(p.x * 70, p.z * 70) * 0.3).clone();
-    const s = Math.abs(p.x) / FLUKE_SPAN;
-    const te = -0.482 - 0.07 * Math.pow(s, 1.6) - curve([[0, 0.05], [0.07, 0.066], [0.2, 0.072], [0.45, 0.064], [0.7, 0.047], [0.88, 0.028], [0.97, 0.012], [1, 0.003]], s);
-    const nearTE = p.z - te < 0.007;
-    const pat = vn(p.x * 32 + 3, p.z * 32);
-    if (nearTE || pat > 0.64 || s > 0.92) return C.top.clone().lerp(C.belly, 0.08);
-    return _c.copy(C.belly).lerp(C.mottle, pat > 0.55 ? 0.5 : 0).clone();
+    const u = Math.abs(p.x) / FLUKE_SPAN;
+    const chord = curve(FLUKE_CHORD, u);
+    const back = (flukeFront(u) - p.z) / chord;
+    const patch = vn(p.x * 80, p.z * 94);
+    const border = 0.74 - 0.24 * u - 0.52 * sstep(u, 0.82, 1) + 0.52 * (patch - 0.5);
+    const white = n.y < -0.2 ? sstep(back, 0.04, 0.25) : sstep(back, border - 0.06, border + 0.06);
+    return _c.copy(C.top).lerp(C.mottle, patch * 0.45).lerp(C.belly, white).clone();
   };
   sb.addGeometry(lobe, flukeColor, flukeSkin);
   const lobeLeft = lobe.clone().scale(-1, 1, 1);
@@ -655,7 +657,7 @@ export function createWhale(material: THREE.Material): WhaleRig {
     bones[bone].add(o);
     return o;
   };
-  const finTip = (bone: number) => point(bone, FIN.span - FIN.wrist, 0, -0.01);
+  const finTip = (bone: number) => point(bone, FIN.span - FIN.wrist, bone === B.finL + 2 ? -0.014 : 0.014, finFront(1));
   return {
     mesh,
     torso: bones[B.torso],
@@ -671,8 +673,8 @@ export function createWhale(material: THREE.Material): WhaleRig {
     finRestR: bones.slice(B.finR, B.finR + 3).map((b) => b.quaternion.clone()),
     finTipL: finTip(B.finL + 2),
     finTipR: finTip(B.finR + 2),
-    lobeTipL: point(B.lobeL, FLUKE_SPAN - 0.055, 0, -0.035),
-    lobeTipR: point(B.lobeR, -(FLUKE_SPAN - 0.055), 0, -0.035),
+    lobeTipL: point(B.lobeL, FLUKE_SPAN - 0.055, 0, flukeFront(1) + 0.52),
+    lobeTipR: point(B.lobeR, -(FLUKE_SPAN - 0.055), 0, flukeFront(1) + 0.52),
     // Blowholes, relative to the head joint.
     blowhole: point(B.head, 0, curve(TOP, 0.777) + 0.004 - 0.006, 0.277 - Z.head),
   };
