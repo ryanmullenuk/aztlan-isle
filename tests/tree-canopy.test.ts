@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Vegetation, PlantState } from '../src/vegetation/Vegetation';
+import { Color, Vector3 } from 'three';
 import { FINE } from '../src/vegetation/detail';
 import { treeGeometry } from '../src/vegetation/models';
 
@@ -35,4 +37,27 @@ test('jungle trees keep broad crowns within the original triangle budgets at eac
   } finally {
     FINE.on = previous;
   }
+});
+
+
+test('wild blossom tint excludes garden trees and stumps and survives detail changes', () => {
+  const veg = Object.create(Vegetation.prototype);
+  veg.baseCount = 1;
+  const p = { id: 0, kind: 'broadleaf', variant: 1, rot: 0.1, state: PlantState.Alive, x: 0, y: 0, z: 0 };
+  const tint = (key: string) => veg.tint(p, key, new Color()).b;
+  assert.ok(tint('broadleaf1') > 1.5);
+  assert.ok(tint('stump') < 1.5);
+  veg.baseCount = 0;
+  assert.ok(tint('broadleaf1') < 1.5);
+  veg.baseCount = 1;
+  veg.plants = [p];
+  veg.fine = new Map([['broadleaf1', { ids: [] }]]);
+  veg.chunks = new Map();
+  veg.nearIds = new Set();
+  const close = (d: number) => {
+    veg.pickNear(new Vector3(d, 0, 0), 10);
+    return veg.nearIds.has(0);
+  };
+  assert.deepEqual([9.7, 9, 9.7, 10.1, 9.7].map(close), [false, true, true, false, false]);
+  assert.ok(tint('broadleaf1') > 1.5);
 });

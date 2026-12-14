@@ -119,8 +119,11 @@ function patchTreeStyle(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMate
           float facing = abs(dot(normalize(vTreeEdgeNormal), normalize(vViewPosition)));
           float edge = 1.0 - smoothstep(0.06, 0.24, facing);
           // Fade tiny distant outlines so a zoomed-out forest stays green.
-          float nearby = 1.0 - smoothstep(45.0, 110.0, length(vViewPosition));
-          float ink = edge * nearby * mix(0.28, 0.52, vLeaf);
+          float distanceToEye = length(vViewPosition);
+          float nearby = 1.0 - smoothstep(45.0, 110.0, distanceToEye);
+          // Small leaf facets flicker as their dark edges fall below a pixel.
+          float leafInk = 0.32 * (1.0 - smoothstep(10.0, 42.0, distanceToEye));
+          float ink = edge * nearby * mix(0.28, leafInk, vLeaf);
           outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.22, 0.30, 0.24), ink);
         }
         #include <opaque_fragment>`);

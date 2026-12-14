@@ -1155,7 +1155,11 @@ export class Vegetation {
       if (!this.fine.has(key)) continue;
       let list = per.get(key);
       if (!list) per.set(key, (list = []));
-      list.push({ id: p.id, d });
+      // Keep the current detailed tree until a newcomer is clearly closer.
+      // Enter at 94% of range, leave at 100%, with the original hard cap.
+      const tree = p.kind === 'broadleaf' || p.kind === 'palm' || p.kind === 'banana' || (p.kind === 'apple' && p.variant === 1);
+      const score = tree && !this.nearIds.has(p.id) ? d / (0.94 * 0.94) : d;
+      if (score <= r2) list.push({ id: p.id, d: score });
     }
     const next = new Set<number>();
     for (const [key, list] of per) {
