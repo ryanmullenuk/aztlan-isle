@@ -1135,7 +1135,13 @@ export class Marine {
           const along = Math.sin(a) * 0.08 * L;
           this.white.spawn(hx + px * across + fx * along, FOAM_Y, hz + pz * across + fz * along,
             px * side * o * 1.55 - fx * 0.65, 4.6 + this.rng.next() * 3.2,
-            pz * side * o * 1.55 - fz * 0.65, 1.35 + this.rng.next() * 0.5, (0.48 + this.rng.next() * 0.45) * Ls, 0.48, 0.87, 0.45);
+            pz * side * o * 1.55 - fz * 0.65, 1.35 + this.rng.next() * 0.5, (0.9 + this.rng.next() * 0.62) * Ls, 0.55, 0.94, 0.45);
+          // Lower, wider whitewater stays at the base as the finer jets separate.
+          if (m % 3 !== 0 && View.dist2(hx, 0, hz) < 65 * 65) {
+            this.white.spawn(hx + px * across, FOAM_Y, hz + pz * across,
+              px * side * o - fx * 1.4, 3.4 + o, pz * side * o - fz * 1.4,
+              1.6, 1.45 * Ls, 0.68, 0.82, 0.55);
+          }
           continue;
         }
         this.white.spawn(hx + Math.cos(a) * r, 0.05, hz + Math.sin(a) * r, Math.cos(a) * o + fx * 0.8, (1.8 + this.rng.next() * 2.4) * Ls, Math.sin(a) * o + fz * 0.8, 0.9 + this.rng.next() * 0.6, (0.4 + this.rng.next() * 0.55) * Ls, 0.4 * Ls, 0.9, 0.7);
@@ -1166,7 +1172,7 @@ export class Marine {
         const o = 0.6 + this.rng.next() * 1.6;
         this.white.spawn(wx, FOAM_Y, wz, px * side * o + vc.x * 0.4, 0.4 + this.rng.next() * 1.3 + 4.6 * surge,
           pz * side * o + vc.z * 0.4, 0.7 + this.rng.next() * 0.5 + 0.55 * surge,
-          (0.26 + this.rng.next() * 0.34 + 0.3 * surge) * Ls, 0.3 * Ls, 0.8, 1 - 0.55 * surge);
+          (0.26 + this.rng.next() * 0.34 + 0.68 * surge) * Ls, 0.3 * Ls, 0.8, 1 - 0.55 * surge);
       }
       // Bow wave: foam thrown forward and out at the front of the exposed stretch.
       const bs = wetEnd + 0.03;
