@@ -227,7 +227,7 @@ function rosette(x: number, y: number, z: number, cell: number): number {
   const n = 4 + Math.floor(hash(f.id, 3) * 2);
   const a = Math.atan2(f.dy, f.dx + f.dz * 0.7);
   const seg = Math.floor((a / TAU + 0.5 + hash(f.id, 4)) * n) % n;
-  return hash(f.id, 10 + seg) < 0.22 ? 0.82 : 0.15;
+  return hash(f.id, 10 + seg) < 0.22 ? 0.82 : 0.065;
 }
 
 /** Solid spots (legs, head, belly). */
@@ -692,16 +692,16 @@ export function jaguarBodyHalves(): [THREE.BufferGeometry, THREE.BufferGeometry]
   const b = new GeoBuilder();
   const y0 = JAG_DIMS.spineY;
   b.add(animalForm([
-    [-0.28,y0+0.018,0.027,0.032,0.032], [-0.21,y0+0.015,0.079,0.079,0.073],
-    [-0.12,y0+0.006,0.077,0.079,0.072], [-0.035,y0,0.072,0.079,0.065],
-    [0.05,y0,0.086,0.096,0.092], [0.13,y0+0.008,0.101,0.116,0.105],
-    [0.21,y0+0.008,0.071,0.083,0.08], [0.25,y0+0.014,0.04,0.048,0.047],
+    [-0.28,y0+0.018,0.027,0.032,0.032], [-0.21,y0+0.015,0.092,0.091,0.077],
+    [-0.12,y0+0.006,0.082,0.081,0.068], [-0.035,y0,0.072,0.079,0.065],
+    [0.05,y0,0.086,0.096,0.092], [0.13,y0+0.008,0.106,0.119,0.106],
+    [0.21,y0+0.008,0.081,0.092,0.083], [0.25,y0+0.014,0.04,0.048,0.047],
   ]), COAT);
   // Pale belly (with the loose skin of the pouch) and chest.
   b.add(P.sphere(0.08, 1), MARK, M.t(0, y0 - 0.05, -0.01, 0, 0, 0, 0.8, 0.5, 2.2));
   b.add(P.sphere(0.06, 1), MARK, M.t(0, y0 - 0.06, 0.17, 0, 0, 0, 0.8, 0.7, 1));
   const g = subdivide(facet(b.build()), 0.027);
-  paintFaces(g, (x, y, z, _nx, _ny, _nz, m, i) => (m > 1.5 ? rosette(x, y, z, 0.056) : spot(x, y, z, 0.04, 0.26)) * grain(i, 0.03));
+  paintFaces(g, (x, y, z, _nx, _ny, _nz, m, i) => (m > 1.5 ? rosette(x, y, z, 0.067) : spot(x, y, z, 0.04, 0.26)) * grain(i, 0.03));
   return splitBody(g, y0);
 }
 
@@ -720,11 +720,30 @@ export function jaguarNeck(): THREE.BufferGeometry {
 /** Jaguar head: broad skull, heavy cheek ruffs, short muzzle with pale cheeks. */
 export function jaguarHead(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.add(P.sphere(0.068, 1), COAT, M.t(0, 0.022, 0.025, 0, 0, 0, 1.15, 0.85, 1.05));
-  b.add(P.sphere(0.04, 1), COAT, M.t(0, 0.036, 0.062, 0, 0, 0, 1.3, 0.7, 0.9));
-  b.add(P.sphere(0.04, 1), COAT, M.t(0, -0.004, 0.085, 0, 0, 0, 1.15, 0.75, 0.9));
+  b.add(animalForm([
+    [-0.054, 0.016, 0.044, 0.042, 0.045],
+    [-0.012, 0.022, 0.076, 0.059, 0.062],
+    [0.036, 0.021, 0.082, 0.060, 0.064],
+    [0.068, 0.018, 0.065, 0.048, 0.053],
+    [0.088, 0.009, 0.043, 0.029, 0.036],
+    [0.115, 0.003, 0.026, 0.015, 0.024],
+  ]), COAT);
+  // Low triangular nose and central groove between the two whisker pads.
+  b.add(P.cyl(0.021, 0.011, 0.016, 6), C(0x291c21), M.t(0, 0.005, 0.12, 0, 0, 0, 1, 1, 0.59));
+  b.add(P.box(0.003, 0.016, 0.004), C(JAG_DARK), M.t(0, -0.009, 0.12));
   b.add(P.sphere(0.035, 1), MARK, M.t(0, -0.028, 0.035, 0, 0, 0, 1, 0.6, 1.1));
   for (const x of [-1, 1]) {
+    // Angle the eye layers around the cheek so they also read in profile.
+    const eye = M.t(x * 0.039, 0.03, 0.079, 0, x * 0.49, x * 0.18);
+    b.add(P.sphere(0.014, 1), C(JAG_DARK), at(eye, 0, 0, 0, 0, 0, 0, 1.32, 0.85, 0.6));
+    b.add(P.sphere(0.009, 1), C(0xe9a231), at(eye, 0, 0, 0.006, 0, 0, 0, 1.1, 0.95, 0.55));
+    b.add(P.sphere(0.006, 1), C(0x120f15), at(eye, 0, 0, 0.01, 0, 0, 0, 0.79, 1.04, 0.48));
+    b.add(P.sphere(0.0022, 0), C(0xfff6da), at(eye, -0.002, 0.003, 0.013));
+    b.add(P.sphere(0.012, 1), MARK, at(eye, 0, 0.013, -0.003, 0, 0, 0, 1.42, 0.42, 0.58));
+    b.add(P.sphere(0.01, 1), C(JAG_DARK), M.t(x * 0.055, 0.012, 0.074, 0, x * 0.44, x * 0.68, 0.47, 1.56, 0.46));
+    for (let k = 0; k < 3; k++) {
+      b.add(P.sphere(0.0021, 0), C(0x41271c), M.t(x * (0.015 + k * 0.007), -0.012 + (k % 2) * 0.005, 0.121 - k * 0.001));
+    }
     b.add(P.sphere(0.036, 1), COAT, M.t(x * 0.046, -0.004, 0.035, 0, 0, 0, 1, 0.95, 1.1));
     b.add(P.sphere(0.022, 1), MARK, M.t(x * 0.019, -0.012, 0.104, 0, 0, 0, 1, 0.85, 0.8));
     b.add(P.cone(0.0045, 0.016, 4), C(0xf2eadc), M.t(x * 0.016, -0.03, 0.108, Math.PI, 0, 0));
@@ -749,6 +768,7 @@ export function jaguarEar(): THREE.BufferGeometry {
   b.add(P.cyl(0.021, 0.024, 0.012, 7), C(0x241a12), M.t(0, 0.02, -0.002, Math.PI / 2, 0, 0));
   b.add(P.cyl(0.013, 0.015, 0.006, 7), MARK, M.t(0, 0.019, 0.005, Math.PI / 2, 0, 0));
   b.add(P.sphere(0.012, 0), COAT, M.t(0, 0.004, 0));
+  b.add(P.sphere(0.01, 1), C(0xffe9ba), M.t(0, 0.022, -0.008, 0, 0, 0, 1.15, 0.8, 0.3));
   return facet(b.build());
 }
 
