@@ -73,6 +73,7 @@ export class Terrain {
     uTime: { value: 0 },
     uWear: { value: null as THREE.Texture | null },
     uWorld: { value: WORLD.size },
+    uCoarseMix: { value: 0 },
     uPathCol: { value: new THREE.Color(COLORS.dirt) },
     uPathCol2: { value: new THREE.Color(COLORS.dirtDark) },
     uSoilCol: { value: new THREE.Color(COLORS.soil) },
@@ -128,6 +129,7 @@ export class Terrain {
       }
     }
     this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('aFarHeight', new THREE.BufferAttribute(new Float32Array(V * V), 1));
     this.geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     this.geo.setAttribute('color', new THREE.BufferAttribute(colr, 3));
@@ -173,7 +175,7 @@ export class Terrain {
           }
         }
         const g = new THREE.BufferGeometry();
-        for (const name of ['position', 'normal', 'color', 'aMask', 'aForest', 'aShape']) g.setAttribute(name, this.geo.getAttribute(name));
+        for (const name of ['position', 'normal', 'color', 'aMask', 'aForest', 'aShape', 'aFarHeight']) g.setAttribute(name, this.geo.getAttribute(name));
         const hi = new THREE.BufferAttribute(new Uint32Array(ix), 1);
         // The same chunk with one quad per cell, on the same vertices (only cell corners used).
         const lo: number[] = [], st = subdiv;
@@ -204,6 +206,8 @@ export class Terrain {
    * and open seams. A little hysteresis stops it flickering at the threshold.
    */
   setDetail(cameraDistance: number): void {
+    // Settle onto the distant triangles before changing the index buffer.
+    this.uniforms.uCoarseMix.value = THREE.MathUtils.smoothstep(cameraDistance, TERRAIN_COARSE_AT * .74, TERRAIN_COARSE_AT * .9);
     const coarse = this.coarse ? cameraDistance > TERRAIN_COARSE_AT * 0.9 : cameraDistance > TERRAIN_COARSE_AT;
     if (coarse === this.coarse) return;
     this.coarse = coarse;
@@ -329,6 +333,20 @@ export class Terrain {
         SH[v * 2 + 1] = Math.min(1, Math.max(0, -net) * 4);
       }
     }
+    // Same alternating cell diagonals as the low-detail index. Rebuild the
+    // adjacent cells too when sculpting changes a shared corner.
+    const far = this.geo.getAttribute('aFarHeight') as THREE.BufferAttribute;
+    for (let j = Math.max(0, j0 - s); j <= Math.min(this.M, j1 + s); j++) {
+      const z = Math.min(this.M - s, j - j % s), v = (j - z) / s;
+      for (let i = Math.max(0, i0 - s); i <= Math.min(this.M, i1 + s); i++) {
+        const x = Math.min(this.M - s, i - i % s), u = (i - x) / s;
+        const k = (z * V + x) * 3 + 1;
+        const a = P[k], b = P[k + 3*s], c = P[k + 3*s*V], d = P[k + 3*s*(V+1)];
+        const diagonal = ((x + z) / s) & 1 ? Math.max(0, u + v - 1) : Math.min(u, v);
+        far.setX(j * V + i, a + u*(b-a) + v*(c-a) + diagonal*(a-b-c+d));
+      }
+    }
+    far.needsUpdate = true;
     shape.needsUpdate = true;
     pos.needsUpdate = true;
     nor.needsUpdate = true;
@@ -366,7 +384,8 @@ export class Terrain {
     for (const c of this.chunks) {
       const qi0 = Math.max(i0, c.i0), qi1 = Math.min(i1, c.i1), qj0 = Math.max(j0, c.j0), qj1 = Math.min(j1, c.j1);
       if (qi0 >= qi1 || qj0 >= qj1) continue;
-      const attr = c.mesh.geometry.index!;
+      // Sculpting in overview must never overwrite the shorter coarse index.
+      const attr = c.hi!;
       const I = attr.array as Uint32Array;
       const w = c.i1 - c.i0;
       for (let j = qj0; j < qj1; j++) {
@@ -488,6 +507,8 @@ export class Terrain {
       .replace(
         '#include <common>',
         `#include <common>
+        attribute float aFarHeight;
+        uniform float uCoarseMix;
         attribute vec4 aMask;
         attribute float aForest;
         attribute vec2 aShape;
@@ -497,6 +518,11 @@ export class Terrain {
         varying float vViewDist;
         varying vec2 vShape;
         varying vec3 vWNrm;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        transformed.y = mix(position.y, aFarHeight, uCoarseMix);`
       )
       .replace(
         '#include <worldpos_vertex>',
