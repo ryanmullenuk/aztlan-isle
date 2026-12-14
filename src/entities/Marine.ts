@@ -12,6 +12,10 @@ import { poseWhale, sampleRise, riseSiteOk, RISE_T, RISE_REACH, WHALE_GIRTH, typ
 import { createWhale, type WhaleRig } from './WhaleModel';
 import { CreatureAsset, CreatureRig, loadCreature } from './creatureAssets';
 
+// Water writes depth before the transparent foam. Keep contact marks just
+// above its plane so they remain visible at shallow photo angles.
+const FOAM_Y = SEA_SURFACE + 0.012;
+
 /** Dolphin rigs further than this from the camera pause (the instanced pod is all that's needed there). */
 const DOLPHIN_RIG_FAR2 = 130 * 130;
 
@@ -712,10 +716,11 @@ export class Marine {
     const collar = t < SURF_RISE ? sm((t - SURF_RISE * 0.72) / (SURF_RISE * 0.28)) : t < diveAt ? 1 : 1 - sm(u / 0.4);
     w.ring.visible = collar > 0.02;
     if (w.ring.visible) {
-      w.ring.position.set(w.x + fx * L * 0.06, 0.04, w.z + fz * L * 0.06);
+      w.ring.position.set(w.x + fx * L * 0.06, FOAM_Y, w.z + fz * L * 0.06);
       w.ring.rotation.y = P.yaw;
       w.ring.scale.set(L * 0.13, 1, L * 0.36);
       (w.ring.material as THREE.MeshBasicMaterial).opacity = 0.42 * collar;
+      this.surfaceWake(t, dt, w.ring.position.x, w.ring.position.z, fx, fz, L * 0.095, collar);
       // Bow wave off the head and a trickle of water off the back.
       if (this.rng.next() < dt * 14 * collar) {
         const hx = w.x + fx * L * 0.36, hz = w.z + fz * L * 0.36;
@@ -815,7 +820,7 @@ export class Marine {
     slot.life = life;
     slot.r0 = r0;
     slot.r1 = r1;
-    slot.mesh.position.set(x, 0.035, z);
+    slot.mesh.position.set(x, FOAM_Y, z);
   }
 
   update(dt: number, camTarget: THREE.Vector3): void {
@@ -1159,10 +1164,11 @@ export class Marine {
     w.ring.visible = exposed && out;
     if (exposed && out) {
       const sm = (s0 + s1) / 2, len = (s1 - s0) * L + 0.4 * L * 0.25;
-      w.ring.position.set(cx + axis.x * sm * L, 0.04, cz + axis.z * sm * L);
+      w.ring.position.set(cx + axis.x * sm * L, FOAM_Y, cz + axis.z * sm * L);
       w.ring.rotation.y = Math.atan2(axis.x, axis.z);
       w.ring.scale.set(halfW(sm) * 1.35 + 0.2, 1, Math.max(0.3, len * 0.55));
       (w.ring.material as THREE.MeshBasicMaterial).opacity = 0.7;
+      this.surfaceWake(t, dt, w.ring.position.x, w.ring.position.z, fx, fz, halfW(sm), 1);
       const speed = Math.hypot(vc.x, vc.z);
       let n = Math.floor(dt * (34 + speed * 20) + this.rng.next());
       for (let m = 0; m < n; m++) {
@@ -1233,7 +1239,7 @@ export class Marine {
       this.ring(tx, tz, L * 0.1, L * 0.45, 3, 0, 0.45);
       // The smooth, glassy footprint the flukes leave behind.
       w.foam.visible = true;
-      w.foam.position.set(tx, 0.03, tz);
+      w.foam.position.set(tx, FOAM_Y, tz);
       w.foam.rotation.y = P.yaw;
       w.foam.userData = { t: 0, x: tx, z: tz };
     });
@@ -1286,6 +1292,18 @@ export class Marine {
     w.foam.rotation.y += dt * 0.5 * (1 - f);
     (w.foam.material as THREE.MeshBasicMaterial).opacity = Math.max(0, f < 0.15 ? f / 0.15 : 1 - (f - 0.15) / 0.85) * 0.95;
     if (f >= 1) w.foam.visible = false;
+  }
+
+  /** Leave paired flecks at the waterline, drifting out behind the moving
+   * animal. Rate is time-based and capped at one pair per frame. */
+  private surfaceWake(t: number, dt: number, x: number, z: number, fx: number, fz: number, width: number, strength: number): void {
+    if (Math.floor(t * 8) === Math.floor((t - dt) * 8) || !View.sees(x, FOAM_Y, z, 4)) return;
+    const size = Math.min(0.56, 0.11 + width * 0.37);
+    for (let side = -1; side <= 1; side += 2) {
+      const offset = side * width * (1 + 0.09 * Math.sin(11 * t + side));
+      this.churn.spawn(x + fz * offset, FOAM_Y, z - fx * offset,
+        fz * side * size, 0, -fx * side * size, 1.15 + size, size, 0.18, 0.58 * strength, 0.5);
+    }
   }
 
   /** Small contacts reuse the spray pool without consuming the wildlife RNG. */
@@ -1414,6 +1432,10 @@ export class Marine {
       d.pitch=jumping?Math.cos(ph)*.75:Math.sin(d.stroke*.3+d.phase)*.05;
       // Splashes (rings and sound only near the camera: the droplets are cheap, rings are draw calls).
       const near = !camTarget || Math.abs(d.x - camTarget.x) + Math.abs(d.z - camTarget.z) < 110;
+      // Follow the smoothed body across the surface on both sides of a leap.
+      if (near && jumping && Math.abs(d.y - SEA_SURFACE) < 0.19 * L) {
+        this.surfaceWake(pod.jumpAge, dt, d.x, d.z, fx, fz, L * 0.12, 0.9);
+      }
       if (up && !d.wasUp) {
         d.spin = this.rng.chance(0.1);
         // Leaving the water: a small burst thrown forward off the head, and a faint ring.
@@ -1489,7 +1511,7 @@ export class Marine {
     for (let k = 0; k < (landing ? 14 : 8); k++) {
       const a = this.rng.next() * Math.PI * 2, r = this.rng.range(0.12, 0.45);
       const dx = Math.cos(a), dz = Math.sin(a);
-      this.churn.spawn(x + dx * r - fx * k * 0.035, 0.045, z + dz * r - fz * k * 0.035,
+      this.churn.spawn(x + dx * r - fx * k * 0.035, FOAM_Y, z + dz * r - fz * k * 0.035,
         dx * 0.2, 0, dz * 0.2, landing ? 2.8 : 1.8, this.rng.range(0.18, 0.3), 0.13, 0.65, 0);
     }
   }

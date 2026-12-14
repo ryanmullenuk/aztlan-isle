@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { World } from '../src/world/World';
 import { marinePathClear } from '../src/entities/MarineClearance';
+import { SEA_SURFACE } from '../src/water/Water';
 import { Marine } from '../src/entities/Marine';
 import { generateIsland } from '../src/world/generator';
 import { growIslets } from '../src/world/islets';
@@ -44,11 +45,12 @@ test('marine population has opposite adults and a calf; dolphin routes clear coa
   assert.ok(disturbances.includes(0.38), 'take-off displaces the water');
   assert.ok(disturbances.includes(0.65), 'landing displaces the water');
   assert.ok(m.rings.some((r: any) => r.life >= 3), 'landing ripples linger');
+  assert.ok(m.rings.some((r: any) => r.life >= 3 && r.mesh.position.y > SEA_SURFACE), 'rings clear the depth-writing ocean');
   m.dolphinChurn(0, 0, 1, 0, true);
   m.churn.update(1);
   const foam = m.churn.points.geometry;
   const position = foam.getAttribute('position'), alpha = foam.getAttribute('aAlpha');
-  assert.ok(Array.from(alpha.array as Float32Array).some((a, i) => a > 0.05 && position.getY(i) > 0), 'foam remains on the surface after one second');
+  assert.ok(Array.from(alpha.array as Float32Array).some((a, i) => a > 0.05 && position.getY(i) > SEA_SURFACE), 'foam remains on the surface after one second');
   let furthest = 0;
   for (let t = 0; t < 1200; t++) {
     m.update(0.1, new THREE.Vector3());
