@@ -883,11 +883,12 @@ export class Marine {
     y += w.lift;
     // Out of sight below the surface while cruising. Eased rather than snapped: straight after a
     // dive the tail is still near the surface, and a hard clamp jerked the whole body down.
-    if (w.state === 'swim') {
-      const highest = y + Math.abs(ax.y) * 0.5 * L + 0.16 * L;
-      [w.sink, w.sinkV] = spring(w.sink, w.sinkV, Math.max(0, highest + 0.3), dt, 2.5);
-      y -= w.sink;
-    } else w.sink = w.sinkV = 0;
+    // A new rise may begin before the previous dive has settled. Release the
+    // remaining offset through the same spring instead of dropping it in one frame.
+    const highest = y + Math.abs(ax.y) * 0.5 * L + 0.16 * L;
+    const sinkTarget = w.state === 'swim' ? Math.max(0, highest + 0.3) : 0;
+    [w.sink, w.sinkV] = spring(w.sink, w.sinkV, sinkTarget, dt, 2.5);
+    y -= w.sink;
     w.root.position.set(x, y, z);
     w.root.quaternion.copy(q);
     return q;
