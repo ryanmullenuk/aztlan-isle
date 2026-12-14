@@ -489,9 +489,10 @@ export class Critters {
       // Undulation speeds up (and grows) when it swims faster; the inner wing of a turn ripples less.
       r.wave += dt * (RAY_WAVE.rate + r.speed * RAY_WAVE.rateSpeed);
       this.rayAnim.setXYZ(i, r.wave, RAY_WAVE.amp + r.speed * RAY_WAVE.ampSpeed, THREE.MathUtils.clamp(-r.turn * 0.25, -0.5, 0.5));
-      _e.set(Math.sin(time * 0.8 + r.phase) * 0.05, r.heading, -r.turn * 0.25, 'XYZ');
+      // Pitch around the ray's own lateral axis and lift just after the downstroke.
+      _e.set(0.045 * Math.sin(r.wave - 0.8), r.heading, -r.turn * 0.22, 'YXZ');
       _q.setFromEuler(_e);
-      _p.set(r.x, r.y + Math.sin(r.wave * 0.5) * 0.01, r.z);
+      _p.set(r.x, Math.min(SEA_SURFACE - 0.22, r.y + Math.sin(r.wave - 1.5) * 0.022), r.z);
       _s.setScalar(r.size);
       if (this.rayModel) this.poseRayRig(i, r, dt);
       else this.rayMesh.setMatrixAt(i, _m.compose(_p, _q, _s));
@@ -532,7 +533,7 @@ export class Critters {
     rig.root.position.copy(_p);
     rig.root.quaternion.copy(_q);
     rig.root.scale.copy(_s);
-    const hz = (RAY_WAVE.rate + r.speed * RAY_WAVE.rateSpeed) / (Math.PI * 2);
+    const hz = (RAY_WAVE.rate + r.speed * RAY_WAVE.rateSpeed) * (1 + 0.12 * Math.sin(r.wave * 0.38)) / (Math.PI * 2);
     if (r.speed > 0.9) rig.play('Swim fast', 0.3, hz * 1.3);
     else rig.play('Swim', 0.5, hz * 2.2);
     rig.update(dt);

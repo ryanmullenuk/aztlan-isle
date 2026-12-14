@@ -744,7 +744,7 @@ export function fishMaterial(rate: number, params: THREE.MeshStandardMaterialPar
           // Shift the phase gently as fish travel. Never multiply elapsed time by a
           // moving frequency, which makes the tail jitter in long sessions.
           float fph = dot(fo, vec3(0.51, 1.7, 0.73));
-          float pulse = sin(uTime * 1.64 + fph);
+          ${surfaceY === undefined ? `          float pulse = sin(uTime * 1.64 + fph);
           float beat = uTime * uSwim + fph + 0.62 * pulse;
           float wave = sin(beat - aFish.z) * (0.74 + 0.25 * pulse);
           transformed.x += wave * aFish.x;
@@ -752,6 +752,22 @@ export function fishMaterial(rate: number, params: THREE.MeshStandardMaterialPar
           float flap = sin(beat * 0.71 + fph);
           transformed.x += sign(position.x) * flap * aFish.y * 0.006;
           transformed.z += flap * aFish.y * 0.008;
+` : `
+          // A short accelerating kick, followed by a longer glide. The
+          // wave travels through the body before the tail changes direction.
+          float drive = 0.5 + 0.5 * sin(uTime * 1.85 + fph);
+          float beat = uTime * uSwim + fph + 0.98 * sin(uTime * 1.85 + fph - 1.57);
+          float phase = beat - aFish.z;
+          float kick = (0.39 + 0.63 * drive) * (sin(phase) + 0.12 * sin(2.0 * phase));
+          transformed.x += kick * aFish.x;
+          // Shorten the projected length as the tail sweeps off axis.
+          transformed.z += 0.29 * kick * kick * aFish.x;
+          float scull = beat * 0.72 + fph + 0.38 * sign(position.x);
+          float fin = aFish.y * (1.25 - 0.55 * drive);
+          transformed.x += sign(position.x) * sin(scull) * fin * 0.009;
+          transformed.y += cos(scull) * fin * 0.009;
+          transformed.z += sin(scull) * fin * 0.012;
+          `}
         }`);
   };
   mat.customProgramCacheKey = () => 'fish';

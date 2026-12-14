@@ -428,8 +428,9 @@ export class Sharks {
       const bank = THREE.MathUtils.clamp(-s.turn * 0.19, -0.38, 0.38);
       q.setFromEuler(attitude.set(0.035 * Math.sin(s.phase * 0.32), s.heading, bank, 'YXZ'));
       this.mesh.setMatrixAt(n, m.compose(p.set(s.x, s.y, s.z), q, sc.setScalar(s.scale)));
-      arr[n * 3] = s.phase;
-      arr[n * 3 + 1] = 0.024 + 0.046 * Math.min(1, s.speed / 2) * (0.84 + 0.16 * Math.cos(s.phase * 0.24));
+      // Let the tail pause between strokes while the hammer stays steady.
+      arr[n * 3] = s.phase + 0.43 * Math.sin(s.phase * 0.42);
+      arr[n * 3 + 1] = 0.024 + 0.046 * Math.min(1, s.speed / 2) * (0.76 + 0.24 * Math.cos(s.phase * 0.42));
       // Bend into the turn (the tail swings out the other way).
       arr[n * 3 + 2] = THREE.MathUtils.clamp(-s.turn * 0.09, -0.12, 0.12);
       n++;

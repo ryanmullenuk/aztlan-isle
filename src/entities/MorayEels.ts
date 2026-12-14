@@ -206,12 +206,12 @@ export class MorayEels {
       this.group.add(rig.root);
     }
     rig.root.visible = true;
-    rig.root.position.set(e.x, e.y, e.z);
+    rig.root.position.set(e.x, Math.min(e.y, SEA_SURFACE - 0.13), e.z);
     const breath = this.time * 1.85 + e.seed;
-    const sway = e.state === 'lurk' ? 0.045 : 0.012;
-    rig.root.rotation.set(e.pitch + sway * Math.sin(breath), e.heading, sway * Math.sin(breath * 0.61));
+    const sway = e.state === 'lurk' ? 0.045 : 0.024;
+    rig.root.rotation.set(e.pitch + sway * Math.sin(breath), e.heading + sway * Math.sin(breath - 0.9), sway * Math.sin(breath * 0.61));
     if (e.state === 'hide') rig.play('Swim fast', 0.15, -(MORAY.hideSpeed * FAST_SECS) / (SWIM_STRIDE * e.length));
-    else if (e.state === 'swim') rig.play('Swim', 0.6, (MORAY.swimSpeed * SWIM_SECS) / (SWIM_STRIDE * e.length));
+    else if (e.state === 'swim') rig.play('Swim', 0.6, (MORAY.swimSpeed * SWIM_SECS) * (1 + 0.16 * Math.sin(breath)) / (SWIM_STRIDE * e.length));
     else rig.play('Idle', 0.8, 1);
     rig.update(dt);
   }

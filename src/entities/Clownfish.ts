@@ -20,7 +20,7 @@ const REACH = 0.2, LENGTH = 0.07;
 /** Beyond this distance (squared) the fish are too small to see: neither moved nor drawn. */
 const FAR2 = 42 * 42;
 
-const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _m = new THREE.Matrix4();
+const _past = new THREE.Vector3(), _p = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _m = new THREE.Matrix4();
 
 /**
  * Clownfish: two orange-and-white fish to each host anemone. They never leave it: each weaves
@@ -77,7 +77,7 @@ export class Clownfish {
     // the other skims the tips. Both rise and fall with the same swell.
     const swell = 0.05 * Math.sin(t * 1.2 + h.x + h.z);
     const y = this.base[i] + this.top * k * (0.51 + 0.25 * j + 0.12 * dart + swell);
-    return out.set(h.x + Math.cos(ang) * rad, Math.min(y, SEA_SURFACE - 0.06), h.z + Math.sin(ang) * rad);
+    return out.set(h.x + Math.cos(ang) * rad, Math.min(y, SEA_SURFACE - 0.095), h.z + Math.sin(ang) * rad);
   }
 
   update(dt: number): void {
@@ -93,9 +93,12 @@ export class Clownfish {
         // Nose along the way it is going (the model faces +z), tipped a little as it climbs or dives.
         const dx = _n.x - _p.x, dz = _n.z - _p.z;
         const speed = Math.hypot(dx, dz);
-        const bank = (j ? 1 : -1) * Math.min(0.22, speed / (scale * this.modelLen));
+        this.place(i, j, this.time - 0.1, _past);
+        const px = _p.x - _past.x, pz = _p.z - _past.z;
+        const turn = Math.atan2(pz * dx - px * dz, px * dx + pz * dz);
+        const bank = -THREE.MathUtils.clamp(turn, -0.32, 0.32) * Math.min(1, speed / (scale * this.modelLen * 0.12));
         const pitch = Math.atan2(_n.y - _p.y, speed + 0.002 * h.s * this.fits[i]);
-        _e.set(-0.5 * pitch, Math.atan2(dx, dz), bank, 'YXZ');
+        _e.set(-0.5 * pitch, Math.atan2(dx + px, dz + pz), bank, 'YXZ');
         this.mesh.setMatrixAt(n++, _m.compose(_p, _q.setFromEuler(_e), _s.setScalar(scale)));
       }
     }

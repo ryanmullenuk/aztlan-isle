@@ -297,7 +297,10 @@ export function addFishSwim(geo: THREE.BufferGeometry, finFlap = 0): THREE.Buffe
     const u = THREE.MathUtils.clamp((bb.max.z - P.getZ(i)) / L, 0, 1);
     // The head barely moves; the swing builds toward the tail (carangiform swimming).
     fish[i * 3] = L * (0.012 + 0.2 * Math.pow(u, 2.2));
-    fish[i * 3 + 1] = finFlap * Math.abs(P.getX(i)) / Math.max(1e-4, bb.max.x - bb.min.x);
+    // Mask the outer pectorals so sculling cannot inflate the whole body.
+    const side = Math.abs(P.getX(i)) / Math.max(1e-4, bb.max.x - bb.min.x);
+    fish[i * 3 + 1] = finFlap * THREE.MathUtils.smoothstep(side, 0.26, 0.5)
+      * THREE.MathUtils.smoothstep(u, 0.12, 0.32) * (1 - THREE.MathUtils.smoothstep(u, 0.48, 0.7));
     fish[i * 3 + 2] = u * 3.4;
   }
   geo.setAttribute('aFish', new THREE.BufferAttribute(fish, 3));
