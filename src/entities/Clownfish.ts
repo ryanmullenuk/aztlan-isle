@@ -45,7 +45,7 @@ export class Clownfish {
     for (let i = 0; i < hosts.length * 2; i++) this.phase.push(rng.next());
     // Drawn after the sea's surface like the other reef fish, so their orange and white read
     // through the water instead of being greyed by it.
-    const mat = fishMaterial(9, { transparent: true, opacity: 0.9 }, SEA_SURFACE);
+    const mat = fishMaterial(9, { transparent: true, opacity: 0.9 }, SEA_SURFACE, true);
     mat.depthWrite = false;
     this.mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, hosts.length * 2));
     this.mesh.name = 'clownfish';
@@ -69,9 +69,15 @@ export class Clownfish {
   /** Where fish `j` (0 or 1) of host `i` is at time `t`. */
   place(i: number, j: number, t: number, out = new THREE.Vector3()): THREE.Vector3 {
     const h = this.hosts[i], k = h.s * this.fits[i], ph = this.phase[i * 2 + j];
-    const ang = ph * 6.283 + (j ? -1 : 1) * t * (0.7 + ph * 0.5) + 0.7 * Math.sin(t * 0.63 + ph * 11);
-    const rad = REACH * k * (0.38 + 0.3 * Math.sin(t * 0.47 + ph * 23));
-    const y = this.base[i] + this.top * k * (0.72 + 0.16 * Math.sin(t * 0.9 + ph * 31 + j * 2));
+    // Ease into short forays, then hover and dip back into the tentacles.
+    // A positive angular speed keeps the nose from flipping at a pause.
+    const beat = t * (1.12 + 0.28 * ph) + ph * 19;
+    const dart = 0.5 + 0.5 * Math.cos(beat);
+    const travel = beat + 0.78 * Math.sin(beat);
+    const ang = ph * Math.PI * 2 + (j ? -1 : 1) * travel * 0.68;
+    const spread = 0.32 + 0.12 * Math.sin(t * 0.52 + ph * 23);
+    const rad = REACH * k * (spread + 0.24 * dart);
+    const y = this.base[i] + this.top * k * (0.62 + 0.19 * dart + 0.08 * Math.sin(t * 1.7 + ph * 31));
     return out.set(h.x + Math.cos(ang) * rad, Math.min(y, SEA_SURFACE - 0.06), h.z + Math.sin(ang) * rad);
   }
 
@@ -87,7 +93,10 @@ export class Clownfish {
         this.place(i, j, this.time + 0.1, _n);
         // Nose along the way it is going (the model faces +z), tipped a little as it climbs or dives.
         const dx = _n.x - _p.x, dz = _n.z - _p.z;
-        _e.set(-Math.atan2(_n.y - _p.y, Math.hypot(dx, dz) + 1e-4) * 0.6, Math.atan2(dx, dz), 0, 'YXZ');
+        const speed = Math.hypot(dx, dz);
+        const bank = (j ? 1 : -1) * Math.min(0.22, speed / (scale * this.modelLen));
+        const pitch = Math.atan2(_n.y - _p.y, speed + 0.002 * h.s * this.fits[i]);
+        _e.set(-0.5 * pitch, Math.atan2(dx, dz), bank, 'YXZ');
         this.mesh.setMatrixAt(n++, _m.compose(_p, _q.setFromEuler(_e), _s.setScalar(scale)));
       }
     }

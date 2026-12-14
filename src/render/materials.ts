@@ -730,7 +730,7 @@ export function peopleSkinnedMaterial(bones: THREE.DataTexture, map: THREE.Textu
  *   depth) no longer hides it, while land, trees, rocks and buildings in front of that point still
  *   do. The fish are then drawn after the water with normal depth testing.
  */
-export function fishMaterial(rate: number, params: THREE.MeshStandardMaterialParameters = {}, surfaceY?: number): THREE.MeshStandardMaterial {
+export function fishMaterial(rate: number, params: THREE.MeshStandardMaterialParameters = {}, surfaceY?: number, steadyBeat = false): THREE.MeshStandardMaterial {
   const mat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05, ...params }), 0.5);
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
@@ -749,7 +749,9 @@ export function fishMaterial(rate: number, params: THREE.MeshStandardMaterialPar
           #endif
           float fph = fo.x * 7.3 + fo.z * 5.1 + fo.y * 3.0;
           // Swim speed wobbles a little per fish so a school doesn't beat in unison.
-          float rate = uSwim * (0.85 + 0.3 * fract(sin(fph) * 43758.5));
+          // Hovering fish need continuous phase: hashing a moving position
+          // into the frequency produces increasingly rapid jitter over time.
+          float rate = uSwim ${steadyBeat ? '' : '* (0.85 + 0.3 * fract(sin(fph) * 43758.5))'};
           float wave = sin(uTime * rate + fph - aFish.z);
           transformed.x += wave * aFish.x;
           // Pectoral fins scull: their tips swing out and back, a beat out of step with the tail.
@@ -776,6 +778,6 @@ export function fishMaterial(rate: number, params: THREE.MeshStandardMaterialPar
         }`);
     }
   };
-  mat.customProgramCacheKey = () => (surfaceY !== undefined ? 'fish-surface' : 'fish');
+  mat.customProgramCacheKey = () => (surfaceY !== undefined ? 'fish-surface' : 'fish') + (steadyBeat ? '-steady' : '');
   return mat;
 }
