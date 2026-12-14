@@ -52,6 +52,7 @@ import { Wildflowers } from './vegetation/Wildflowers';
 import { GARDEN, Garden, GardenBrush } from './vegetation/Garden';
 import { PeakClouds } from './render/PeakClouds';
 import { DriftClouds, DRIFT_CLOUDS } from './render/DriftClouds';
+import { Flotsam } from './water/Flotsam';
 import { CoastRocks } from './render/CoastRocks';
 import { SeaArch } from './water/SeaArch';
 import { TubeCoral } from './entities/TubeCoral';
@@ -365,6 +366,7 @@ export class Game {
   eels!: MorayEels;
   private fireflies!: Fireflies;
   private jumpingFish!: JumpingFish;
+  private flotsam!: Flotsam;
   turtles!: SeaTurtles;
   jellies!: Jellyfish;
   gators!: Alligators;
@@ -738,6 +740,8 @@ export class Game {
     this.bees = new Bumblebees(this.world, this.veg.plants.filter((p) => p.kind === 'flowerbush'));
     this.scene.add(this.bees.group);
     this.fireflies = new Fireflies(this.world, Math.round(70 * cfg.vegDensity));
+    this.flotsam = new Flotsam(this.world);
+    this.scene.add(this.flotsam.group);
     this.jumpingFish = new JumpingFish(this.world, this.water);
     this.jumpingFish.onSplash = (x, z, landing) => {
       this.audio.sfx('splash', x, z);
@@ -3802,6 +3806,7 @@ export class Game {
     ws.uSkyCol.value.copy(this.lighting.hemi.color);
     this.water.oceanMat.uniforms.uShadeStrength.value = driftLight * (this.preset === 'low' ? .6 : 1);
     this.water.update(realDt, t);
+    this.flotsam.update(this.settings.motion ? t : 0, this.rig.camera.position, this.water, this.preset);
     this.coastRocks.update(realDt, t, this.water);
     this.seaStacks.update(realDt, t, this.water);
     this.terrain.uniforms.uCaustic.value = ls.day * (1 - this.lighting.eclipse) * (this.preset === 'low' ? 0.55 : 1);
