@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Simplex2, smoothstep } from '../world/noise';
 import { RNG } from '../world/rng';
 
 /**
@@ -23,30 +24,30 @@ export const DRIFT_CLOUDS = {
   thick: 0.45,
 };
 
-/** Puffy cumulus texture: many overlapping soft lobes, sunlit on top and greyer underneath. */
+/** A ragged silhouette and cool shaded underside, baked once per sprite texture. */
 function puffTexture(seed: number, wispy: boolean): THREE.Texture {
-  const s = 256;
+  const s = 128;
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const g = c.getContext('2d')!;
-  const rng = new RNG(seed);
-  const lobes = wispy ? 24 : 30;
-  for (let k = 0; k < lobes; k++) {
-    // Lobes packed toward the middle so the cloud is round and full, fraying at the edge.
-    const ang = rng.next() * Math.PI * 2, rad = Math.sqrt(rng.next()) * (wispy ? 0.36 : 0.26);
-    const x = s * (0.5 + Math.cos(ang) * rad * (wispy ? 1.1 : 1));
-    const y = s * (0.5 + Math.sin(ang) * rad * (wispy ? 0.6 : 0.9));
-    const r = s * (wispy ? 0.08 + rng.next() * 0.1 : 0.1 + (0.3 - rad) * 0.45 + rng.next() * 0.07);
-    const shade = Math.round(Math.min(255, 228 + (1 - y / s) * 36));
-    const grd = g.createRadialGradient(x, y - r * 0.3, 0, x, y, r);
-    grd.addColorStop(0, `rgba(${shade},${shade},${Math.min(255, shade + 4)},${wispy ? 0.45 : 1})`);
-    grd.addColorStop(0.6, `rgba(${shade - 10},${shade - 7},${shade},${wispy ? 0.24 : 0.75})`);
-    grd.addColorStop(1, 'rgba(215,222,234,0)');
-    g.fillStyle = grd;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
+  const image = g.createImageData(s, s);
+  const noise = new Simplex2(new RNG(seed));
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const u = x / s - 0.5, v = y / s - 0.5;
+      const n = noise.fbm(u * 4, v * (wispy ? 10 : 5), 4);
+      const radius = Math.hypot(u, v * (wispy ? 1.9 : 1.16));
+      const density = (0.46 - radius) * 3 + n * 0.76;
+      const sun = smoothstep(-0.45, 0.45, n * 0.65 - v + u * 0.24);
+      const i = (y * s + x) * 4;
+      image.data[i] = 167 + 88 * sun;
+      image.data[i + 1] = 188 + 64 * sun;
+      image.data[i + 2] = 215 + 29 * sun;
+      image.data[i + 3] = (wispy ? 130 : 224) * smoothstep(0.05, 1.1, density)
+        * (1 - smoothstep(0.38, 0.5, radius));
+    }
   }
+  g.putImageData(image, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
