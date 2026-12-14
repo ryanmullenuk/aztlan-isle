@@ -51,6 +51,9 @@ const waterFrag = /* glsl */ `
   #include <common>
   #include <fog_pars_fragment>
   uniform sampler2D uShore;
+  uniform sampler2D uCloudShade;
+  uniform float uShadeScale;
+  uniform float uShadeStrength;
   ${SHORE_SURF_GLSL}
   uniform float uTime;
   uniform float uWorld;
@@ -567,6 +570,10 @@ const waterFrag = /* glsl */ `
     cap *= 1.0 - smoothstep(0.14, 0.65, fw);
     lit = mix(lit, cFoam * mix(0.3, 1.0, uDay), clamp(cap, 0.0, 1.0) * 0.85);
 
+    if (uSwash > 0.5 && uShadeStrength > 0.001) {
+      float shadowK = texture2D(uCloudShade, p * uShadeScale + 0.5).r;
+      lit *= 1.0 - vec3(0.32, 0.26, 0.18) * shadowK * uShadeStrength * (1.0 - unresolved);
+    }
     // Shoreline: a white lip that follows the swash up and down the sand.
     float fn = vnoise(p * 1.1 + t * 0.12);
     // Thickest as a wave surges up the sand, thinning as it drains away.
@@ -1099,6 +1106,9 @@ export class Water {
           ...colorUniforms(),
           uHeight: { value: this.heightTex },
           uShore: { value: this.shoreTex },
+          uCloudShade: { value: null as THREE.Texture | null },
+          uShadeScale: { value: 0 },
+          uShadeStrength: { value: 0 },
           uFlow: { value: flow },
           uDeepen: { value: deepen },
           uSwash: { value: 0 },

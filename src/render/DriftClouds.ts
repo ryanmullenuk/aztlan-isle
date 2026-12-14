@@ -76,11 +76,37 @@ interface Cloud {
 export class DriftClouds {
   readonly group = new THREE.Group();
   private clouds: Cloud[] = [];
+  // One single-channel, 4 KiB mask shared by the entire ocean.
+  private shade = new Uint8Array(64 * 64);
+  readonly shadowMap = new THREE.DataTexture(this.shade, 64, 64, THREE.RedFormat);
+  private nextShadow = 0;
+
+  private paintShade(): void {
+    this.shade.fill(0);
+    const scale = 64 / (2 * DRIFT_CLOUDS.span);
+    for (const c of this.clouds) {
+      const edge = Math.max(Math.abs(c.x), Math.abs(c.z)) / DRIFT_CLOUDS.span;
+      const weight = c.alpha * (1 - THREE.MathUtils.smoothstep(edge, .76, .96));
+      for (const p of c.parts) {
+        const x = 31.5 + (c.x + p.ox) * scale, z = 31.5 + (c.z + p.oz) * scale;
+        const r = p.sx * scale * .56;
+        for (let j = Math.max(1, Math.ceil(z-r)); j <= Math.min(62, z+r); j++) {
+          for (let i = Math.max(1, Math.ceil(x-r)); i <= Math.min(62, x+r); i++) {
+            const d = ((i-x)**2 + (j-z)**2 * 1.7) / (r*r);
+            const k = j * 64 + i;
+            this.shade[k] = Math.max(this.shade[k], weight * 255 * (1 - THREE.MathUtils.smoothstep(d, 0, 1)));
+          }
+        }
+      }
+    }
+    this.shadowMap.needsUpdate = true;
+  }
   private time = 0;
   /** Drift direction (unit XZ), a gentle trade wind. */
   private dir = new THREE.Vector2(0.82, 0.57);
 
   constructor(seed: number) {
+    this.shadowMap.magFilter = this.shadowMap.minFilter = THREE.LinearFilter;
     const rng = new RNG(seed * 41 + 13);
     const C = DRIFT_CLOUDS;
     const thickTex = [puffTexture(11, false), puffTexture(12, false), puffTexture(13, false)];
@@ -131,7 +157,7 @@ export class DriftClouds {
     const C = DRIFT_CLOUDS;
     const zoom = THREE.MathUtils.smoothstep(camDist, C.fadeIn[0], C.fadeIn[1]);
     this.group.visible = zoom > 0.001;
-    if (!this.group.visible) return;
+    // The clouds keep casting shadows when their sprites are above the camera.
     this.time += dt;
     const light = 0.3 + 0.7 * day;
     const w = 2 * C.span;
@@ -142,6 +168,7 @@ export class DriftClouds {
       // Wrap round, fading at the edge of the band so none pops in or out.
       if (c.x > C.span) c.x -= w;
       if (c.z > C.span) c.z -= w;
+      if (!this.group.visible) continue;
       const edge = Math.max(Math.abs(c.x), Math.abs(c.z)) / C.span;
       const edgeFade = 1 - THREE.MathUtils.smoothstep(edge, 0.82, 1);
       const breathe = Math.sin(this.time * 0.12 + c.phase);
@@ -156,6 +183,10 @@ export class DriftClouds {
         m.opacity = c.alpha * zoom * edgeFade * lens;
         m.color.setRGB(light, light, light * (1.02 + (1 - day) * 0.08));
       }
+    }
+    if (this.time >= this.nextShadow) {
+      this.nextShadow = this.time + .16;
+      this.paintShade();
     }
   }
 }

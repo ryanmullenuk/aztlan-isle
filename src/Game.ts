@@ -51,7 +51,7 @@ import { GrassTufts } from './vegetation/GrassTufts';
 import { Wildflowers } from './vegetation/Wildflowers';
 import { GARDEN, Garden, GardenBrush } from './vegetation/Garden';
 import { PeakClouds } from './render/PeakClouds';
-import { DriftClouds } from './render/DriftClouds';
+import { DriftClouds, DRIFT_CLOUDS } from './render/DriftClouds';
 import { CoastRocks } from './render/CoastRocks';
 import { SeaArch } from './water/SeaArch';
 import { TubeCoral } from './entities/TubeCoral';
@@ -540,6 +540,8 @@ export class Game {
     this.scene.add(this.coastRocks.group);
     this.water = new Water(this.world);
     // The surf carries on up the beaches: the terrain reads the sea's coastline field and storm.
+    this.water.oceanMat.uniforms.uCloudShade.value = this.driftClouds.shadowMap;
+    this.water.oceanMat.uniforms.uShadeScale.value = 0.5 / DRIFT_CLOUDS.span;
     this.terrain.uniforms.uShore.value = this.water.shoreTex;
     this.terrain.uniforms.uStorm = this.water.shared.uStorm;
     this.bridges = new Bridges(this.world);
@@ -3798,10 +3800,11 @@ export class Game {
     ws.uSunI.value = ls.sunIntensity;
     ws.uDay.value = 0.25 + 0.75 * ls.day;
     ws.uSkyCol.value.copy(this.lighting.hemi.color);
+    this.water.oceanMat.uniforms.uShadeStrength.value = driftLight * (this.preset === 'low' ? .6 : 1);
     this.water.update(realDt, t);
     this.coastRocks.update(realDt, t, this.water);
     this.seaStacks.update(realDt, t, this.water);
-    this.terrain.uniforms.uCaustic.value = ls.day * (this.preset === 'low' ? 0.55 : 1);
+    this.terrain.uniforms.uCaustic.value = ls.day * (1 - this.lighting.eclipse) * (this.preset === 'low' ? 0.55 : 1);
     this.terrain.update(t);
 
     FX.uTime.value = t;
