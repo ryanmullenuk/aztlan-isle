@@ -217,7 +217,7 @@ function spiralFoamTexture(): THREE.Texture {
   return t;
 }
 
-/** A soft, broken ring of foam (for ripples and the foam collar around a rising whale). */
+/** A soft, broken ring of foam for dolphin ripples. */
 function foamRingTexture(): THREE.Texture {
   const s = 256;
   const c = document.createElement('canvas');
@@ -322,7 +322,6 @@ interface Whale {
   length: number;
   mother?: Whale;
   flags: Set<string>;
-  ring: THREE.Mesh;
   glow: THREE.Mesh;
   patch: THREE.Mesh;
   foam: THREE.Mesh;
@@ -433,8 +432,6 @@ export class Marine {
         this.group.add(mesh);
         return mesh;
       };
-      const ring = mk(new THREE.RingGeometry(0.6, 1.25, 48, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ringTex, color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, fog: true }));
-      ring.renderOrder = 16;
       const glowMat = new THREE.ShaderMaterial({
         uniforms: { uA: { value: 0 } },
         vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -458,7 +455,7 @@ export class Marine {
         route: { x: s.x, z: s.z, r: 10 + this.rng.next() * 10, a, dir: this.rng.chance(0.5) ? 1 : -1 },
         state: 'swim', surf: { y0: -MARINE.swimDepth, p0: 0, glide: 3, fluke: false, pMax: 116, pEnd: 105 }, sink: 0, sinkV: 0, vy: 0, vPitch: 0, lift: 0, liftV: 0, t: 0,
         nextRise: MARINE.firstRise + k * 9 + this.rng.next() * 10, nextSpout: MARINE.firstSurface + k * 5 + this.rng.next() * 8, nextPrint: 1 + this.rng.next() * 3,
-        lean: 12, from: { y: 0, pitch: 0, roll: 0 }, travelled: 0, seek: null, wantRise: false, length: L, flags: new Set(), ring, glow, patch, foam,
+        lean: 12, from: { y: 0, pitch: 0, roll: 0 }, travelled: 0, seek: null, wantRise: false, length: L, flags: new Set(), glow, patch, foam,
         swimPhase: 0, pose: { y: -MARINE.swimDepth, pitch: 90, roll: 0, yaw: a }, turnRate: 0, wanderSeed: this.rng.next() * 100,
       });
     });
@@ -714,13 +711,8 @@ export class Marine {
 
     // White water around the exposed back while it's up.
     const collar = t < SURF_RISE ? sm((t - SURF_RISE * 0.72) / (SURF_RISE * 0.28)) : t < diveAt ? 1 : 1 - sm(u / 0.4);
-    w.ring.visible = collar > 0.02;
-    if (w.ring.visible) {
-      w.ring.position.set(w.x + fx * L * 0.06, FOAM_Y, w.z + fz * L * 0.06);
-      w.ring.rotation.y = P.yaw;
-      w.ring.scale.set(L * 0.13, 1, L * 0.36);
-      (w.ring.material as THREE.MeshBasicMaterial).opacity = 0.42 * collar;
-      this.surfaceWake(t, dt, w.ring.position.x, w.ring.position.z, fx, fz, L * 0.095, collar);
+    if (collar > 0.02) {
+      this.surfaceWake(t, dt, w.x + fx * L * 0.06, w.z + fz * L * 0.06, fx, fz, L * 0.095, collar);
       // Bow wave off the head and a trickle of water off the back.
       if (this.rng.next() < dt * 14 * collar) {
         const hx = w.x + fx * L * 0.36, hz = w.z + fz * L * 0.36;
@@ -730,7 +722,7 @@ export class Marine {
     w.nextPrint -= dt;
     if (w.nextPrint <= 0 && collar > 0.3) {
       w.nextPrint = 0.9 + this.rng.next() * 0.5;
-      this.ring(w.x - fx * L * 0.1, w.z - fz * L * 0.1, L * 0.12, L * 0.42, 2.4, 0, 0.25);
+      this.whaleWash(w.x, w.z, fx, fz, L, collar);
     }
 
     const once = (id: string, at: number, fn: () => void) => {
@@ -741,7 +733,6 @@ export class Marine {
     };
     once('break', SURF_RISE * 0.8, () => {
       // The back breaks the surface: a soft swirl, and waves spreading round it.
-      this.ring(w.x, w.z, L * 0.15, L * 0.55, 2.6, 0, 0.35);
       this.burst(w.x + fx * L * 0.2, w.z + fz * L * 0.2, 24, 1.2, L * 0.12);
       this.water.disturb(w.x + fx * L * 0.15, w.z + fz * L * 0.15, 0.55);
     });
@@ -753,7 +744,6 @@ export class Marine {
       once('blow', SURF_BLOW, () => {
         this.sfx('blow', bh.x, bh.z);
         this.burst(bh.x, bh.z, 14, 1.3, 0.18);
-        this.ring(bh.x, bh.z, 0.2, 1.4, 1.6, 0, 0.3);
       });
       this.blow(bh.x, by, bh.z, (t - SURF_BLOW) / SURF_BLOW_LEN, dt, (L / MARINE.whaleLength) * 0.9);
     }
@@ -769,7 +759,6 @@ export class Marine {
     once('under', diveAt + SURF_DIVE * (S.fluke ? 0.7 : 0.5), () => {
       // A smooth "fluke print" left where the tail went under.
       const tx = w.x - fx * L * 0.45, tz = w.z - fz * L * 0.45;
-      this.ring(tx, tz, L * 0.1, L * 0.4, 3.0, 0, 0.35);
       this.burst(tx, tz, S.fluke ? 40 : 18, S.fluke ? 1.8 : 1.1, L * 0.1);
       this.water.disturb(tx, tz, S.fluke ? 0.5 : 0.3);
       if (S.fluke) this.sfx('splash', tx, tz);
@@ -778,8 +767,6 @@ export class Marine {
       // Carry on cruising from here (the swim state eases back to level at cruising depth).
       w.state = 'swim';
       w.vy = w.vPitch = 0;
-      w.ring.visible = false;
-      w.ring.rotation.y = 0;
       w.nextPrint = 2 + this.rng.next() * 2;
     }
   }
@@ -1035,9 +1022,9 @@ export class Marine {
       if (w.nextPrint <= 0) {
         w.nextPrint = 2.6 + this.rng.next() * 2;
         const tx = w.x - Math.sin(P.yaw) * L * 0.4, tz = w.z - Math.cos(P.yaw) * L * 0.4;
-        this.ring(tx, tz, L * 0.08, L * 0.32, 3.2, 0, 0.22);
+        if (P.y > -0.2 * L) this.whaleWash(tx, tz, Math.sin(P.yaw), Math.cos(P.yaw), L, 0.16);
       }
-      w.ring.visible = w.glow.visible = w.patch.visible = false;
+      w.glow.visible = w.patch.visible = false;
       this.fadeFoam(w, dt);
       this.track(w);
       return;
@@ -1080,7 +1067,7 @@ export class Marine {
    * Coming right up for air (see WhaleMotion): it angles up and its head bursts through the
    * surface, heaving up a mound of water that pours off it; it blows; the back rolls up through the
    * surface with water sheeting off it; then it arches into a dive with the flukes lifting clear.
-   * The sea moves all round it: a white collar and bow wave where it meets the water, rings of
+   * The sea moves all round it: a broken wake and bow wave where it meets the water, rings of
    * waves spreading out, and a smooth footprint where it goes down. Only the head and the front of
    * its back ever leave the water.
    */
@@ -1154,7 +1141,6 @@ export class Marine {
     once('break', headY > -0.02 * L && t > T.breakout - 1, () => {
       this.sfx('splash', hx, hz);
       this.water.disturb(hx, hz, 1.1);
-      for (const [r1, life, delay] of [[L * 0.4, 1.8, 0], [L * 0.7, 2.6, 0.4]]) this.ring(hx, hz, 0.3, r1, life, delay, 0.45);
       this.burst(hx, hz, 90, 2.4, 0.5);
       for (let m = 0; m < 44; m++) {
         const a = this.rng.next() * Math.PI * 2, r = this.rng.next() * 0.14 * L, o = 0.5 + this.rng.next() * 1.4;
@@ -1162,16 +1148,10 @@ export class Marine {
       }
     });
 
-    // While it's up: a white collar where the body meets the sea, pushed out on both sides, a bow
-    // wave off the head as it surges forward, and water sheeting off the exposed head and back.
-    w.ring.visible = exposed && out;
+    // Leave broken foam along the wet flanks, with no outline attached to the body.
     if (exposed && out) {
-      const sm = (s0 + s1) / 2, len = (s1 - s0) * L + 0.4 * L * 0.25;
-      w.ring.position.set(cx + axis.x * sm * L, FOAM_Y, cz + axis.z * sm * L);
-      w.ring.rotation.y = Math.atan2(axis.x, axis.z);
-      w.ring.scale.set(halfW(sm) * 1.35 + 0.2, 1, Math.max(0.3, len * 0.55));
-      (w.ring.material as THREE.MeshBasicMaterial).opacity = 0.7;
-      this.surfaceWake(t, dt, w.ring.position.x, w.ring.position.z, fx, fz, halfW(sm), 1);
+      const sm = (s0 + s1) / 2;
+      this.surfaceWake(t, dt, cx + axis.x * sm * L, cz + axis.z * sm * L, fx, fz, halfW(sm), 1);
       const speed = Math.hypot(vc.x, vc.z);
       let n = Math.floor(dt * (34 + speed * 20) + this.rng.next());
       for (let m = 0; m < n; m++) {
@@ -1200,11 +1180,11 @@ export class Marine {
         if (this.rng.next() < 0.2) this.white.spawn(x, y, z, vx, vy, vz, 0.5 + this.rng.next() * 0.4, (0.12 + this.rng.next() * 0.16) * Ls, 0.12 * Ls, 0.6, 0.3);
         else this.spray.spawn(x, y, z, vx + (this.rng.next() - 0.5) * 0.4, vy - 0.3, vz + (this.rng.next() - 0.5) * 0.4, 0.45 + this.rng.next() * 0.35, 0.04 + this.rng.next() * 0.06, 0.02);
       }
-      // Wave rings keep spreading from where it surges along.
+      // Broken streaks trail the shoulders.
       w.nextPrint -= dt;
       if (w.nextPrint <= 0) {
         w.nextPrint = 0.9;
-        this.ring(bx, bz, L * 0.12, L * 0.5, 2.4, 0, 0.3);
+        this.whaleWash(cx, cz, fx, fz, L, 1);
       }
     }
 
@@ -1216,7 +1196,6 @@ export class Marine {
         this.sfx('blow', bh.x, bh.z);
         this.water.disturb(bh.x, bh.z, 0.35);
         this.burst(bh.x, bh.z, 30, 1.8, 0.25);
-        this.ring(bh.x, bh.z, 0.2, 1.6, 1.8, 0, 0.3);
       });
       this.blow(bh.x, by, bh.z, (t - T.blow) / 0.9, dt, 1.25 * Ls);
     }
@@ -1225,7 +1204,6 @@ export class Marine {
     once('backunder', out && t > T.blow + 1 && !exposed, () => {
       const bx = cx + axis.x * 0.1 * L, bz = cz + axis.z * 0.1 * L;
       this.water.disturb(bx, bz, 0.7);
-      this.ring(bx, bz, L * 0.15, L * 0.6, 3, 0, 0.35);
       this.skirt(bx, bz, L * 0.12, 1.4 * Ls, 22, P.yaw, 1.8, Ls * 0.8);
     });
     // The flukes lift clear, streaming water, then slip in leaving a smooth "footprint".
@@ -1239,7 +1217,6 @@ export class Marine {
       this.sfx('splash', tx, tz);
       this.water.disturb(tx, tz, 0.6);
       this.burst(tx, tz, 70, 2.2, 0.45);
-      this.ring(tx, tz, L * 0.1, L * 0.45, 3, 0, 0.45);
       // The smooth, glassy footprint the flukes leave behind.
       w.foam.visible = true;
       w.foam.position.set(tx, FOAM_Y, tz);
@@ -1253,8 +1230,7 @@ export class Marine {
       w.vy = w.vPitch = 0;
       P.roll -= Math.round(P.roll / 360) * 360;
       w.turnRate = 0;
-      w.glow.visible = w.patch.visible = w.ring.visible = false;
-      w.ring.rotation.y = 0;
+      w.glow.visible = w.patch.visible = false;
       w.nextRise = MARINE.riseEvery[0] + this.rng.next() * (MARINE.riseEvery[1] - MARINE.riseEvery[0]);
       // Breathes quietly again a while later.
       w.nextSpout = 18 + this.rng.next() * 12;
@@ -1295,6 +1271,21 @@ export class Marine {
     w.foam.rotation.y += dt * 0.5 * (1 - f);
     (w.foam.material as THREE.MeshBasicMaterial).opacity = Math.max(0, f < 0.15 ? f / 0.15 : 1 - (f - 0.15) / 0.85) * 0.95;
     if (f >= 1) w.foam.visible = false;
+  }
+
+  /** Detached foam streaks slide aft and separate as they fade. */
+  private whaleWash(x: number, z: number, fx: number, fz: number, L: number, strength: number): void {
+    if (!View.sees(x, FOAM_Y, z, L)) return;
+    for (let i = 0; i < 12; i++) {
+      const side = i % 2 ? 1 : -1;
+      const phase = i * 2.4 + this.time;
+      const aft = L * (i * 0.032 + 0.05 * Math.sin(phase));
+      const offset = L * side * (0.105 + 0.018 * Math.cos(phase));
+      const spread = side * (0.38 + 0.19 * Math.sin(phase));
+      this.churn.spawn(x + fz * offset - fx * aft, FOAM_Y, z - fx * offset - fz * aft,
+        fz * spread - fx * 0.3, 0, -fx * spread - fz * 0.3,
+        1.9 + 0.5 * Math.cos(phase), L * 0.035, 0.26, 0.38 * strength, 0.25);
+    }
   }
 
   /** Leave paired flecks at the waterline, drifting out behind the moving
@@ -1369,7 +1360,7 @@ export class Marine {
       unsafe ||= !room(w.x,w.z,w.length*.8);
       return !unsafe&&this.whales.includes(w)&&w.state!=='swim';
     },finish:()=>{
-      if(unsafe){w.state='swim';w.nextRise=Math.max(w.nextRise,22);w.ring.visible=w.glow.visible=w.patch.visible=false;}
+      if(unsafe){w.state='swim';w.nextRise=Math.max(w.nextRise,22);w.glow.visible=w.patch.visible=false;}
     }};
   }
 
