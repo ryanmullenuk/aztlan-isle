@@ -457,7 +457,7 @@ export class Marine {
         state: 'swim', breach: false, surf: { y0: -MARINE.swimDepth, p0: 0, glide: 3, fluke: false, pMax: 116, pEnd: 105 }, sink: 0, sinkV: 0, vy: 0, vPitch: 0, lift: 0, liftV: 0, t: 0,
         nextRise: MARINE.firstRise + k * 9 + this.rng.next() * 10, nextSpout: MARINE.firstSurface + k * 5 + this.rng.next() * 8, nextPrint: 1 + this.rng.next() * 3,
         lean: 12, from: { y: 0, pitch: 0, roll: 0 }, travelled: 0, seek: null, wantRise: false, length: L, flags: new Set(), glow, patch, foam,
-        swimPhase: 0, pose: { y: -MARINE.swimDepth, pitch: 90, roll: 0, yaw: a }, turnRate: 0, wanderSeed: this.rng.next() * 100,
+        swimPhase: k * 2.1, pose: { y: -MARINE.swimDepth, pitch: 90, roll: 0, yaw: a }, turnRate: 0, wanderSeed: this.rng.next() * 100,
       });
     });
 
@@ -939,8 +939,9 @@ export class Marine {
     d.arch = arch;
     d.fin = fin;
     d.flap = flap;
-    d.flapPhase = w.flapPhase;
+    d.flapPhase = w.flapPhase + w.wanderSeed;
     d.twist = twist;
+    d.breachTime = w.state === 'rise' && w.breach ? w.t : undefined;
     poseWhale(w.rig, d);
   }
 
@@ -1117,6 +1118,7 @@ export class Marine {
     const ease = 1 - THREE.MathUtils.smoothstep(t, 0, 1.6);
     P.y = k.y * L + w.from.y * ease;
     P.pitch = k.pitch + w.from.pitch * ease;
+    const lastRoll = P.roll;
     P.roll = k.roll + w.from.roll * ease;
     w.turnRate *= Math.exp(-dt * 1.5);
     P.yaw += w.turnRate * dt;
@@ -1126,7 +1128,8 @@ export class Marine {
     w.z += fz * (k.h - w.travelled) * L;
     w.travelled = k.h;
     const q = this.applyPose(w, w.x, P.y, w.z);
-    this.animateBody(w, dt, k.stroke, k.arch, k.fin);
+    const twist = w.breach && dt > 0 ? (P.roll - lastRoll) / dt : 0;
+    this.animateBody(w, dt, k.stroke, k.arch, k.fin, 0, twist);
     w.root.updateMatrixWorld(true);
 
     // Where the body is: centre, axis, head and tail heights; how fast the skin moves.

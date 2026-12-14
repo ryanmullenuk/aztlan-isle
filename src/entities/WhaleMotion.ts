@@ -178,15 +178,26 @@ export interface WhaleDrive {
   flapPhase: number;
   /** Roll rate (degrees a second): twisting in the air, one flipper swings up as the other goes down. */
   twist: number;
+  /** Seconds into an adult breach. Absent while swimming or breathing. */
+  breachTime?: number;
 }
 
 /** Amplitude (radians at stroke 1), phase lag and share of arch / turn bend of each tail joint, front to back. */
-const TAIL_AMP = [0.022, 0.026, 0.03, 0.034, 0.042, 0.055, 0.07, 0.09, 0.1];
-const TAIL_LAG = [0.1, 0.25, 0.42, 0.6, 0.95, 1.3, 1.6, 1.85, 2.05];
+const TAIL_AMP = [0.03, 0.036, 0.043, 0.05, 0.058, 0.069, 0.084, 0.099, 0.11];
+const TAIL_LAG = [0.1, 0.32, 0.55, 0.8, 1.08, 1.39, 1.71, 2.04, 2.36];
 const TAIL_ARCH = [0.04, 0.04, 0.045, 0.05, 0.065, 0.07, 0.06, 0.05, 0.04];
 const TAIL_YAW = [0.08, 0.09, 0.1, 0.12, 0.17, 0.2, 0.2, 0.19, 0.16];
 const _e = new THREE.Euler();
 const _q = new THREE.Quaternion();
+
+// A final push, extension at the crest, then recoil as the shoulder hits.
+// Sample progressively later down the spine, independent of frame rate.
+function breachBend(t: number): number {
+  const smooth = THREE.MathUtils.smoothstep;
+  return -smooth(t, 2.36, 2.94) + 1.8 * smooth(t, 2.94, 3.65)
+    - 1.55 * smooth(t, 3.84, 4.68) + 1.35 * smooth(t, 4.68, 5.24)
+    - 0.6 * smooth(t, 5.24, 6.18);
+}
 
 /**
  * Pose the whole skeleton. The body wave runs back along the spine, growing toward the flukes,
@@ -197,18 +208,25 @@ export function poseWhale(r: WhaleRig, d: WhaleDrive): void {
   // Compress the drive and let the flukes linger through recovery.
   const S = d.stroke, ph = d.phase + 0.23 * Math.sin(d.phase - 3.35);
   const turn = THREE.MathUtils.clamp(d.turn, -0.7, 0.7), lag = THREE.MathUtils.clamp(d.turnLag, -0.7, 0.7);
-  r.neck.rotation.set(-0.014 * S * Math.sin(ph + 0.5) - 0.13 * d.arch, 0.24 * turn, 0);
+  const t = d.breachTime;
+  const twist = THREE.MathUtils.clamp(d.twist / 100, -1, 1);
+  const bend = t === undefined ? 0 : breachBend(t);
+  r.neck.rotation.set(-0.026 * S * Math.sin(ph + 0.5) - 0.13 * d.arch - 0.085 * bend, 0.24 * turn, 0.07 * twist);
   r.head.rotation.set(-0.01 * S * Math.sin(ph + 0.3) - 0.07 * d.arch, 0.16 * turn, 0);
   for (let i = 0; i < r.tail.length; i++) {
+    const u = i / (r.tail.length - 1);
+    const wave = t === undefined ? 0 : breachBend(t - 0.56 * u);
+    // The tail resists the torso roll, then catches up as rotation eases.
     r.tail[i].rotation.set(
-      TAIL_AMP[i] * S * Math.sin(ph - TAIL_LAG[i]) + TAIL_ARCH[i] * d.arch,
-      -TAIL_YAW[i] * lag,
-      0.012 * S * (i / (r.tail.length - 1)) * Math.sin(ph * 0.5 - TAIL_LAG[i]),
+      TAIL_AMP[i] * S * Math.sin(ph - TAIL_LAG[i]) + TAIL_ARCH[i] * (d.arch + 1.22 * wave),
+      -TAIL_YAW[i] * THREE.MathUtils.lerp(turn, lag, u),
+      0.012 * S * u * Math.sin(ph * 0.5 - TAIL_LAG[i]) - 0.055 * u * twist,
     );
   }
   const fp = ph - 3.35;
-  r.fluke.rotation.set(0.3 * S * Math.sin(fp), -0.06 * lag, 0);
-  const flex = 0.12 * S * Math.sin(fp - 0.9), chord = 0.05 * S * Math.sin(fp - 1.6);
+  const follow = t === undefined ? 0 : breachBend(t - 0.72);
+  r.fluke.rotation.set(0.3 * S * Math.sin(fp) + 0.36 * follow, -0.06 * lag, 0);
+  const flex = 0.12 * S * Math.sin(fp - 0.9) - 0.18 * follow, chord = 0.05 * S * Math.sin(fp - 1.6);
   r.lobeL.rotation.set(chord, 0, -flex);
   r.lobeR.rotation.set(chord, 0, flex);
   poseFlipper(r.finL, r.finRestL, 1, d, turn);
@@ -222,23 +240,32 @@ export function poseWhale(r: WhaleRig, d: WhaleDrive): void {
  */
 function poseFlipper(bones: THREE.Bone[], rest: THREE.Quaternion[], side: 1 | -1, d: WhaleDrive, turn: number): void {
   const f = THREE.MathUtils.clamp(d.fin, 0, 1);
-  const beat = d.flap * Math.sin(d.flapPhase + (side > 0 ? 0 : 0.35));
-  // Slow sculling while cruising; steering in turns (the inside flipper dips); asymmetric in a twist.
-  const idle = (1 - f) * 0.06 * Math.sin(d.phase * 0.5 + (side > 0 ? 0 : 1.3));
+  const phase = d.flapPhase + (side > 0 ? 0 : 0.48);
   const steer = turn * side;
-  const twist = THREE.MathUtils.clamp(d.twist / 120, -1, 1) * side;
-  // A beat rows the flipper round in an arc (up and forward, down and back), flexing along its length.
-  const sweep = -0.72 * f + 0.1 * steer + 0.2 * d.flap * Math.sin(d.flapPhase + (side > 0 ? 0 : 0.35) + 1.2);
-  const raise = 0.48 * f + 0.55 * beat + idle - 0.22 * steer + 0.45 * twist * f;
-  const tw = 0.4 * f + 0.22 * d.flap * Math.sin(d.flapPhase - 0.6) + 0.1 * steer;
-  const bend = [
-    [tw, sweep, raise],
-    [0.08 * beat, 0, 0.08 + 0.05 * f + 0.38 * d.flap * Math.sin(d.flapPhase - 0.8) + idle * 0.8],
-    [0.06 * beat, 0, 0.06 + 0.45 * d.flap * Math.sin(d.flapPhase - 1.6) + idle * 0.6],
-  ];
-  for (let j = 0; j < 3; j++) {
-    const [x, y, z] = bend[j];
-    _e.set(side > 0 ? x : -x, y, side > 0 ? z : -z, 'YZX');
+  const twist = THREE.MathUtils.clamp(d.twist / 100, -1, 1) * side;
+  // Scull slowly under way. During a breach the water drags the tips back
+  // on launch and pushes them up on re-entry, after the shoulder has moved.
+  for (let j = 0; j < bones.length; j++) {
+    const p = phase - 0.68 * j;
+    const beat = d.flap * Math.sin(p);
+    const idle = (1 - f) * 0.075 * Math.sin(d.phase * 0.5 - 0.54 * j + (side > 0 ? 0 : 1.3));
+    let drag = 0;
+    if (d.breachTime !== undefined) {
+      const t = d.breachTime - j * 0.13;
+      const smooth = THREE.MathUtils.smoothstep;
+      drag = -smooth(t, 2.58, 3.3) + smooth(t, 3.3, 4.17)
+        + smooth(t, BREACH_IMPACT - 0.22, BREACH_IMPACT + 0.16) - smooth(t, 5.16, 5.94);
+    }
+    const sweep = j === 0
+      ? -0.72 * f + 0.1 * steer + 0.26 * d.flap * Math.sin(p + 1.2)
+      : 0.12 * d.flap * Math.sin(p + 1.2) - 0.12 * drag;
+    const raise = j === 0
+      ? 0.48 * f + 0.55 * beat + idle - 0.22 * steer - 0.23 * twist * f + 0.13 * drag
+      : 0.1 - j * 0.02 + 0.44 * beat + idle * 0.75 - 0.14 * twist * f + 0.24 * drag;
+    const feather = j === 0
+      ? 0.4 * f + 0.22 * d.flap * Math.sin(p - 0.6) + 0.1 * steer
+      : 0.12 * beat + 0.14 * drag + 0.09 * twist * f;
+    _e.set(side * feather, sweep, side * raise, 'YZX');
     bones[j].quaternion.copy(rest[j]).multiply(_q.setFromEuler(_e));
   }
 }
