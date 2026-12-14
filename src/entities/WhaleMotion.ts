@@ -230,7 +230,7 @@ export function poseWhale(r: WhaleRig, d: WhaleDrive): void {
     r.tail[i].rotation.set(
       TAIL_AMP[i] * S * Math.sin(ph - TAIL_LAG[i]) + TAIL_ARCH[i] * (d.arch + 1.86 * wave),
       TAIL_YAW[i] * (sweep - THREE.MathUtils.lerp(turn, lag, u)),
-      0.012 * S * u * Math.sin(ph * 0.5 - TAIL_LAG[i]) - 0.084 * u * twist,
+      -0.084 * u * twist,
     );
   }
   const fp = ph - 3.35;

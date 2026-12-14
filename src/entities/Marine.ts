@@ -879,8 +879,11 @@ export class Marine {
     const d = _drive;
     d.phase = w.swimPhase;
     d.stroke = strength;
-    d.turn = w.turnRate;
-    d.turnLag = w.turnLag;
+    // Keep steering separate from the stroke. A sustained bank otherwise
+    // swings the flukes sideways even when the whale is beating vertically.
+    const steering = w.state === 'swim' ? 0.3 : 1;
+    d.turn = w.turnRate * steering;
+    d.turnLag = w.turnLag * steering;
     d.arch = arch;
     d.fin = fin;
     d.flap = flap;
@@ -963,17 +966,20 @@ export class Marine {
       w.x += Math.sin(P.yaw) * sp * dt;
       w.z += Math.cos(P.yaw) * sp * dt;
       w.heading = P.yaw;
-      // Gentle rise-and-fall and banking into turns.
-      // Springs, so leaving a dive or a rise (where it comes to rest) never jolts into motion.
-      [P.pitch, w.vPitch] = spring(P.pitch, w.vPitch, 90 - THREE.MathUtils.clamp(w.vy * 55, -6, 6) + 1.4 * Math.sin(w.swimPhase - 0.7), dt, 1.6);
-      P.roll += (-w.turnRate * 40 + 2.4 * Math.sin(w.flapPhase + w.wanderSeed) - P.roll) * Math.min(1, dt);
-      [P.y, w.vy] = spring(P.y, w.vy, -MARINE.swimDepth + Math.sin(this.time * 0.3 + w.wanderSeed) * 0.25, dt, 1.3);
-      this.applyPose(w, w.x, P.y, w.z);
       // A few driving beats followed by a glide. Spread the pectorals
       // during the glide and work the tail harder when turning or pursuing.
       const glide = THREE.MathUtils.smoothstep(Math.sin(this.time * 0.73 + w.wanderSeed + 0.95 * Math.sin(this.time * 0.31 + w.wanderSeed)), -0.25, 0.88);
       const effort = THREE.MathUtils.clamp(Math.abs(w.turnRate) + sp / MARINE.whaleSpeed - 1, 0, 1);
       const coast = glide * (1 - effort);
+      // Chest and flukes heave vertically. Fade the beat into a glide and
+      // keep depth on the same spring so a breath can take over seamlessly.
+      const beat = (1 - 0.8 * coast) * Math.sin(w.swimPhase + 0.45);
+      const depth = -MARINE.swimDepth + Math.sin(this.time * 0.3 + w.wanderSeed) * 0.22;
+      [P.y, w.vy] = spring(P.y, w.vy, depth + L * 0.024 * beat, dt, 3.6);
+      const pitch = 90 - THREE.MathUtils.clamp(w.vy * 8, -4.5, 4.5);
+      [P.pitch, w.vPitch] = spring(P.pitch, w.vPitch, pitch, dt, 4);
+      P.roll += (-w.turnRate * 9 - P.roll) * Math.min(1, dt);
+      this.applyPose(w, w.x, P.y, w.z);
       this.animateBody(w, dt, 1.04 + effort * 0.18 - 0.81 * coast, -0.09 * coast, 0.21 * coast, 0.12 + 0.12 * coast);
       // Come up once it's out in open water (or give up if it can't find any in time).
       if (w.seek) {

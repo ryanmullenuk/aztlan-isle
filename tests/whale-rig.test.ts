@@ -100,3 +100,16 @@ test('on either flank the tail hangs back before the shoulder lands and recoils 
     assert.ok(Math.abs(world(r.fluke).x) < 1e-6);
   }
 });
+
+test('straight swimming drives the tail vertically without a lateral stroke', () => {
+  const r = createWhale(new THREE.MeshBasicMaterial());
+  const heights: number[] = [];
+  for (let i = 0; i < 32; i++) {
+    poseWhale(r, drive({ phase: i * Math.PI / 16, stroke: 1 }));
+    const tail = world(r.fluke);
+    assert.ok(Math.abs(tail.x) < 1e-6);
+    assert.ok(Math.abs(world(r.lobeTipL).y - world(r.lobeTipR).y) < 1e-6);
+    heights.push(tail.y);
+  }
+  assert.ok(Math.max(...heights) - Math.min(...heights) > 0.08);
+});
