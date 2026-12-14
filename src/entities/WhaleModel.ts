@@ -61,9 +61,9 @@ function curve(k: [number, number][], t: number): number {
 }
 
 // Half-width, height of the back above the body line, depth of the belly below it (t: 0 tail → 1 snout).
-const WIDTH: [number, number][] = [[0, 0.016], [0.04, 0.014], [0.1, 0.022], [0.2, 0.042], [0.3, 0.068], [0.4, 0.092], [0.5, 0.108], [0.6, 0.117], [0.7, 0.118], [0.78, 0.113], [0.86, 0.1], [0.93, 0.08], [0.97, 0.058], [1, 0.018]];
-const TOP: [number, number][] = [[0, 0.006], [0.04, 0.018], [0.1, 0.034], [0.2, 0.052], [0.3, 0.07], [0.36, 0.08], [0.45, 0.09], [0.55, 0.095], [0.65, 0.093], [0.75, 0.082], [0.82, 0.068], [0.9, 0.05], [0.96, 0.032], [1, 0.012]];
-const BELLY: [number, number][] = [[0, 0.006], [0.04, 0.016], [0.1, 0.03], [0.2, 0.05], [0.3, 0.07], [0.45, 0.098], [0.55, 0.108], [0.65, 0.114], [0.75, 0.116], [0.83, 0.11], [0.9, 0.095], [0.95, 0.074], [0.985, 0.042], [1, 0.014]];
+const WIDTH: [number, number][] = [[0, 0.016], [0.04, 0.014], [0.1, 0.022], [0.2, 0.042], [0.3, 0.068], [0.4, 0.092], [0.5, 0.113], [0.6, 0.123], [0.7, 0.124], [0.78, 0.117], [0.86, 0.102], [0.93, 0.081], [0.97, 0.061], [1, 0.023]];
+const TOP: [number, number][] = [[0, 0.006], [0.04, 0.018], [0.1, 0.034], [0.2, 0.052], [0.3, 0.07], [0.36, 0.08], [0.45, 0.09], [0.55, 0.101], [0.65, 0.108], [0.75, 0.105], [0.82, 0.094], [0.9, 0.079], [0.96, 0.059], [1, 0.023]];
+const BELLY: [number, number][] = [[0, 0.006], [0.04, 0.016], [0.1, 0.03], [0.2, 0.05], [0.3, 0.07], [0.45, 0.11], [0.55, 0.128], [0.65, 0.137], [0.75, 0.131], [0.83, 0.115], [0.9, 0.086], [0.95, 0.053], [0.985, 0.025], [1, 0.014]];
 
 const clamp = THREE.MathUtils.clamp;
 /** Smoothstep from a to b (either way round: a > b gives a falling edge). */
@@ -85,18 +85,18 @@ function vn(x: number, y: number): number {
 }
 
 /** Height of the lip line on the side of the head (sine of the section angle), from the gape's corner to the snout. */
-const mouthV = (t: number) => -0.36 + 0.42 * sstep(t, 0.75, 0.99);
-const EYE = { t: 0.766, v: mouthV(0.766) + 0.12 };
+const mouthV = (t: number) => -0.31 + 0.48 * sstep(t, 0.763, 0.91);
+const EYE = { t: 0.766, v: mouthV(0.766) + 0.21 };
 
 // Throat pleats: grooves along the belly from the chin to the navel, two vertices per pleat.
-const PLEATS = 22;
-const VENTRAL = 0.95;
+const PLEATS = 12;
+const VENTRAL = 1.06;
 
 /** Section angles: fine across the pleated belly (a groove vertex, then a ridge), coarser elsewhere. */
 function sectionAngles(): { a: number; groove: boolean }[] {
   const out: { a: number; groove: boolean }[] = [];
   const v0 = Math.PI * 1.5 - VENTRAL, v1 = Math.PI * 1.5 + VENTRAL;
-  const rest = 40;
+  const rest = 52;
   // From the right end of the belly strip, over the right side, back, left side, to the left end.
   for (let j = 0; j < rest; j++) out.push({ a: v1 + ((Math.PI * 2 - (v1 - v0)) * j) / rest, groove: false });
   for (let j = 0; j < PLEATS * 2; j++) out.push({ a: v0 + ((v1 - v0) * j) / (PLEATS * 2), groove: j % 2 === 1 });
@@ -129,13 +129,13 @@ function shellAt(t: number, a: number, groove = false, out = new THREE.Vector3()
   const side = Math.pow(Math.abs(c), 0.6);
   let k = 1 + (vn(t * 13, a * 2.4) - 0.5) * 0.012;
   // Lip line: a groove along the side of the head.
-  if (t > 0.74) k -= 0.009 * Math.exp(-(((s - mouthV(t)) / 0.05) ** 2)) * side * sstep(t, 0.745, 0.77);
+  if (t > 0.74) k -= 0.043 * Math.exp(-(((s - mouthV(t)) / 0.072) ** 2)) * side * sstep(t, 0.745, 0.77);
   // Swelling round the eye.
   k += 0.05 * Math.exp(-(((t - EYE.t) / 0.012) ** 2) - (((s - EYE.v) / 0.1) ** 2)) * side;
   // Throat pleats.
   if (groove) {
     const across = Math.abs(((a - Math.PI * 1.5 + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    k -= 0.011 * sstep(t, 0.47, 0.56) * (1 - sstep(t, 0.93, 0.975)) * (1 - sstep(across, VENTRAL * 0.75, VENTRAL));
+    k -= 0.026 * sstep(t, 0.4, 0.55) * (1 - sstep(t, 0.93, 0.975)) * (1 - sstep(across, VENTRAL * 0.75, VENTRAL));
   }
   x *= k;
   y *= k;
@@ -162,16 +162,16 @@ function shellNormal(t: number, a: number, out = new THREE.Vector3()): THREE.Vec
 // ---------------- Colours ----------------
 
 const C = {
-  top: new THREE.Color(0x1f262d),
-  flank: new THREE.Color(0x3a4550),
-  belly: new THREE.Color(0xe8ecee),
-  pleat: new THREE.Color(0x98a4ac),
-  mottle: new THREE.Color(0x4a5560),
-  scar: new THREE.Color(0x8793a0),
+  top: new THREE.Color(0x344e74),
+  flank: new THREE.Color(0x1e304c),
+  belly: new THREE.Color(0xf6ecdc),
+  pleat: new THREE.Color(0xae9e95),
+  mottle: new THREE.Color(0x526e93),
+  scar: new THREE.Color(0xa3bacb),
   mouth: new THREE.Color(0x0c0f12),
-  barnacle: new THREE.Color(0xcfd0c4),
+  barnacle: new THREE.Color(0xc6a57d),
   eye: new THREE.Color(0x07090b),
-  finTop: new THREE.Color(0x2a323b),
+  finTop: new THREE.Color(0x2b4365),
 };
 const _c = new THREE.Color();
 const _w = new THREE.Color();
@@ -183,7 +183,7 @@ function skinColor(t: number, a: number, groove: boolean): THREE.Color {
   const grain = vn(t * 17 + s * 2, Math.cos(a) * 4 + s);
   const flecks = vn(t * 55 + s * 6, Math.cos(a) * 11 + s * 3);
   c.multiplyScalar(0.84 + 0.3 * grain);
-  c.lerp(C.mottle, 0.42 * sstep(grain, 0.5, 0.91));
+  c.lerp(C.mottle, 0.55 * sstep(grain, 0.5, 0.91));
   c.lerp(C.scar, 0.14 * sstep(flecks, 0.73, 0.97) * grain);
   // Pale scratches and round scars on the back and flanks.
   if (s > -0.2 && s < 0.65) {
@@ -192,21 +192,23 @@ function skinColor(t: number, a: number, groove: boolean): THREE.Color {
     if (sp > 0.93) c.lerp(C.scar, Math.min(0.35, (sp - 0.93) * 5));
   }
   // White belly and throat, reaching up the flanks in ragged patches; the tail stock stays dark.
-  const edge = -0.12 - 0.22 * sstep(t, 0.55, 0.35) + (vn(t * 6 + 3, a * 1.7) - 0.5) * 0.5 - 0.1 * sstep(t, 0.84, 0.97) - 0.7 * sstep(t, 0.3, 0.12);
-  const white = sstep(s, edge + 0.07, edge - 0.07);
+  // Follow the curved jaw with an ivory chin, leaving a blue mask around the eyes.
+  const edge = THREE.MathUtils.lerp(-0.53 - 0.65 * sstep(t, 0.36, 0.1),
+    mouthV(t) - 0.115, sstep(t, 0.68, 0.85)) + (grain - 0.5) * 0.13 + (flecks - 0.5) * 0.24;
+  const white = sstep(s, edge + 0.045, edge - 0.045);
   if (white > 0) {
     _w.copy(C.belly);
     // Grey grooves in the pleats, mottling toward the edge of the white and on the rear belly.
     if (groove && t > 0.47 && t < 0.975) _w.lerp(C.pleat, 0.7 * sstep(t, 0.47, 0.55) * (1 - sstep(t, 0.94, 0.975)));
     const m = vn(t * 26 + 1, a * 6);
-    if (m > 0.62) _w.lerp(C.mottle, Math.min(1, (m - 0.62) * 3) * (0.35 + 0.65 * sstep(s, edge - 0.4, edge)));
+    if (m > 0.62) _w.lerp(C.mottle, Math.min(1, (m - 0.62) * 3) * (0.04 + 0.96 * sstep(s, edge - 0.26, edge)));
     if (t < 0.45) _w.lerp(C.flank, (0.45 - t) * 1.8 * vn(t * 18, a * 4));
     c.lerp(_w, white);
   }
   // Lip line, and a paler lid round the eye.
   if (t > 0.745) {
     const d = Math.abs(s - mouthV(t));
-    if (d < 0.035) c.lerp(C.mouth, 0.85 * (1 - d / 0.035) * sstep(t, 0.745, 0.76));
+    if (d < 0.078) c.lerp(C.mouth, 0.85 * (1 - d / 0.078) * sstep(t, 0.745, 0.76));
   }
   const eye = Math.exp(-(((t - EYE.t) / 0.011) ** 2) - (((s - EYE.v) / 0.09) ** 2)) * Math.abs(Math.cos(a));
   if (eye > 0.3) c.lerp(C.scar, (eye - 0.3) * 0.6);
@@ -485,26 +487,28 @@ function whaleGeometry(): NonNullable<typeof cached> {
     // Rows on the upper jaw, beside the midline.
     for (let k = 0; k < 6; k++) {
       const t = 0.83 + k * 0.027 + h1(k, side) * 0.006, a = A(0.95 + h1(k, 3) * 0.12);
-      setIn(t, a, 0.0052, skinAt(t, a).lerp(C.scar, 0.08), 0.55, 0.6);
+      setIn(t, a, 0.008, skinAt(t, a).lerp(C.barnacle, 0.35), 0.25, 0.91);
     }
     for (let k = 0; k < 5; k++) {
       const t = 0.85 + k * 0.028 + h1(k, side * 2) * 0.006, a = A(0.55 + h1(k, 5) * 0.1);
-      setIn(t, a, 0.0048, skinAt(t, a).lerp(C.scar, 0.08), 0.55, 0.6);
+      setIn(t, a, 0.006, skinAt(t, a).lerp(C.barnacle, 0.48), 0.23, 0.85);
     }
     // Along the lower jaw, just under the lip line.
     for (let k = 0; k < 7; k++) {
       const t = 0.8 + k * 0.026;
       const a = A(Math.asin(clamp(mouthV(t) - 0.11, -1, 1)));
-      setIn(t, a, 0.0046 + h1(k, 9) * 0.0012, skinAt(t, a).lerp(C.barnacle, 0.1), 0.55, 0.6);
+      setIn(t, a, 0.005 + h1(k, 9) * 0.002, C.barnacle, 0.23, 0.82);
     }
     // The eye.
     const ea = A(Math.asin(EYE.v));
-    setIn(EYE.t, ea, 0.0068, C.eye, 0.35, 0.75);
+    setIn(EYE.t, ea, 0.017, C.flank, 0.24, 0.55);
+    setIn(EYE.t, ea, 0.0115, C.eye, -0.06, 0.8);
+    setIn(EYE.t + 0.003, A(Math.asin(EYE.v + 0.026)), 0.0025, C.scar, -3.1, 0.8);
   }
   // Midline row on the rostrum.
   for (let k = 0; k < 7; k++) {
     const t = 0.845 + k * 0.021, a = Math.PI / 2 + (h1(k, 11) - 0.5) * 0.12;
-    setIn(t, a, 0.0055, skinAt(t, a).lerp(C.scar, 0.06), 0.55, 0.6);
+    setIn(t, a, 0.0085, skinAt(t, a).lerp(C.barnacle, 0.32), 0.2, 0.95);
   }
   // Chin: a knobbly boss crusted with barnacles.
   for (let k = 0; k < 9; k++) {
