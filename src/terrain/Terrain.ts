@@ -740,18 +740,18 @@ export class Terrain {
           // the odd pebble. Left alone the wear fades and the stages run backwards: the path heals.
           float trod = smoothstep(0.03, 0.22, wv) * (1.0 - smoothstep(0.3, 0.6, wv)) * vMask.x * (1.0 - vMask.z);
           diffuseColor.rgb *= mix(vec3(1.0), vec3(1.08, 1.04, 0.84), trod);
-          float packed = smoothstep(0.55, 0.95, wv);
-          float rag = ((dt.r - 0.5) * 0.5 + (grain - 0.5) * 0.45) * smoothstep(0.1, 0.4, wv) * (1.0 - packed);
+          float packedSoil = smoothstep(0.55, 0.95, wv);
+          float rag = ((dt.r - 0.5) * 0.5 + (grain - 0.5) * 0.45) * smoothstep(0.1, 0.4, wv) * (1.0 - packedSoil);
           float wear = smoothstep(0.24, 0.5, wv + rag) * (0.4 + 0.6 * vMask.y);
           vec3 dirt = mix(uPathCol, uPathCol2, grain);
-          dirt = mix(dirt, lin(vec3(0.83, 0.72, 0.55)), packed * 0.45) * (1.0 + (dt.a - 0.5) * 0.4 * packed);
+          dirt = mix(dirt, lin(vec3(0.83, 0.72, 0.55)), packedSoil * 0.45) * (1.0 + (dt.a - 0.5) * 0.4 * packedSoil);
           // Across a beach a path is only scuffed, darker sand.
           dirt = mix(dirt, diffuseColor.rgb * 0.84, vMask.z * 0.6);
           vec2 pbc = floor(vWPos.xz * 6.0);
           float pbh = th21(pbc + 51.0);
           if (pbh > 0.86) {
             vec2 pbf = fract(vWPos.xz * 6.0) - 0.5 - (vec2(th21(pbc + 2.9), th21(pbc + 6.1)) - 0.5) * 0.5;
-            dirt = mix(dirt, lin(vec3(0.66, 0.6, 0.52)) * (0.85 + 0.3 * fract(pbh * 41.0)), smoothstep(0.12, 0.07, length(pbf)) * smoothstep(0.6, 0.9, wv));
+            dirt = mix(dirt, lin(vec3(0.66, 0.6, 0.52)) * (0.85 + 0.3 * fract(pbh * 41.0)), (1.0 - smoothstep(0.07, 0.12, length(pbf))) * smoothstep(0.6, 0.9, wv));
           }
           diffuseColor.rgb = mix(diffuseColor.rgb, dirt, wear);
           // Damp, darker soil where the turf is breaking up.
@@ -769,7 +769,7 @@ export class Terrain {
           float h = th21(fc);
           if (h > 1.0 - uSeasonK.z && vMask.x > 0.45 && wear < 0.2 && trod < 0.3 && soil < 0.1 && wr.b < 0.3) {
             vec2 fp = fract(vWPos.xz * 4.0) - 0.5 - (vec2(th21(fc + 3.1), th21(fc + 7.7)) - 0.5) * 0.5;
-            float m = smoothstep(0.13, 0.07, length(fp)) * (1.0 - smoothstep(35.0, 70.0, vViewDist));
+            float m = (1.0 - smoothstep(0.07, 0.13, length(fp))) * (1.0 - smoothstep(35.0, 70.0, vViewDist));
             float pick = fract(h * 97.0);
             vec3 fcol = pick < 0.4 ? vec3(1.0, 0.98, 0.92) : (pick < 0.7 ? vec3(1.0, 0.55, 0.72) : vec3(1.0, 0.86, 0.25));
             diffuseColor.rgb = mix(diffuseColor.rgb, fcol, m * vMask.x);
@@ -876,7 +876,7 @@ export class Terrain {
               float sh = th21(sc2 + 5.0);
               if (sh > 0.95) {
                 vec2 sf = fract(xz * 13.0) - 0.5 - (vec2(th21(sc2 + 0.7), th21(sc2 + 3.9)) - 0.5) * 0.6;
-                float sm = smoothstep(0.2, 0.08, length(sf)) * smoothstep(0.3, 0.7, fleckK);
+                float sm = (1.0 - smoothstep(0.08, 0.2, length(sf))) * smoothstep(0.3, 0.7, fleckK);
                 diffuseColor.rgb = mix(diffuseColor.rgb, fract(sh * 61.0) < 0.5 ? diffuseColor.rgb * 0.6 : lin(vec3(0.99, 0.96, 0.9)), sm * 0.7);
               }
             }
@@ -885,7 +885,7 @@ export class Terrain {
             float ph = th21(pc + 31.0);
             if (ph > 0.9 - 0.2 * wrack && vMask.z > 0.4) {
               vec2 pf = fract(xz * 5.0) - 0.5 - (vec2(th21(pc + 1.7), th21(pc + 9.3)) - 0.5) * 0.5;
-              float pm = smoothstep(0.1 + ph * 0.05, 0.04, length(pf * vec2(1.0, 1.4))) * nearK * vMask.z;
+              float pm = (1.0 - smoothstep(0.04, 0.1 + ph * 0.05, length(pf * vec2(1.0, 1.4)))) * nearK * vMask.z;
               vec3 pcol = fract(ph * 53.0) < 0.55 ? lin(vec3(0.62, 0.6, 0.58)) : (fract(ph * 31.0) < 0.5 ? lin(vec3(0.98, 0.94, 0.9)) : lin(vec3(0.96, 0.78, 0.74)));
               diffuseColor.rgb = mix(diffuseColor.rgb, pcol, pm);
             }
@@ -899,7 +899,7 @@ export class Terrain {
                 vec2 lf = fract(xz * 7.0) - 0.5 - (vec2(th21(lc + 2.2), th21(lc + 4.4)) - 0.5) * 0.45;
                 float a = lh * 40.0;
                 lf = mat2(cos(a), -sin(a), sin(a), cos(a)) * lf;
-                float lm = smoothstep(0.2, 0.12, length(lf * vec2(2.3, 1.0))) * fk * nearK;
+                float lm = (1.0 - smoothstep(0.12, 0.2, length(lf * vec2(2.3, 1.0)))) * fk * nearK;
                 vec3 lcol = mix(lin(vec3(0.55, 0.36, 0.16)), lin(vec3(0.62, 0.55, 0.2)), fract(lh * 17.0));
                 lcol = mix(lcol, lin(vec3(0.3, 0.42, 0.14)), step(0.8, fract(lh * 7.0)));
                 diffuseColor.rgb = mix(diffuseColor.rgb, lcol, lm * 0.75);
@@ -914,7 +914,7 @@ export class Terrain {
                 vec2 af = fract(xz * 5.5) - 0.5 - (vec2(th21(ac + 1.3), th21(ac + 8.8)) - 0.5) * 0.5;
                 float aa = ah * 57.0;
                 af = mat2(cos(aa), -sin(aa), sin(aa), cos(aa)) * af;
-                float am = smoothstep(0.21, 0.13, length(af * vec2(1.9, 1.0))) * smoothstep(0.03, 0.35, vForest) * (1.0 - vMask.z) * (1.0 - wear) * nearK;
+                float am = (1.0 - smoothstep(0.13, 0.21, length(af * vec2(1.9, 1.0)))) * smoothstep(0.03, 0.35, vForest) * (1.0 - vMask.z) * (1.0 - wear) * nearK;
                 float pk = fract(ah * 29.0);
                 vec3 acol = pk < 0.4 ? lin(vec3(0.85, 0.55, 0.14)) : (pk < 0.75 ? lin(vec3(0.74, 0.32, 0.1)) : lin(vec3(0.9, 0.74, 0.22)));
                 diffuseColor.rgb = mix(diffuseColor.rgb, acol, am * 0.85);
