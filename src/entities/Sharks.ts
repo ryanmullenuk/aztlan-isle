@@ -9,12 +9,14 @@ import { SEA_SURFACE } from '../water/Water';
 /** Model: nose at +z (0.51), tail fin tip at about -0.62; one unit long before scaling. */
 const NOSE = 0.42;
 const BODY_LEN = 0.95;
-const GREY = new THREE.Color(0x555b57), BELLY = new THREE.Color(0x969b90), DARK = new THREE.Color(0x3e4541), EYE = new THREE.Color(0x101418);
+const GREY = new THREE.Color(0x536985), BELLY = new THREE.Color(0xe3dccc), DARK = new THREE.Color(0x263851), EYE = new THREE.Color(0x101418);
 
 /** Countershaded: grey above, cream below, the line between them softly ragged. */
 function shade(p: THREE.Vector3, n: THREE.Vector3): THREE.Color {
-  const under = n.y < -0.15 + Math.sin(p.z * 40) * 0.05;
-  return (under ? BELLY : GREY).clone().multiplyScalar(0.95 + ((Math.sin(p.x * 91 + p.z * 57) * 43758.5) % 1 + 1) % 1 * 0.08);
+  const ripple = Math.sin(p.z * 87 + Math.abs(p.x) * 38);
+  const cream = 1 - THREE.MathUtils.smoothstep(n.y + 0.12 * ripple, -0.55, -0.08);
+  const blue = GREY.clone().multiplyScalar(0.76 + Math.max(n.y, 0) * 0.54 + ripple * 0.07);
+  return blue.lerp(BELLY, cream);
 }
 
 /** A closed, gently rounded fin, retaining a few broad low-poly facets. */
@@ -30,6 +32,12 @@ function fin(a: THREE.Vector3, b: THREE.Vector3, tip: THREE.Vector3, t = 0.008):
       const u = j / 3;
       edge.push(start.clone().multiplyScalar((1-u)*(1-u)).addScaledVector(p, 2*u*(1-u)).addScaledVector(end, u*u));
     }
+  }
+  // Bow the leading edge and scoop the trailing edge into a swept tip.
+  const sweep = a.clone().sub(b);
+  for (const [i, amount] of [[8, -0.10], [4, 0.14]] as const) {
+    const mid = edge[i - 1].clone().lerp(edge[i], 0.5).addScaledVector(sweep, amount);
+    edge.splice(i, 0, mid);
   }
   const centre = a.clone().add(b).add(tip).multiplyScalar(1/3);
   const pos: number[] = [];
@@ -88,31 +96,45 @@ export function hammerheadGeometry(): THREE.BufferGeometry {
   b.add(body, { facet: true, color: shade });
   // The hammer: a flat, scalloped wing across the head.
   const sh = new THREE.Shape();
-  const outline: [number, number][] = [[-0.2, 0.425], [-0.205, 0.465], [-0.17, 0.49], [-0.11, 0.5], [-0.05, 0.512], [0, 0.505], [0.05, 0.512], [0.11, 0.5], [0.17, 0.49], [0.205, 0.465], [0.2, 0.425], [0.12, 0.415], [0.05, 0.4], [0, 0.39], [-0.05, 0.4], [-0.12, 0.415]];
+  const wing: [number, number][] = [
+    [0, 0.506], [0.036, 0.519], [0.075, 0.509], [0.092, 0.497],
+    [0.125, 0.505], [0.162, 0.488], [0.183, 0.49], [0.21, 0.463],
+    [0.207, 0.422], [0.184, 0.407], [0.127, 0.418], [0.081, 0.402], [0.053, 0.364],
+  ];
+  const outline = [...wing, ...wing.slice(1).reverse().map(([x, z]) => [-x, z])];
   sh.moveTo(outline[0][0], outline[0][1]);
   for (const [x, y] of outline.slice(1)) sh.lineTo(x, y);
-  const hammer = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 1 });
+  const hammer = new THREE.ExtrudeGeometry(sh, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 1 });
   hammer.rotateX(Math.PI / 2);
-  hammer.translate(0, 0.014, 0);
+  hammer.translate(0, 0.016, 0);
   hammer.deleteAttribute('uv');
-  b.add(hammer.index ? hammer.toNonIndexed() : hammer, { facet: true, color: (p, n) => (n.y < -0.3 ? BELLY : GREY.clone().multiplyScalar(1.04)) });
-  for (const s of [-1, 1]) b.add(P.sphere(0.017, 1), { facet: true, color: EYE }, M.t(s * 0.205, 0.006, 0.452));
+  b.add(hammer, { facet: true, color: shade });
+  for (const side of [-1, 1]) {
+    b.add(P.sphere(0.03, 1), { color: shade }, M.t(side * 0.188, 0, 0.447, 0, 0, 0, 1, 1, 1.35));
+    b.add(P.sphere(0.017, 1), { color: EYE }, M.t(side * 0.211, 0.003, 0.448));
+    b.add(P.sphere(0.004, 0), { color: 0xb2d3dc }, M.t(side * 0.225, 0.01, 0.452));
+    b.add(P.sphere(1, 0), { color: DARK }, M.t(side * 0.018, -0.024, 0.45, 0, side * 0.25, 0, 0.024, 0.004, 0.006));
+  }
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const finCol = (p: THREE.Vector3) => (p.y > 0.24 || p.y < -0.2 ? DARK : GREY.clone().multiplyScalar(0.92));
   // Tall first dorsal, swept back.
-  b.add(fin(v(0, 0.09, 0.14), v(0, 0.08, -0.06), v(0, 0.33, -0.1), 0.01), { facet: true, color: finCol });
+  b.add(fin(v(0, 0.09, 0.14), v(0, 0.08, -0.06), v(0, 0.31, -0.136), 0.01), { facet: true, color: finCol });
   b.add(fin(v(0, 0.05, -0.25), v(0, 0.04, -0.31), v(0, 0.11, -0.34)), { facet: true, color: finCol });
   // Long pectorals, angled down and back.
   for (const s of [-1, 1]) {
-    b.add(fin(v(s * 0.07, -0.05, 0.16), v(s * 0.08, -0.05, 0.04), v(s * 0.3, -0.13, -0.06), 0.008), { facet: true, color: (p) => (Math.abs(p.x) > 0.24 ? DARK : GREY) });
+    b.add(fin(v(s * 0.07, -0.05, 0.16), v(s * 0.08, -0.05, 0.04), v(s * 0.293, -0.108, -0.102), 0.008), { facet: true, color: (p) => (Math.abs(p.x) > 0.24 ? DARK : GREY) });
     b.add(fin(v(s * 0.035, -0.05, -0.17), v(s * 0.03, -0.045, -0.22), v(s * 0.09, -0.11, -0.25), 0.006), { facet: true, color: GREY });
   }
   b.add(fin(v(0, -0.04, -0.27), v(0, -0.035, -0.32), v(0, -0.1, -0.34), 0.006), { facet: true, color: GREY });
   // The tail: a long upper lobe and a short lower one.
-  b.add(fin(v(0, 0.012, -0.41), v(0, 0.02, -0.47), v(0, 0.3, -0.63), 0.009), { facet: true, color: finCol });
-  b.add(fin(v(0, -0.004, -0.43), v(0, 0.006, -0.47), v(0, -0.14, -0.53), 0.008), { facet: true, color: finCol });
-  // Gill slits.
-  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) b.add(P.box(0.004, 0.05, 0.006), { color: DARK }, M.t(s * 0.099, -0.005, 0.24 - k * 0.022, 0, 0, s * 0.1));
+  b.add(fin(v(0, 0.012, -0.41), v(0, 0.02, -0.47), v(0, 0.27, -0.656), 0.009), { facet: true, color: finCol });
+  b.add(fin(v(0, -0.004, -0.43), v(0, 0.006, -0.47), v(0, -0.138, -0.565), 0.008), { facet: true, color: finCol });
+  // Follow the taper of the neck so all five slits meet the flank.
+  for (const side of [-1, 1]) for (let k = 0; k < 5; k++) {
+    const z = 0.284 - k * 0.022;
+    const width = 0.092 - Math.max(0, z - 0.2) * 0.15;
+    b.add(P.sphere(1, 0), { color: DARK }, M.t(side * width, 0, z, -0.23, 0, 0, 0.004, 0.033, 0.0035));
+  }
   return b.build();
 }
 
