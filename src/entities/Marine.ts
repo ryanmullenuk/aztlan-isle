@@ -802,6 +802,37 @@ export class Marine {
     }
   }
 
+  /** A broadside landing displaces water along the whale, strongest at the shoulder.
+   * The first sheet collapses as a second, lower fan breaks through it. */
+  private impactFan(w: Whale, fx: number, fz: number, follow: boolean): void {
+    const L = w.length;
+    if (!View.sees(w.x, 2, w.z, L)) return;
+    const count = View.dist2(w.x, 0, w.z) < 65 * 65 ? 96 : 40;
+    const rng = new RNG(Math.floor(w.wanderSeed * 10000) + (follow ? 1 : 0));
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 ? 1 : -1;
+      const along = rng.range(-0.42, 0.43);
+      const shoulder = 1 - Math.abs(along - 0.16);
+      const reach = side * (follow ? 0.19 : 0.08) * L * rng.range(0.7, 1.15);
+      const x = w.x + fx * along * L + fz * reach;
+      const z = w.z + fz * along * L - fx * reach;
+      const push = side * rng.range(2.7, 5.7) * (follow ? 0.75 : 1);
+      const vx = fz * push + fx * (along * 4 + 0.7);
+      const vz = -fx * push + fz * (along * 4 + 0.7);
+      const up = rng.range(6, 10) * shoulder * (follow ? 0.62 : 1) * (side * w.lean > 0 ? 1.12 : 0.88);
+      this.white.spawn(x, FOAM_Y, z, vx, up, vz, 1.9, rng.range(0.55, 1.18), 0.68, 0.9, 0.36);
+      for (let j = 0; j < 2; j++) {
+        const v = up * rng.range(0.9, 1.28);
+        this.spray.spawn(x, FOAM_Y, z, vx + rng.range(-1.6, 1.6), v, vz + rng.range(-1.6, 1.6),
+          v * 2 / 9, rng.range(0.07, 0.2), 0.04);
+      }
+      if (follow) {
+        this.churn.spawn(x, FOAM_Y, z, vx * 0.38, 0, vz * 0.38, rng.range(3, 5), 0.65, 0.34, 0.8, 0.6);
+        if (i % 3 === 0) this.fog.spawn(x, 0.5, z, vx * 0.6, up * 0.64, vz * 0.6, 2.6, 1, 0.84, 0.56, 1.1, 3);
+      }
+    }
+  }
+
   /** Spawn an expanding ripple ring on the water. */
   private ring(x: number, z: number, r0: number, r1: number, life: number, delay = 0, alpha = 0.6): void {
     const slot = this.rings.find((r) => r.t >= r.life) ?? this.rings[0];
@@ -1126,7 +1157,7 @@ export class Marine {
     const halfW = (s: number) => 0.11 * L * Math.sqrt(Math.max(0.05, 1 - (s / 0.55) ** 2));
 
     // A pale patch and a glow in the water where the head is about to come up.
-    const rising = !out ? THREE.MathUtils.smoothstep(headY, -0.5 * L, -0.05 * L) * THREE.MathUtils.smoothstep(t, T.breakout - 1.8, T.breakout - 0.9) : THREE.MathUtils.clamp(1 - (t - T.breakout) / 0.8, 0, 1);
+    const rising = w.breach ? 0 : !out ? THREE.MathUtils.smoothstep(headY, -0.5 * L, -0.05 * L) * THREE.MathUtils.smoothstep(t, T.breakout - 1.8, T.breakout - 0.9) : THREE.MathUtils.clamp(1 - (t - T.breakout) / 0.8, 0, 1);
     w.glow.visible = w.patch.visible = rising > 0.01;
     if (rising > 0.01) {
       const gx = out ? w.glow.position.x : hx, gz = out ? w.glow.position.z : hz;
@@ -1174,8 +1205,17 @@ export class Marine {
         const side = this.rng.chance(0.5) ? 1 : -1, o = 0.8 + this.rng.next() * 1.2;
         this.white.spawn(bx + px * side * 0.2, 0.06, bz + pz * side * 0.2, fx * speed * 0.6 + px * side * o, 0.6 + this.rng.next() * 0.8, fz * speed * 0.6 + pz * side * o, 0.7 + this.rng.next() * 0.4, (0.24 + this.rng.next() * 0.3) * Ls, 0.3 * Ls, 0.8, 1);
       }
+      // Broken streaks trail the shoulders.
+      w.nextPrint -= dt;
+      if (w.nextPrint <= 0) {
+        w.nextPrint = 0.9;
+        this.whaleWash(cx, cz, fx, fz, L, 1);
+      }
+    }
+
+    if (exposed && out) {
       // Water pouring off the skin: droplets and little clumps, falling off the head and back.
-      n = Math.floor(dt * 90 + this.rng.next());
+      const n = Math.floor(dt * 90 + this.rng.next());
       for (let m = 0; m < n; m++) {
         const s = s0 + this.rng.next() * (s1 - s0), side = (this.rng.next() - 0.5) * 2;
         const x = cx + axis.x * s * L + px * side * halfW(s) * 0.8, z = cz + axis.z * s * L + pz * side * halfW(s) * 0.8;
@@ -1185,18 +1225,16 @@ export class Marine {
         if (this.rng.next() < 0.2) this.white.spawn(x, y, z, vx, vy, vz, 0.5 + this.rng.next() * 0.4, (0.12 + this.rng.next() * 0.16) * Ls, 0.12 * Ls, 0.6, 0.3);
         else this.spray.spawn(x, y, z, vx + (this.rng.next() - 0.5) * 0.4, vy - 0.3, vz + (this.rng.next() - 0.5) * 0.4, 0.45 + this.rng.next() * 0.35, 0.04 + this.rng.next() * 0.06, 0.02);
       }
-      // Broken streaks trail the shoulders.
-      w.nextPrint -= dt;
-      if (w.nextPrint <= 0) {
-        w.nextPrint = 0.9;
-        this.whaleWash(cx, cz, fx, fz, L, 1);
-      }
     }
 
     once('impact', w.breach && t >= BREACH_IMPACT, () => {
       this.sfx('splash', cx, cz);
       this.water.disturb(cx, cz, 1.65);
-      this.skirt(cx, cz, L * 0.1, 3, 48, P.yaw, 2.5, Ls);
+      this.impactFan(w, fx, fz, false);
+    });
+    once('wash', w.breach && t >= BREACH_IMPACT + 0.23, () => {
+      this.water.disturb(cx + fx * L * 0.26, cz + fz * L * 0.26, 0.94);
+      this.impactFan(w, fx, fz, true);
     });
 
     // The blow: a tall, bushy column of mist blasts out of the blowholes, then hangs and drifts.

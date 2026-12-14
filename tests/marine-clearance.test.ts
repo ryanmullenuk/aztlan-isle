@@ -59,3 +59,28 @@ test('marine population has opposite adults and a calf; dolphin routes clear coa
   }
   assert.ok(furthest < 25, `calf left its mother: ${furthest}`);
 });
+
+test('only adults breach, displacing water twice on landing without a foam ring', () => {
+  const world = new World();
+  generateIsland(world, WORLD.islandSeed);
+  const events: number[] = [];
+  const m = new Marine(world, { shared: { uDay: { value: 1 } },
+    disturb(_x: number, _z: number, k: number) { events.push(k); } } as any) as any;
+  const [adult, , calf] = m.whales;
+  // Open ocean, beyond the generated shelf.
+  adult.x = world.half * 1.6;
+  adult.pose.yaw = 0;
+  m.rise(adult);
+  assert.ok(adult.breach);
+  for (let i = 0; i < 150; i++) m.updateWhale(adult, 0.1, new THREE.Vector3());
+  assert.equal(adult.state, 'swim');
+  assert.equal(events.filter(k => k === 1.65).length, 1);
+  assert.equal(events.filter(k => k === 0.94).length, 1);
+  assert.ok(m.rings.every((r: { t: number; life: number }) => r.t >= r.life));
+  m.rise(adult);
+  assert.equal(adult.breach, false);
+  calf.x = world.half * 1.6;
+  m.rise(calf);
+  assert.equal(calf.state, 'rise');
+  assert.equal(calf.breach, false);
+});
