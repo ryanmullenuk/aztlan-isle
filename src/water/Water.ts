@@ -438,11 +438,17 @@ const waterFrag = /* glsl */ `
     // Break the shelf into turquoise tongues and darker channels using the
     // existing reef field. Preserve the inland depth ramp and open ocean.
     float shelf = uSwash * smoothstep(0.28, 1.2, cd) * (1.0 - smoothstep(3.0, 5.8, cd));
-    cd += shelf * ((reefN - 0.5) * 0.92 - 0.24);
+    // Blend lagoon colour into the broad shelf before the offshore falloff.
+    // The same channels drive transparency so colour and visibility agree.
+    cd += shelf * ((reefN - 0.5) * 1.12 - 0.29);
+    float channel = smoothstep(0.85, 4.9, cd);
+    float lagoon = shelf * (1.0 - channel);
     vec3 col = mix(cShallowB, cShallow, smoothstep(0.05, 0.75, cd));
     col = mix(col, cMid, smoothstep(0.6, 2.8, cd));
     col = mix(col, cDeep2, smoothstep(2.2, 5.6, cd));
     col = mix(col, cDeep, smoothstep(5.0, 10.0, cd));
+    col = mix(col, vec3(0.012, 0.51, 0.46), lagoon * 0.32);
+    col = mix(col, vec3(0.004, 0.112, 0.25), channel * shelf * 0.38);
     // Very soft, very large colour drift (like light and shade from passing clouds) — no visible tiling.
     float drift = vnoise(p * 0.018 + vec2(t * 0.006, -t * 0.004)) * 0.6 + vnoise(p * 0.05 - vec2(t * 0.01, 0.0)) * 0.4;
     // Broad changes in blue offshore, finer variation above the coral.
@@ -704,7 +710,7 @@ const waterFrag = /* glsl */ `
     alpha = mix(alpha, 0.66, smoothstep(0.9, 3.6, cdepth));
     // Reveal the reef when looking down in clear daylight. Keep grazing reflections intact.
     float reef = smoothstep(0.12, 0.75, cdepth) * (1.0 - smoothstep(1.35, 3.6, cdepth));
-    alpha -= 0.13 * reef * uSwash * uDay * (1.0 - uStorm) * V.y * V.y;
+    alpha -= (0.13 * reef + 0.058 * lagoon) * uSwash * uDay * (1.0 - uStorm) * V.y * V.y;
     alpha = mix(alpha, 0.8, openK * uSwash);
     // Crystal-clear over the coral, so its colours show through.
     alpha *= hr.a;
