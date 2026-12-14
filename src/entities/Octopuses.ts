@@ -117,6 +117,7 @@ export interface Octopus {
   weights: Record<OctoClip, number>;
   root: THREE.Object3D;
   mixer: THREE.AnimationMixer | null;
+  arms: { joint: THREE.Object3D; base: THREE.Quaternion; phase: number; distal: boolean }[];
   actions: Partial<Record<OctoClip, THREE.AnimationAction>>;
   /** The clip that leads what it is doing. */
   playing: OctoClip | null;
@@ -153,6 +154,7 @@ export class Octopuses {
   private inkGeo = new THREE.IcosahedronGeometry(0.5, 1);
   private inkMat = new THREE.MeshStandardMaterial({ color: 0x0c0912, roughness: 1, metalness: 0, flatShading: true });
   private ready = false;
+  private time = 0;
 
   constructor(private world: World) {
     this.group.name = 'octopuses';
@@ -195,7 +197,7 @@ export class Octopuses {
       vel: 0, course: 0, speed: 0, turn: 0, flee: 0, pitch: 0, roll: 0, lift: 0.02, vlift: 0, floor: this.bed(s.x, s.z),
       stroke: rnd(), gait: rnd(), surge: 1, idleRate: 1,
       weights: { Idle: 1, Swim: 0, 'Swim fast': 0, 'Swim backward': 0 },
-      root: new THREE.Group(), mixer: null, actions: {}, playing: 'Idle',
+      root: new THREE.Group(), mixer: null, arms: [], actions: {}, playing: 'Idle',
     }));
     for (const o of this.list) { o.course = o.heading; o.root.rotation.order = 'YXZ'; }
   }
@@ -205,6 +207,11 @@ export class Octopuses {
     this.list.forEach((o, k) => {
       const body = cloneSkinned(scene);
       body.traverse((n) => {
+        const arm = /^(Left|Right)Arm([1-4])(Distal|Curl)$/.exec(n.name);
+        if (arm) {
+          const phase = Number(arm[2]) * 1.63 + (arm[1] === 'Left' ? 0 : 2.4);
+          o.arms.push({ joint: n, base: n.quaternion.clone(), phase, distal: arm[3] === 'Distal' });
+        }
         const m = n as THREE.SkinnedMesh;
         if (!m.isMesh) return;
         m.frustumCulled = false;
@@ -295,6 +302,7 @@ export class Octopuses {
   /** Real time `dt`; `threats` are boats and swimmers on the water. */
   update(dt: number, threats: { x: number; z: number }[]): void {
     if (dt <= 0) return;
+    this.time += dt;
     for (const o of this.list) {
       o.timer -= dt;
       // Something big on the water close by: off it goes.
@@ -398,13 +406,17 @@ export class Octopuses {
       } else if (state === 'dash') pitch += OCTOPUS.dashLean * Math.min(1, o.vel / OCTOPUS.dash + 0.3) * aloft;
       else if (state !== 'back') pitch += OCTOPUS.lean * Math.min(1, way) * aloft;
       roll -= THREE.MathUtils.clamp(o.turn * OCTOPUS.bank * Math.min(1, way), -0.45, 0.45) * aloft;
+      const rhythm = this.time * 1.73 + o.home.x;
+      const breath = Math.sin(rhythm + 0.45 * Math.sin(this.time * 0.72 + o.home.z));
+      pitch += 0.024 * breath + 0.075 * (o.surge - 1) * aloft;
+      roll += 0.055 * Math.sin(rhythm * 0.68) * aloft;
       o.pitch += (pitch - o.pitch) * Math.min(1, dt * (state === 'dash' ? 6 : 2.5));
       o.roll += (roll - o.roll) * Math.min(1, dt * 3.5);
       o.root.position.set(o.x, o.y, o.z);
       o.root.rotation.set(o.pitch, o.heading + yaw, o.roll);
       // The body stretches a touch along its travel on each surge.
       const stretch = jets ? (o.surge - 1) * 0.05 * aloft : 0;
-      o.root.scale.set(1 - stretch * 0.5, 1 - stretch * 0.5, 1 + stretch);
+      o.root.scale.set(1 - stretch * 0.5, 1 - stretch * 0.5 + 0.035 * breath * (1 - aloft), 1 + stretch);
       // The pose: each clip's share eases towards what this state calls for.
       const mix = STATE_MIX[state], fade = Math.min(1, dt * (state === 'dash' ? 9 : 3.5));
       for (const c of CLIPS) o.weights[c] += ((mix[c] ?? 0) - o.weights[c]) * fade;
@@ -421,7 +433,18 @@ export class Octopuses {
             // The swimming clips keep time with the strokes: the mantle squeezes as it surges.
             else { const u = o.stroke + SQUEEZE_AT[c]; a.time = (u - Math.floor(u)) * a.getClip().duration; }
           }
+          // Restore the sampled pose before mixing, even if an arm track is idle.
+          for (const arm of o.arms) arm.joint.quaternion.copy(arm.base);
           o.mixer.update(dt);
+          const jet = o.stroke * Math.PI * 2;
+          for (const arm of o.arms) {
+            arm.base.copy(arm.joint.quaternion);
+            const delay = arm.distal ? 0 : 0.85;
+            const reach = Math.sin(rhythm + arm.phase - delay + 0.4 * breath);
+            const trail = Math.sin(jet - delay + 0.28 * arm.phase);
+            arm.joint.rotateX((arm.distal ? 0.10 : 0.22) * (reach * (1 - aloft) + trail * aloft));
+            arm.joint.rotateZ(0.08 * Math.sin(rhythm * 0.76 - delay + arm.phase));
+          }
         }
       }
     }
