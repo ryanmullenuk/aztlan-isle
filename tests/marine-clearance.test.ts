@@ -74,6 +74,8 @@ test('only adults breach, displacing water twice on landing without a foam ring'
   assert.ok(adult.breach);
   for (let i = 0; i < 150; i++) m.updateWhale(adult, 0.1, new THREE.Vector3());
   assert.equal(adult.state, 'swim');
+  assert.ok(adult.flags.has('flukeup') && adult.flags.has('flukedown'));
+  assert.equal(adult.foam.visible, false);
   assert.equal(events.filter(k => k === 1.65).length, 1);
   assert.equal(events.filter(k => k === 0.94).length, 1);
   assert.ok(m.rings.every((r: { t: number; life: number }) => r.t >= r.life));

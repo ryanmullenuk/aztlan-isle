@@ -811,22 +811,23 @@ export class Marine {
     const rng = new RNG(Math.floor(w.wanderSeed * 10000) + (follow ? 1 : 0));
     for (let i = 0; i < count; i++) {
       const side = i % 2 ? 1 : -1;
-      const along = rng.range(-0.42, 0.43);
+      // Leave the flukes visible behind the shoulder splash.
+      const along = follow ? rng.range(-0.31, 0.4) : rng.range(-0.13, 0.46);
       const shoulder = 1 - Math.abs(along - 0.16);
       const reach = side * (follow ? 0.19 : 0.08) * L * rng.range(0.7, 1.15);
       const x = w.x + fx * along * L + fz * reach;
       const z = w.z + fz * along * L - fx * reach;
-      const push = side * rng.range(2.7, 5.7) * (follow ? 0.75 : 1);
+      const push = side * rng.range(3.4, 6.5) * (follow ? 0.75 : 1);
       const vx = fz * push + fx * (along * 4 + 0.7);
       const vz = -fx * push + fz * (along * 4 + 0.7);
       const up = rng.range(6, 10) * shoulder * (follow ? 0.62 : 1) * (side * w.lean > 0 ? 1.12 : 0.88);
-      this.white.spawn(x, FOAM_Y, z, vx, up, vz, 1.9, rng.range(1.15, 2.15), 0.84, 0.95, 0.36);
+      this.white.spawn(x, FOAM_Y, z, vx, up * 0.67, vz, 1.5, rng.range(0.65, 1.35), 0.5, 0.88, 0.36);
       // A dense lower lip connects the jets at the waterline.
-      if (!follow) this.white.spawn(x, FOAM_Y, z, vx * 0.65, up * 0.54, vz * 0.65, 1.4, 1.8, 1.05, 0.86, 0.55);
+      if (!follow) this.white.spawn(x, FOAM_Y, z, vx * 0.65, up * 0.42, vz * 0.65, 1.4, 1.42, 0.72, 0.74, 0.55);
       for (let j = 0; j < 2; j++) {
         const v = up * rng.range(0.9, 1.28);
         this.spray.spawn(x, FOAM_Y, z, vx + rng.range(-1.6, 1.6), v, vz + rng.range(-1.6, 1.6),
-          v * 2 / 9, rng.range(0.07, 0.2), 0.04);
+          v * 2 / 9, rng.range(0.05, 0.15), 0.04);
       }
       if (follow) {
         this.churn.spawn(x, FOAM_Y, z, vx * 0.38, 0, vz * 0.38, rng.range(3, 5), 0.65, 0.34, 0.8, 0.6);
@@ -1185,22 +1186,29 @@ export class Marine {
     });
 
     // Leave broken foam along the wet flanks, with no outline attached to the body.
-    // Water can drain off the skin in flight, but the wake stays at the waterline.
-    const airborne = w.breach && cy - Math.abs(axis.y) * L * 0.5 > 0.09 * L;
-    if (exposed && out && !airborne) {
-      const sm = (s0 + s1) / 2;
+    // On a steep breach only a narrow band of the exposed body touches water.
+    // Keep spray on that band while droplets drain from the entire exposed skin.
+    let wetStart = s0, wetEnd = s1;
+    if (w.breach && Math.abs(axis.y) > 0.01) {
+      const centre = -cy / (axis.y * L);
+      const half = 0.09 / Math.abs(axis.y);
+      wetStart = Math.max(s0, centre - half);
+      wetEnd = Math.min(s1, centre + half);
+    }
+    if (out && wetEnd >= wetStart) {
+      const sm = (wetStart + wetEnd) / 2;
       this.surfaceWake(t, dt, cx + axis.x * sm * L, cz + axis.z * sm * L, fx, fz, halfW(sm), 1);
       const speed = Math.hypot(vc.x, vc.z);
       let n = Math.floor(dt * (34 + speed * 20) + this.rng.next());
       for (let m = 0; m < n; m++) {
         // A point on the waterline down one side of the exposed stretch, water pushed out from it.
-        const s = s0 - 0.04 + this.rng.next() * (s1 - s0 + 0.08), side = this.rng.chance(0.5) ? 1 : -1;
+        const s = wetStart - 0.04 + this.rng.next() * (wetEnd - wetStart + 0.08), side = this.rng.chance(0.5) ? 1 : -1;
         const wx = cx + axis.x * s * L + px * side * halfW(s), wz = cz + axis.z * s * L + pz * side * halfW(s);
         const o = 0.6 + this.rng.next() * 1.6;
         this.white.spawn(wx, 0.06, wz, px * side * o + vc.x * 0.4, 0.4 + this.rng.next() * 1.3, pz * side * o + vc.z * 0.4, 0.7 + this.rng.next() * 0.5, (0.26 + this.rng.next() * 0.34) * Ls, 0.3 * Ls, 0.8, 1);
       }
       // Bow wave: foam thrown forward and out at the front of the exposed stretch.
-      const bs = s1 + 0.03;
+      const bs = wetEnd + 0.03;
       const bx = cx + axis.x * bs * L, bz = cz + axis.z * bs * L;
       n = Math.floor(dt * speed * 16 + this.rng.next());
       for (let m = 0; m < n; m++) {
@@ -1259,12 +1267,18 @@ export class Marine {
     });
     // The flukes lift clear, streaming water, then slip in leaving a smooth "footprint".
     if (w.flags.has('break')) this.flukeStream(w, dt);
-    once('flukeup', t > T.flukes - 1.2 && tailY > 0.15, () => {
+    const tailBeat = w.breach ? BREACH_IMPACT + 0.12 : T.flukes - 1.2;
+    once('flukeup', t > tailBeat && tailY > 0.15, () => {
       const tail = w.rig.fluke.getWorldPosition(_bh);
       for (let m = 0; m < 50; m++) this.spray.spawn(tail.x + (this.rng.next() - 0.5) * L * 0.3, Math.max(0.1, tail.y) + this.rng.next() * 0.4, tail.z + (this.rng.next() - 0.5) * L * 0.3, (this.rng.next() - 0.5) * 0.4, this.rng.next() * 0.5, (this.rng.next() - 0.5) * 0.4, 0.8 + this.rng.next() * 0.6, 0.06 + this.rng.next() * 0.1, 0);
     });
     once('flukedown', w.flags.has('flukeup') && tailY < 0.02, () => {
       const tx = cx - axis.x * 0.45 * L, tz = cz - axis.z * 0.45 * L;
+      if (w.breach) {
+        // A short tail slap in the existing wash, without a separate foam disc.
+        this.burst(tx, tz, 52, 2.6, 0.55);
+        return;
+      }
       this.sfx('splash', tx, tz);
       this.water.disturb(tx, tz, 0.6);
       this.burst(tx, tz, 70, 2.2, 0.45);
