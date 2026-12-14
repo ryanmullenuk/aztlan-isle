@@ -32,11 +32,22 @@ class ScenePass extends Pass {
       depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType),
     });
     this.copyMat = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: this.target.texture } },
+      uniforms: {
+        tDiffuse: { value: this.target.texture },
+        uHaze: { value: new THREE.Color() },
+      },
       vertexShader: quadVert,
       // Guard on the way out: replace any NaN/Inf pixel and clamp extreme highlights, so a single
       // bad pixel can never be blurred across the screen (by depth of field or bloom) into a flash.
-      fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = vec4(min(c.rgb, vec3(48.0)), c.a); }',
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform vec3 uHaze;
+        varying vec2 vUv;
+        void main() {
+          vec4 c = texture2D(tDiffuse, vUv);
+          if (any(isnan(c)) || any(isinf(c))) c = vec4(uHaze, 1.0);
+          gl_FragColor = vec4(clamp(c.rgb, 0.0, 48.0), c.a);
+        }`,
       depthTest: false,
       depthWrite: false,
     });
@@ -53,6 +64,9 @@ class ScenePass extends Pass {
     renderer.clear();
     renderer.render(this.scene, this.camera);
     renderer.setRenderTarget(readBuffer);
+    // Match the clear colour if a non-finite highlight escapes a material.
+    const background = this.scene.background;
+    if (background instanceof THREE.Color) this.copyMat.uniforms.uHaze.value.copy(background);
     this.copy.render(renderer);
   }
 }
@@ -298,8 +312,10 @@ const FlareShader = {
           vec3 f = vec3(0.0);
           f += uCol * (exp(-r * 9.0) * 0.32 + exp(-r * 30.0) * 0.4);
           f += uCol * exp(-abs(d.y) * 140.0) * exp(-abs(d.x) * 3.2) * 0.22;
-          float ring = exp(-pow((r - 0.3) * 26.0, 2.0));
-          f += vec3(0.55, 0.75, 1.0) * ring * 0.05 + vec3(1.0, 0.6, 0.35) * exp(-pow((r - 0.27) * 26.0, 2.0)) * 0.04;
+          // GLSL pow is undefined for a negative base, even with exponent 2.
+          vec2 radius = (vec2(r) - vec2(0.3, 0.27)) * 26.0;
+          vec2 rings = exp(-radius * radius);
+          f += vec3(0.55, 0.75, 1.0) * rings.x * 0.05 + vec3(1.0, 0.6, 0.35) * rings.y * 0.04;
           vec2 axis = vec2(0.5) - uSun;
           f += vec3(1.0, 0.75, 0.45) * ghost(uSun + axis * 0.55, 0.035, 0.4) * 0.16;
           f += vec3(0.6, 1.0, 0.7) * ghost(uSun + axis * 0.85, 0.02, 0.2) * 0.14;
