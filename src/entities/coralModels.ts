@@ -207,7 +207,17 @@ export function coralBaseGeometry(seed = 61): THREE.BufferGeometry {
     color: (p, nn) => SHADE.clone().lerp(LIT, 0.3 + 0.5 * Math.max(0, nn.y)).multiplyScalar(0.7 + 0.38 * hash(p)),
     facet: true,
   });
-  return b.build();
+  // The bed intersects the bank partway down its slope. Let the original
+  // seabed show through the outer sand while keeping the rock fully opaque.
+  const geometry = b.build();
+  const rgb = geometry.getAttribute('color');
+  const rgba = new THREE.BufferAttribute(new Float32Array(rgb.count * 4), 4);
+  for (let i = 0; i < rgb.count; i++) {
+    const alpha = i < sand.length ? (sand[i].y > 0 ? 0.82 : 0) : 1;
+    rgba.setXYZW(i, rgb.getX(i), rgb.getY(i), rgb.getZ(i), alpha);
+  }
+  geometry.setAttribute('color', rgba);
+  return geometry;
 }
 
 /** Old reef rock: sandstone, grey rubble, and some crusted green or pink with algae. */

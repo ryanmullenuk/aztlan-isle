@@ -57,7 +57,11 @@ test('reef feet have a raised pale bank tapering into the bed within the origina
   const { position, color, normal } = g.attributes;
   let high = 0, low = 0;
   for (let i = 0; i < position.count; i++) {
-    if (color.getX(i) <= 1.1) continue;
+    if (color.getX(i) <= 1.1) {
+      assert.equal(color.getW(i), 1);
+      continue;
+    }
+    if (position.getY(i) < 0) assert.equal(color.getW(i), 0);
     assert.ok(normal.getY(i) > 0);
     if (position.getY(i) > 0.12) high++;
     if (position.getY(i) < 0) low++;
