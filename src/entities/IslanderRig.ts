@@ -982,7 +982,7 @@ export class IslanderRig {
     const contact = (x: number, y: number, z: number, sc: number) => this.contact.add(x, y, z, sc * 1.35);
     const far2 = this.lodDist * this.lodDist;
     // Acting in full (gestures, turning to one another, children at play) only close enough to be seen.
-    const act2 = far2 * 0.6;
+    const act2 = Math.min(far2 * 0.6, 28 * 28);
     this.searchT = (this.searchT ?? 0) - _dt;
     if (skinned && this.searchT <= 0) {
       this.searchT = 0.15;
@@ -996,7 +996,9 @@ export class IslanderRig {
       if (isl.hidden) continue;
       // Off screen: skip posing the jointed body (the villager keeps working as normal).
       if (!View.sees(isl.x, isl.y + 0.35, isl.z, 0.6)) continue;
-      if (skinned && isl.id !== selected && !group?.has(isl.id) && View.dist2(isl.x, isl.y, isl.z) > far2) {
+      const ordinary = skinned && isl.id !== selected && !group?.has(isl.id);
+      if (ordinary && !isl.flung && !isl.carry && View.obscured(isl.x, isl.y + .82, isl.z, .36)) continue;
+      if (ordinary && View.dist2(isl.x, isl.y, isl.z) > far2) {
         // Far away: the simple figure, bobbing a little as they walk.
         const sc = S0 * bodyScale(isl);
         const bob = isl.speed > 0.05 ? Math.abs(Math.sin(isl.x * 3.1 + isl.z * 2.7)) * 0.02 : 0;

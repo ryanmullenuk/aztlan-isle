@@ -402,8 +402,7 @@ export class Animals {
   private arng: RNG;
   /** Rigged models, one per animal drawn by one (made the first time it is seen). */
   private rigs = new Map<object, { rig: CreatureRig; acc: number }>();
-  private camX = 0;
-  private camZ = 0;
+
 
   constructor(private world: World) {
     this.rng = new RNG(world.seed * 131 + 9);
@@ -912,8 +911,7 @@ export class Animals {
 
   update(dt: number, camTarget: THREE.Vector3, cursor: THREE.Vector3 | null, people: SpatialHash<Islander>): void {
     this.time += dt;
-    this.camX = camTarget.x;
-    this.camZ = camTarget.z;
+
     if (dt > 0) {
       for (let gi = 0; gi < this.groups.length; gi++) {
         const g = this.groups[gi];
@@ -1775,6 +1773,7 @@ export class Animals {
       if (a.heldMode === 'carry') continue; // drawn in the islander's arms
       // Off screen: no limbs to pose (it keeps living; the pose picks up again when seen).
       if (!View.sees(a.x, a.y + 0.2 * a.scale, a.z, 0.5 * a.scale + 0.2)) continue;
+      if (!a.heldBy && View.obscured(a.x, a.y + a.scale, a.z, .7 * a.scale)) continue;
       if (this.drawRigged(a, dt)) { /* drawn by its model */ }
       else if (a.sp === 'chicken') this.drawChicken(a, dt);
       else this.drawQuad(a, dt);
@@ -1784,6 +1783,7 @@ export class Animals {
     }
     for (const b of this.ambient) {
       if (!View.sees(b.x, b.y + 0.3 * b.size, b.z, 0.6 * b.size + 0.2)) continue;
+      if (View.obscured(b.x, b.y + b.size, b.z, .8 * b.size)) continue;
       const r = this.rigFor(b, b.sp, b.size, null);
       if (!r) continue;
       if (dt > 0) {
@@ -1832,8 +1832,9 @@ export class Animals {
     root.scale.setScalar(scale);
     root.visible = true;
     r.acc += dt;
-    const far = Math.hypot(x - this.camX, z - this.camZ) > 30;
-    if (!far || (this.drawFrame + Math.floor(key.tempo * 97)) % 3 === 0) {
+    const d2 = View.dist2(x, y, z);
+    const stride = d2 > 75 * 75 ? 5 : d2 > 36 * 36 ? 3 : d2 > 24 * 24 ? 2 : 1;
+    if ((this.drawFrame + Math.floor(key.tempo * 97)) % stride === 0) {
       r.rig.update(Math.min(r.acc, 0.25));
       r.acc = 0;
     }

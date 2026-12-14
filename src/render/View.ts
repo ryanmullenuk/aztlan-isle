@@ -31,6 +31,25 @@ export const View = {
     return this.frustum.intersectsSphere(_s);
   },
 
+  /** Only small scenery actors opt in. Test the full width above their head
+   * at a low viewing angle, leaving the normal overhead camera on the cheap path. */
+  blocker: null as null | ((x: number, z: number) => number),
+  obscured(x: number, top: number, z: number, radius: number): boolean {
+    if (!this.ready || !this.blocker) return false;
+    const dx = this.cam.x - x, dz = this.cam.z - z, dy = this.cam.y - top;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < 64 || dy * dy > .36 * d2) return false;
+    const d = Math.sqrt(d2), sx = dx / d, sz = dz / d;
+    for (let step = 1.5; step < Math.min(d - 1, 22); step += step < 6 ? 1 : 3) {
+      const px = x + sx * step, pz = z + sz * step;
+      const y = top + dy * step / d + .16;
+      if (this.blocker(px, pz) > y &&
+          this.blocker(px - sz * radius, pz + sx * radius) > y &&
+          this.blocker(px + sz * radius, pz - sx * radius) > y) return true;
+    }
+    return false;
+  },
+
   /** Squared distance from the camera. */
   dist2(x: number, y: number, z: number): number {
     const dx = x - this.cam.x, dy = y - this.cam.y, dz = z - this.cam.z;

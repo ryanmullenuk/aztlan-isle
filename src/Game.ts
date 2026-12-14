@@ -169,6 +169,7 @@ export interface GameOptions {
 
 /** Share of the resolution drawn while the camera is moving. */
 const MOTION_RES = 0.7;
+const FRAME_BUDGET = { low: 30, medium: 42, high: 50, ultra: 55 };
 
 export interface Settings {
   preset: PresetName;
@@ -599,6 +600,18 @@ export class Game {
     this.scene.add(this.requestMarkers);
     // Long route searches run in a background worker where the browser allows it.
     if (typeof Worker === 'function') this.colony.pathWorker = new PathWorkerClient(this.world);
+    // Interior of a solid adobe home only. Open structures, doorways and
+    // construction sites must never be treated as opaque plots.
+    View.blocker = (x, z) => {
+      const cell = this.world.cellIndexAt(x, z);
+      if (cell < 0) return -Infinity;
+      const b = this.world.occ[cell] ? this.buildings.at(cell) : undefined;
+      if (b?.key === 'home' && b.complete && !b.ruined && !b.upgrading && b.drop <= 0 && b.group.visible) {
+        const [lx, lz] = b.toLocal(x, z);
+        if (Math.abs(lx) < .84 && Math.abs(lz + .1) < .66) return b.y + .92;
+      }
+      return this.world.heightAt(x, z);
+    };
     this.rig3d = new IslanderRig();
     // Each foot stands on the ground under it, on slopes and steps.
     this.rig3d.groundAt = (x, z) => this.world.groundY(x, z);
@@ -1423,7 +1436,7 @@ export class Game {
   /** Render resolution: device pixels capped by the preset, or ~380 px tall in pixel style. */
   private pixelRatio(): number {
     if (this.settings.pixel) return Math.min(1, Math.max(0.18, RENDER.pixelStyleHeight / Math.max(1, window.innerHeight)));
-    const scale = Math.min(1, Math.max(0.5, this.settings.renderScale || 1)) * (this.lowRes ? MOTION_RES : 1);
+    const scale = Math.min(1, Math.max(0.5, this.settings.renderScale || 1)) * (this.lowRes ? this.motionScale : 1);
     return Math.min(window.devicePixelRatio, RENDER.presets[this.preset ?? this.settings.preset].pixelRatio) * scale;
   }
 
@@ -3674,18 +3687,18 @@ export class Game {
     if (!this.settings.autoQuality || document.hidden || this.qualityChecks++ < 4) return;
     // The battery saver's 30 frames a second is a choice, not a struggle: judge only full-rate play.
     if (this.settings.batterySaver && this.stillFor > 1.5) { this.slowSeconds = 0; return; }
-    const target = this.preset === 'ultra' ? 50 : this.preset === 'high' ? 45 : 28;
+    const target = FRAME_BUDGET[this.preset];
     const s = this.settings, scale = s.renderScale || 1;
-    this.slowSeconds = this.fps.value < target ? this.slowSeconds + 1 : 0;
+    this.slowSeconds = this.fps.value < target * .94 ? this.slowSeconds + 1 : 0;
     // Comfortably fast for a good while after a cut in resolution: win a step of it back.
-    this.fastSeconds = this.fps.value > target * 1.35 + 6 ? this.fastSeconds + 1 : 0;
+    this.fastSeconds = this.fps.value > Math.min(58, target * 1.25) ? this.fastSeconds + 1 : 0;
     if (this.fastSeconds >= 30 && scale < 1) {
       this.fastSeconds = 0;
       s.renderScale = Math.min(1, Math.round((scale + 0.1) * 100) / 100);
       this.applySettings();
       return;
     }
-    if (this.slowSeconds < 4) return;
+    if (this.slowSeconds < (this.fps.value < target * .65 ? 2 : 4)) return;
     this.slowSeconds = 0;
     this.fastSeconds = 0;
     this.qualityChecks = 0;
@@ -4111,6 +4124,7 @@ export class Game {
 
   /** Drawing at the lower moving resolution, and how long the camera has been still. */
   private lowRes = false;
+  private motionScale = MOTION_RES;
   private stillFor = 0;
   /** When the last frame was drawn (for the battery saver's frame cap). */
   private lastDrawn = 0;
@@ -4133,6 +4147,11 @@ export class Game {
     this.stillFor = moved ? 0 : this.stillFor + realDt;
     const want = this.settings.motionRes && !this.settings.pixel && this.playing && (moved || (this.lowRes && this.stillFor < 0.25));
     if (want === this.lowRes) return;
+    // Pick once per camera gesture, avoiding repeated render-target allocations.
+    if (want) {
+      const underLoad = this.settings.autoQuality && this.slowSeconds > 0 && this.fps.value < FRAME_BUDGET[this.preset] * .8;
+      this.motionScale = underLoad ? .62 : MOTION_RES;
+    }
     this.lowRes = want;
     this.renderer.setPixelRatio(this.pixelRatio());
     this.resize();
