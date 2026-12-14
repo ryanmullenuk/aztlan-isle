@@ -880,7 +880,7 @@ export function treeGeometry(variant: number, lo: boolean, seed: number): THREE.
     switch (variant) {
       case 0: spread += .19 - .24 * h * h; break;
       case 1: lean = .34 * y / top; spread += .14; break;
-      case 2: spread += .11 + .22 * h; break;
+      case 2: spread -= .14 * (1 - h); break;
       case 3: spread -= .26 * h; break;
       case 4: spread += .18; rise = (mid - y) * .22; break;
       case 5: spread += .08 - .15 * Math.cos(h * 5); break;
