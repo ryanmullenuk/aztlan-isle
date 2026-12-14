@@ -261,6 +261,10 @@ const waterFrag = /* glsl */ `
     float bed = mix(-7.0, hr.r, inMap);
     float t = uTime;
     vec2 p = vW.xz;
+    // Take derivatives before any shoreline discard. At grazing angles a
+    // pixel can span many wave crests, even quite near the camera.
+    float fw = min(length(fwidth(p)) * 1.5, 64.0);
+    float unresolved = smoothstep(1.0, 6.0, fw) * uSwash;
     // ---- Surf ----
     // Waves roll in over the shallows along the depth contours, arriving at different moments
     // along the coast, every third or so bigger; each one washes up the sand, then drains back.
@@ -308,8 +312,6 @@ const waterFrag = /* glsl */ `
       if (wet < 0.02) discard;
     }
     float depth = max(level - bed, 0.0) + uDeepen;
-    // World units covered by one pixel here: drives wave level of detail.
-    float fw = length(fwidth(p)) * 1.5;
     vec2 grad; float ampSum;
     gSetFade = uSwash * (0.15 + 0.85 * smoothstep(0.6, 4.5, depth));
     float h0 = waves(p, t, fw, grad, ampSum);
@@ -410,9 +412,10 @@ const waterFrag = /* glsl */ `
         grad += (d / r) * cos(x * 48.0) * exp(-x * x / 0.004) * (1.0 - ph) * 0.5 * rk;
       }
     }
+    grad *= 1.0 - unresolved;
     vec3 n = normalize(vec3(-grad.x, 1.0, -grad.y));
     // The sun's glitter sees only a little of the swells' slope: the rest widens it as roughness.
-    vec2 gradS = grad - gSw * gK * 0.7;
+    vec2 gradS = grad - gSw * gK * 0.7 * (1.0 - unresolved);
     vec3 ns = normalize(vec3(-gradS.x, 1.0, -gradS.y));
     vec3 V = normalize(cameraPosition - vW);
     vec3 L = normalize(uSunDir);
@@ -476,6 +479,7 @@ const waterFrag = /* glsl */ `
     // ray (with parallax, so it slides across the waves as the view moves).
     vec2 cq2 = (p + R.xz / max(ry, 0.08) * 45.0) * 0.011 + vec2(t * 0.0035, t * 0.0021);
     float cloud = smoothstep(0.5, 0.82, vnoise(cq2) * 0.6 + vnoise(cq2 * 2.3 + 1.7) * 0.28 + vnoise(cq2 * 5.3 + 4.1) * 0.12);
+    cloud *= 1.0 - unresolved;
     skyR = mix(skyR, vec3(0.96, 0.95, 0.93) * (0.75 + 0.25 * ry), cloud * 0.55 * (1.0 - uStorm * 0.5));
     skyR *= mix(0.28, 1.0, uDay);
     float F = 0.02 + 0.98 * pow(clamp(1.0 - dot(n, V), 0.0, 1.0), 5.0);
@@ -498,7 +502,7 @@ const waterFrag = /* glsl */ `
       vec2 re = smoothstep(vec2(0.0), vec2(0.03), ruv) * (1.0 - smoothstep(vec2(0.97), vec2(1.0), ruv));
       rf *= re.x * re.y;
       // Far stronger than a real sea seen from this high would show, and glassier in the calms.
-      float rk = uReflectK * steepK * clamp(0.34 + F * 1.4, 0.0, 0.75) * (1.0 - 0.35 * gWind);
+      float rk = (1.0 - unresolved) * uReflectK * steepK * clamp(0.34 + F * 1.4, 0.0, 0.75) * (1.0 - 0.35 * gWind);
       lit = lit * (1.0 - rk * rf.a) + rf.rgb * rk;
       mirrorCol = mirrorCol * (1.0 - rf.a * uReflectK) + rf.rgb * uReflectK;
       reflGlow = rf.rgb * rk;
@@ -554,6 +558,7 @@ const waterFrag = /* glsl */ `
     float capN = vnoise(p * 1.7 + vec2(t * 0.25, -t * 0.15));
     float cap = smoothstep(0.5, 0.85, crest + (capN - 0.5) * 0.5) * smoothstep(2.5, 5.0, cdepth);
     cap *= smoothstep(0.55, 0.85, vnoise(p * 3.4 - vec2(t * 0.5, t * 0.3))) * (uStorm * 1.2 + gWind * 0.3 * (1.0 - uStorm));
+    cap *= 1.0 - smoothstep(0.14, 0.65, fw);
     lit = mix(lit, cFoam * mix(0.3, 1.0, uDay), clamp(cap, 0.0, 1.0) * 0.85);
 
     // Shoreline: a white lip that follows the swash up and down the sand.
@@ -721,6 +726,10 @@ const waterFrag = /* glsl */ `
       vec3 hazeCol = mix(fogColor, cDeep * 1.5 + vec3(0.02, 0.05, 0.08) * uDay, 0.5);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeCol, rim);
       gl_FragColor.a = mix(gl_FragColor.a, 1.0, rim);
+      // Match the sky before the far plane cuts through the sea. The
+      // distance gate keeps the reef clear in low, close-up camera shots.
+      float horizon = smoothstep(3.0, 18.0, fw) * smoothstep(90.0, 300.0, camD) * uSwash;
+      gl_FragColor = mix(gl_FragColor, vec4(fogColor, 1.0), horizon);
     #endif
     #include <fog_fragment>
   }
@@ -1107,9 +1116,11 @@ export class Water {
     this.riverMat = make(1, 0.5);
     this.canalMat = make(0.4, 0.7);
 
-    // Cover low-angle offshore shots at the extended zoom with the same two triangles.
+    // Shorter triangles limit interpolation error as the camera skims
+    // the sea. Share the grid so the floor and surface still cost two draws.
     const span = WORLD.oceanSize * 4;
-    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(span, span, 1, 1).rotateX(-Math.PI / 2), this.oceanMat);
+    const plane = new THREE.PlaneGeometry(span, span, 32, 32).rotateX(-Math.PI / 2);
+    const ocean = new THREE.Mesh(plane, this.oceanMat);
     ocean.name = 'ocean';
     ocean.position.y = SEA_SURFACE;
     ocean.renderOrder = 10;
@@ -1119,7 +1130,7 @@ export class Water {
     // colour behind. Coloured and lit like the island's own deep seabed (the terrain's fully absorbed
     // tint), so the sea looks the same over both and the map's square edge never shows.
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(span, span, 1, 1).rotateX(-Math.PI / 2),
+      plane,
       new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.03, 0.15, 0.24, THREE.LinearSRGBColorSpace), roughness: 1, metalness: 0 })
     );
     floor.position.y = -6.2;
