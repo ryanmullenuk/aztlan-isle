@@ -264,8 +264,8 @@ export const HANDMADE_LEAN_GLSL = /* glsl */ `{
           vec2 wav = vec2(bvNoise(lp * 2.3 + 8.7), bvNoise(lp * 2.3 - 4.2)) - 0.5;
           // Finer still: corners knocked and courses out of line, a few centimetres each way.
           vec3 chip = vec3(bvNoise(lp * 6.1 + 1.7), bvNoise(lp * 6.1 + 12.9), bvNoise(lp * 6.1 - 7.3)) - 0.5;
-          transformed.xz += lean * 0.07 * min(hgt, 3.0) + wav * 0.055 * up + chip.xz * 0.022 * up;
-          transformed.y += (bvNoise(lp * 1.4 + 21.0) - 0.5) * 0.07 * up + chip.y * 0.016 * up;
+          transformed.xz += lean * 0.092 * min(hgt, 2.6) + wav * 0.075 * up + chip.xz * 0.029 * up;
+          transformed.y += (bvNoise(lp * 1.4 + 21.0) - 0.5) * 0.092 * up + chip.y * 0.022 * up;
 }`;
 
 function patchBuilding(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
@@ -329,7 +329,7 @@ function patchBuilding(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMater
         // to the nearest joint. Courses wander and differ in height, every course has its own block
         // length and every joint is nudged, blocks are a little out of square with rounded, chipped
         // arrises, and the mortar fattens and thins along the joints.
-        vec4 bBlocks(vec2 p, vec2 size, float mortarW, float pw) {
+        vec4 bBlocks(vec2 p, vec2 size, float mortarW, float pw, out float bevel) {
           vec2 q = p / size;
           q.y += (bNoise(vec2(q.x * 0.23, 3.7)) - 0.5) * 0.6;
           q.y += (bNoise(vec2(1.9, q.y * 0.41)) - 0.5) * 0.7;
@@ -347,6 +347,10 @@ function patchBuilding(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMater
           float d = min(min(e.x, e.y), cr - length(max(vec2(cr) - e, 0.0)));
           d += (bNoise(p * 38.0 + r1 * 17.0) - 0.5) * size.y * 0.16;
           float mw = mortarW * mix(0.55, 1.9, bNoise(p * 7.0 + 2.3));
+          // The top lip catches light, the recessed lower edge stays in shadow.
+          // Reuse joint distances so the relief follows every chipped course.
+          float lip = 1.0 - smoothstep(mw, mw + size.y * 0.17 + pw, d);
+          bevel = lip * smoothstep(0.0, mw + pw, d) * (f.y - 0.5) * 2.0;
           return vec4(1.0 - smoothstep(mw, mw + pw * 1.5, d), r1, d, r2);
         }`
       )
@@ -407,20 +411,27 @@ function patchBuilding(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMater
           float ck = abs(bNoise(suv * vec2(2.6, 1.6) + 40.0) - 0.5);
           float crack = (1.0 - smoothstep(0.004, 0.012 + pw * 0.6, ck)) * smoothstep(0.62, 0.72, bNoise(suv * 0.7 + 9.0));
           m *= 1.0 - crack * 0.22 * wallW * wAll * fadeFine * (1.0 - thatchW);
-          float damp = smoothstep(0.35, 0.0, hb + (bNoise(suv * vec2(3.0, 0.5)) - 0.5) * 0.35);
+          float damp = 1.0 - smoothstep(0.0, 0.42, hb + (st - 0.5) * 0.18 + (n1 - 0.5) * 0.32);
+          // Warm soil splashes at the foot of the plaster and stone.
+          float dust = damp * wallW * wAll * max(stoneW, max(adobeW, plasterW));
+          bc *= mix(vec3(1.0), vec3(1.04, 0.83, 0.64), dust);
           m *= 1.0 - damp * 0.08 * wallW * wAll * (1.0 - thatchW);
 
           float mudW = max(adobeW, plasterW) * wAll;
           if (mudW > 0.01) {
             // Irregular mud-plaster patches over the brickwork (mostly plastered on pale walls).
             float pn = bNoise(suv * 1.7 + 3.1) * 0.65 + bNoise(suv * 4.6 - 1.7) * 0.35;
-            float thr = mix(0.56, 0.40, plasterW);
+            float thr = mix(0.55, 0.32, plasterW) + damp * 0.21;
             float patchM = smoothstep(thr - 0.03, thr + 0.03, pn);
             float rim = smoothstep(thr - 0.04, thr, pn) * (1.0 - smoothstep(thr, thr + 0.05, pn));
             vec2 bp = suv + (n2 - 0.5) * vec2(0.012, 0.006);
-            vec4 bk = bBlocks(bp, vec2(0.16, 0.08), 0.0045, pw);
-            float bricks = wallW * fadeFine * (1.0 - patchM) * max(adobeW, plasterW * 0.45) * wAll;
-            m *= 1.0 - bk.x * 0.2 * bricks;
+            float bevel;
+            vec4 bk = bBlocks(bp, vec2(0.22, 0.115), 0.005, pw, bevel);
+            float bricks = wallW * mix(fadeFine, fadeStone, 0.45) * (1.0 - patchM) * max(adobeW, plasterW * 0.45) * wAll;
+            m *= 1.0 + (bevel * 0.13 - bk.x * 0.24) * bricks;
+            // Broken lime wash exposes warmer earthen material underneath.
+            bc *= mix(vec3(1.0), vec3(1.0, 0.78, 0.60), (1.0 - patchM) * mudW * wallW);
+            m *= 1.0 + (n2 - 0.5) * 0.13 * patchM * mudW * fadeStone;
             m *= 1.0 + (bk.y - 0.5) * 0.18 * bricks;
             // Pillowed faces, darker toward their worn edges.
             m *= 1.0 - (1.0 - smoothstep(0.0, 0.02, bk.z)) * 0.07 * bricks;
@@ -436,10 +447,12 @@ function patchBuilding(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMater
           float stW = stoneW * wAll * max(wallW, topW);
           if (stW > 0.01) {
             vec2 sz = mix(vec2(0.42, 0.22), vec2(0.42, 0.34), topW);
-            vec4 sb = bBlocks(suv + (n1 - 0.5) * 0.04, sz, 0.006, pw);
+            float bevel;
+            vec4 sb = bBlocks(suv + (n1 - 0.5) * 0.055, sz, 0.008, pw, bevel);
             float sw = stW * fadeStone;
-            m *= 1.0 - sb.x * 0.16 * sw;
-            m *= 1.0 + (sb.y - 0.5) * 0.15 * sw;
+            m *= 1.0 + (bevel * 0.16 * wallW - sb.x * 0.22) * sw;
+            bc *= mix(vec3(1.0), vec3(1.07, 0.98, 0.86), sw * sb.w);
+            m *= 1.0 + (sb.y - 0.5) * 0.23 * sw;
             // Dressed by hand: domed faces, and a few weathered or newer blocks.
             m *= 1.0 + (smoothstep(0.0, 0.06, sb.z) - 0.5) * 0.08 * sw;
             m *= 1.0 - step(0.88, sb.w) * 0.1 * sw;
@@ -467,7 +480,7 @@ function patchBuilding(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMater
         }`
       );
   };
-  mat.customProgramCacheKey = () => 'building-handmade-v5';
+  mat.customProgramCacheKey = () => 'building-handmade-v6';
   return mat;
 }
 
