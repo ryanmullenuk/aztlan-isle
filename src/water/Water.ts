@@ -344,13 +344,13 @@ const waterFrag = /* glsl */ `
       pr = 1.0 - smoothstep(0.3, breakAt, sdc);
       steep = rise * (1.0 - 0.7 * smoothstep(0.5, 1.0, pr));
       // The face narrows as the wave steepens; the back stays long and gentle.
-      float wf = mix(0.17, 0.065, steep);
+      float wf = mix(0.18, 0.058, steep);
       float wside = wu < 0.0 ? wf : 0.24;
       xu = wu / wside;
       // Nothing of one wave reaches the next; and where a pixel covers much of a wave, the plain crest line takes over.
       detailK = (1.0 - smoothstep(0.36, 0.48, abs(wu))) * (1.0 - smoothstep(0.1, 0.3, fw / lamS));
       float hump = exp(-xu * xu) * rise * (1.0 - 0.55 * smoothstep(0.6, 1.0, pr));
-      grad += outward * (-2.0 * xu / wside * hump / lamS) * 0.1 * wK * detailK;
+      grad += outward * (-2.0 * xu / wside * hump / lamS) * (0.105 + 0.035 * exposure) * wK * detailK;
     }
     grad += outward * sin(shorePhase) * wK * 0.26 * (1.0 - detailK);
 
@@ -565,7 +565,7 @@ const waterFrag = /* glsl */ `
     float fn = vnoise(p * 1.1 + t * 0.12);
     // Thickest as a wave surges up the sand, thinning as it drains away.
     float surge = smoothstep(0.0, 0.12, fSw) * (1.0 - smoothstep(0.2, 0.55, fSw)) * setK * uSwash;
-    float shoreWidth = mix(0.05 + 0.06 * fn, 0.05 + 0.035 * fn + 0.11 * surge, uSwash);
+    float shoreWidth = mix(0.05 + 0.06 * fn, 0.038 + 0.06 * fn + 0.155 * surge, uSwash);
     float shore = (1.0 - smoothstep(0.0, shoreWidth, depth)) * mix(1.0, mix(0.45, 1.0, exposure) * beachK, uSwash);
     // Breakers, shaded (see "Breakers" above for wu, xu, pr).
     float surfFoam = 0.0, foamTone = 1.0;
@@ -588,8 +588,10 @@ const waterFrag = /* glsl */ `
       // White water. The lip whitens first; then the foam front runs down and ahead of the face (a
       // ragged, scalloped edge), solid where it tumbles, and behind it a lace that thins into holes
       // and flecks the further the wave has left it.
-      float n1 = vnoise(p * 2.4 + vec2(t * 0.3, -t * 0.22));
-      float n2 = vnoise(p * 6.5 - vec2(t * 0.45, t * 0.3));
+      // Carry foam shoreward and stretch the trailing fragments back out.
+      vec2 washUV = p + outward * (0.26 * sin(shorePhase) + 0.12 * pr);
+      float n1 = vnoise(washUV * 2.4 + vec2(t * 0.3, -t * 0.22));
+      float n2 = mix(vnoise(washUV * 6.5 - vec2(t * 0.45, t * 0.3)), 0.5, smoothstep(0.055, 0.22, fw));
       float tip = smoothstep(0.0, 0.14, pr);
       float aa = fw / lamS;
       float ahead = 0.03 + 0.17 * smoothstep(0.0, 0.8, pr) + 0.04 * (n1 - 0.5) + 0.014 * (n2 - 0.5);
@@ -625,7 +627,11 @@ const waterFrag = /* glsl */ `
     // The old gentle ripples on rivers and pools.
     float bandMask = (1.0 - smoothstep(0.08, 0.5, depth)) * (1.0 - uSwash);
     float bands = smoothstep(0.7, 0.97, sin(depth * 11.0 - t * 1.1 + fn * 3.0) * 0.5 + 0.5) * bandMask;
-    float rock = hr.g * (0.55 + 0.35 * sin(t * 1.4 + fn * 5.0) + 0.4 * line);
+    // A crest piles up against stone, then drains in broken ribbons.
+    float hit = smoothstep(0.12, 0.8, crestBand * setK + 0.16 * crest);
+    float rebound = smoothstep(0.54, 0.94, sin(shorePhase - hr.g * 4.2 - fn));
+    float rock = hr.g * (0.32 + 0.22 * fn + 0.84 * hit + 0.4 * rebound * fn);
+    rock *= mix(1.0, 0.72 + 0.48 * exposure, uSwash);
     float foam = clamp(shore * 0.9 + bands * 0.4 + rock * 0.85 + surfFoam * 0.95 + backwash * 0.6, 0.0, 1.0);
     foam *= smoothstep(0.2, 0.5, vnoise(p * 2.6 + vec2(t * 0.3, -t * 0.2)) + shore * 0.8 + rock * 0.4 + surfFoam * 1.6);
     foam *= inside * step(bed, level);
