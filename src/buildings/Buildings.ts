@@ -1,4 +1,4 @@
-import { withBuildingGround } from './BuildingGround';
+import { busyEntrance, withBuildingGround } from './BuildingGround';
 import { buildingOperational, buildingSafe } from './BuildingCondition';
 import { Demolition } from './Demolition';
 import { villageFire, fireEmbers } from './VillageFire';
@@ -157,6 +157,7 @@ export class Building {
   // Cosmetic only. Saturate after six days, independent of damage and repairs.
   exposure = 0;
   patina = 0;
+  tracked = false;
   /** Seconds left of the drop as a new foundation is set down (see BuildingSystem.updateDrops). */
   drop = 0;
   /** The look its houses were built in (the district style when it was built or last upgraded). */
@@ -2000,7 +2001,8 @@ export class BuildingSystem {
       // A building whose condition has changed (damaged, or repaired) is redrawn: one at a time, so a
       // storm that harms a whole street never stalls a frame.
       const worn = this.list.find((b) => b.finished && b.finishedHi && b.complete && wearOf(b) !== b.wear)
-        ?? this.list.find(b => b.finishedHi && settled(b) && b.patina !== Math.floor(b.exposure));
+        ?? this.list.find(b => b.finishedHi && settled(b) && (b.patina !== Math.floor(b.exposure)
+          || (b.finishedHi.userData.hasApron && b.tracked !== busyEntrance(b, this.world))));
       if (worn) this.refreshLook(worn);
     }
     // Lived in: doors, washing and hearth smoke.

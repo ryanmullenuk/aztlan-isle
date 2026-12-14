@@ -6,10 +6,18 @@ import {RNG} from '../world/rng';
 import type {World} from '../world/World';
 import type {Building} from './Buildings';
 
+/** Use the same worn cell that islanders leave at their destination.
+ * Separate thresholds keep a slowly fading track from repeatedly toggling. */
+export function busyEntrance(b: Building, w: World): boolean {
+  const i = w.cellIndexAt(b.door.x, b.door.z);
+  return i >= 0 && w.wear[i] >= (b.tracked ? .06 : .18);
+}
+
 /** Pure scenery: adds no occupancy, soil, navigation, harvestable plants or draw calls. */
 export function withBuildingGround(model:THREE.BufferGeometry,b:Building,w:World):THREE.BufferGeometry {
   if(!w||typeof b.local!=='function')return model;
   if(['jetty','tradedock','chinampa','torch','campfire','bonfire','firepit','fishhut','ceremony'].includes(b.key)||isDecor(b.key))return model;
+  b.tracked = busyEntrance(b, w);
   // Follow the low courses instead of the plot or roof overhang. Measure the
   // unsplit model once. Hut props and washing can extend well beyond its floor.
   const whole = model.userData.whole as THREE.BufferGeometry | undefined;
@@ -50,7 +58,7 @@ export function withBuildingGround(model:THREE.BufferGeometry,b:Building,w:World
     const corner = Math.abs(dx * dz) ** 5;
     // Foot traffic wears a wider, flatter strip of pale earth at the front.
     const approach = dz === 1 ? 1 - THREE.MathUtils.smoothstep(Math.abs(dx * hw), .14, .72) : 0;
-    const width = .4 + .23 * patch + .26 * approach;
+    const width = .4 + .23 * patch + (b.tracked ? .51 : .26) * approach;
     for (const band of [0, 1, 2]) {
       const margin = band === 0 ? -Math.min(.19, hw * .4, hd * .4) : width * (band === 1 ? .45 : 1);
       const round = 1 - .075 * corner;
@@ -60,7 +68,7 @@ export function withBuildingGround(model:THREE.BufferGeometry,b:Building,w:World
       positions.push(x, open ? height(x, z) + (band === 1 ? (.012 + .01 * patch) * (1 - approach) : 0) : 0, z);
       const c = band === 0 ? soil.clone().multiplyScalar(.64) :
         band === 1 ? soil.clone().lerp(dust, .5 + .4 * patch) : dust.clone().lerp(grass, .68 + .17 * patch);
-      c.lerp(dust, approach * (band === 2 ? .42 : .68));
+      c.lerp(dust, approach * (band === 2 ? (b.tracked ? .82 : .42) : .68));
       colours.push(c.r, c.g, c.b);
     }
   }
@@ -132,6 +140,19 @@ export function withBuildingGround(model:THREE.BufferGeometry,b:Building,w:World
       if(rng.chance(.5))geometry.add(P.sphere(.024,0),{color:rng.chance(.5)?0xd9b259:0xc78474},M.t(x+.045,y+.17,z));
     }
   }
+  // Alternating toe and heel scuffs, confined to the close model.
+  if (b.tracked) {
+    for (let step = 0; step < 4; step++) {
+      const side = step % 2 ? -1 : 1;
+      const x = side * .087 + .04 * Math.sin(phase + step), z = hd + .11 + step * .19;
+      if (!valid(x, z, .10)) continue;
+      for (const heel of [false, true]) {
+        const px = x + (heel ? 0 : .012 * side), pz = z + (heel ? .038 : -.024);
+        geometry.add(P.sphere(heel ? .026 : .038, 0), { color: heel ? 0x88603f : 0x906747 },
+          M.t(px, height(px,pz) + .009, pz, 0, -side * .18, 0, 1, .14, 1.34));
+      }
+    }
+  }
   const apron=geometry.build();
   const merged=mergeGeometries([model,earthMesh,apron]);apron.dispose();
   // Retain just the low-cost dirt strip at distance. No extra draw calls.
@@ -146,7 +167,7 @@ export function withBuildingGround(model:THREE.BufferGeometry,b:Building,w:World
   earthMesh.dispose();
   if(!merged)return model;
   // Decoration must not discard the monument’s staged construction metadata.
-  merged.userData = { ...model.userData, ...merged.userData };
+  merged.userData = { ...model.userData, ...merged.userData, hasApron: true };
   const phases = merged.userData.constructionPhases as number[] | undefined;
   if (phases) merged.userData.constructionPhases = [...phases.slice(0,-1), merged.index!.count];
   model.dispose();return merged;

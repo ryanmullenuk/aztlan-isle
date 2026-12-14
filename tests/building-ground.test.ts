@@ -55,3 +55,16 @@ test('soil meets the hut floor at both distances without carrying distant pebble
   near.dispose();
   far.dispose();
 });
+
+test('repeated visits leave close-up tracks without writing to terrain wear', () => {
+  const { w, b } = fixture();
+  const quiet = withBuildingGround(hutModel().finished, b, w);
+  w.wear[w.cellIndexAt(b.door.x, b.door.z)] = .25;
+  const before = w.wear.slice();
+  const busy = withBuildingGround(hutModel().finished, b, w);
+  assert.ok(b.tracked);
+  assert.ok(busy.index!.count > quiet.index!.count);
+  assert.deepEqual(w.wear, before);
+  quiet.dispose();
+  busy.dispose();
+});

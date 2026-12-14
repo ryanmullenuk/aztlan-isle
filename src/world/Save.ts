@@ -83,8 +83,9 @@ export interface SaveData {
     boatSails?: boolean[];
     marketStock?: Partial<Record<ResourceKey, number>>;
     integrity?: number; fire?: number; ruined?: boolean; repairing?: boolean; repairProgress?: number; fireAlerted?: boolean;
-    /** Houses: the district style they were built in. */
+    /** Days of cosmetic sun and soil weathering. */
     exposure?: number;
+    /** Houses: the district style they were built in. */
     style?: string;
     /** Belief waiting in the building's bubble. */
     belief?: number;
