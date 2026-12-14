@@ -565,6 +565,7 @@ function leafOf(len: number, w: number, fold = 0.35): THREE.BufferGeometry {
   return g;
 }
 
+const _bladeSide = new THREE.Vector3(), _bladeUp = new THREE.Vector3(), _frame = new THREE.Matrix4();
 const _d = new THREE.Vector3(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _ax = new THREE.Vector3(), _lp = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1);
@@ -650,8 +651,9 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
       _ax.y -= droop;
       _ax.normalize();
       // Turn the blade towards the sky, with just a little roll.
-      const side = new THREE.Vector3(_ax.z, 0, -_ax.x).normalize();
-      const frame = new THREE.Matrix4().makeBasis(side, new THREE.Vector3().crossVectors(_ax, side), _ax);
+      const side = _bladeSide.set(_ax.z, 0, -_ax.x).normalize();
+      if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+      const frame = _frame.makeBasis(side, _bladeUp.crossVectors(_ax, side), _ax);
       _q.setFromRotationMatrix(frame);
       _q2.setFromAxisAngle(_ax, (twist - Math.PI) * 0.2);
       // (the big far leaves start further in, so the crown keeps its size)
@@ -659,7 +661,7 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
       let col = mix(tone, pal.sun, Math.max(0, up - 0.55) * 1.6 + Math.max(0, _ax.y) * 0.3);
       if (_d.y < -0.2) col = mix(col, shade, 0.35);
       col.multiplyScalar(bright);
-      b.add(leafOf(len * ls, w * ls * 1.12), { color: col, leaf: 1, sway }, new THREE.Matrix4().compose(_lp, _q2.multiply(_q), _one));
+      b.add(leafOf(len * ls, w * ls * 1.12), { color: col, leaf: 1, sway }, _frame.compose(_lp, _q2.multiply(_q), _one));
     }
     if (fine && k % 3 === 0 && cph < 0.55) {
       // The twig carrying the spray, running back into the crown.
@@ -724,11 +726,21 @@ function trunkFerns(b: GeoBuilder, t: Bole, seed: number, lo: boolean): void {
       const a = angle + (j * 2.4 % 3.8) - 1.9;
       const length = rng.range(0.5, 0.97) * (k ? 0.79 : 1);
       const lift = rng.range(0.36, 0.94);
-      if (!FINE.on && j >= 5) continue;
+      if (!FINE.on && j >= 4) continue;
       const side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
       const path = (v: number) => new THREE.Vector3(
         base.x + Math.cos(a) * length * v, base.y + length * v * (lift - 0.53 * v), base.z + Math.sin(a) * length * v);
-      const blade = ribbon(path, v => 0.006 + (FINE.on ? 0.13 : 0.18) * Math.sin(v * Math.PI), 2, side, 0.5);
+      if (!FINE.on) {
+        // Keep a solid silhouette from both sides with four triangles per frond.
+        const axis = path(1).sub(base);
+        const size = axis.length();
+        axis.normalize();
+        side.negate();
+        _frame.makeBasis(side, _bladeUp.crossVectors(axis, side), axis).setPosition(base);
+        b.add(leafOf(size, 0.18), { color: PAL.jungleBright, leaf: 1, sway: 0.13 }, _frame);
+        continue;
+      }
+      const blade = ribbon(path, v => 0.006 + 0.13 * Math.sin(v * Math.PI), 2, side, 0.5);
       b.add(doubleSide(blade), {
         color: p => mix(PAL.jungleDark, j % 3 ? PAL.jungleBright : PAL.fernTip, p.distanceTo(base) / length),
         leaf: 1, sway: p => 0.06 * u + p.distanceTo(base) * 0.22,
