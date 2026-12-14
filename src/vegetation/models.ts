@@ -13,8 +13,8 @@ const mix = (a: THREE.Color, b: THREE.Color, t: number) => a.clone().lerp(b, THR
 const PAL = {
   trunk: c(0x9c7a52),
   trunkDark: c(0x6e5236),
-  frondBase: c(0x245729),
-  frondMid: c(0x719b28),
+  frondBase: c(0x145431),
+  frondMid: c(0x75a627),
   frondTip: c(COLORS.frondTip),
   jungleDark: c(COLORS.jungleDark),
   jungleBright: c(COLORS.jungleBright),
@@ -26,8 +26,8 @@ const PAL = {
   bushLight: c(0x62992b),
   apple: c(0xd8352a),
   banana: c(0xf2d33a),
-  bananaLeaf: c(0x4d8038),
-  bananaTip: c(0x8ca84a),
+  bananaLeaf: c(0x23753c),
+  bananaTip: c(0xa5c83d),
   stumpTop: c(0xdcbb8c),
 };
 
@@ -81,14 +81,19 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
     const a = f * 2.39996 + spearA + rng.range(-0.22, 0.22);
     const L = tier === 0 ? rng.range(1.1, 1.35) : tier === 1 ? rng.range(1.6, 1.9) : rng.range(1.3, 1.55);
     const lift = tier === 0 ? rng.range(0.9, 1.1) : tier === 1 ? rng.range(0.45, 0.8) : rng.range(-0.1, 0.15);
-    const droop = tier === 0 ? 1.1 : tier === 1 ? 1.22 : 1.32;
+    const droop = tier === 0 ? 0.84 : tier === 1 ? 1.28 : 1.38;
     const reach = L * (tier === 0 ? 0.75 : tier === 1 ? 1.06 : 0.9);
     // From afar a thinner crown, keeping some of each age.
     if (lo && (f === 2 || f === 7 || f === 10)) continue;
     const dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
     const side = new THREE.Vector3(-dir.z, 0, dir.x);
     const segs = lo ? 3 : 6;
-    const spine = (t: number) => top.clone().addScaledVector(dir, (reach * (t - 0.14 * t * t)) / 0.86).add(new THREE.Vector3(0, lift * t - droop * t * t, 0));
+    // Fresh blades rise above the crown. Mature fronds bow out before
+    // turning down at the tip, curving sideways in the prevailing breeze.
+    const spine = (t: number) => top.clone()
+      .addScaledVector(dir, reach * (1.32 * t - 0.32 * t * t))
+      .addScaledVector(side, 0.16 * Math.sin(a + variant) * t * t)
+      .add(new THREE.Vector3(0, lift * t - droop * t ** 2.65, 0));
     const frondCol = (p: THREE.Vector3) => {
       const d = Math.hypot(p.x - top.x, p.z - top.z) / reach;
       const col = d < 0.5 ? mix(PAL.frondBase, PAL.frondMid, d * 2) : mix(PAL.frondMid, PAL.frondTip, (d - 0.5) * 1.6);
@@ -97,23 +102,27 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
     };
     const frondSway = (p: THREE.Vector3) => 0.5 + (Math.hypot(p.x - top.x, p.z - top.z) / reach) * 0.9;
     if (lo || !FINE.on) {
-      const wide = (lo ? 0.35 : 0.3) * (tier === 0 ? 0.8 : 1);
-      b.add(ribbon(spine, (t) => wide * Math.sin(Math.PI * Math.pow(t, 0.75)) + 0.02, segs, side, 0.55), { color: frondCol, leaf: 1, sway: frondSway });
+      const wide = (lo ? 0.43 : 0.35) * (tier === 0 ? 0.8 : 1);
+      b.add(ribbon(spine, (t) => wide * Math.sin(Math.PI * Math.pow(t, 0.75)) + 0.02, segs, side.clone().negate(), 0.38), { color: frondCol, leaf: 1, sway: frondSway });
       continue;
     }
     // Close up: a thin midrib with separate leaflets hanging from both sides of it.
     b.add(ribbon(spine, (t) => 0.026 * (1 - t) + 0.006, segs, side, 0.2), { color: (p) => frondCol(p).multiplyScalar(0.8), leaf: 1, sway: frondSway });
-    const nl = 10;
+    const nl = 9;
     for (let k = 0; k < nl; k++) {
       const t = 0.1 + (k / (nl - 1)) * 0.87;
       const p0 = spine(t);
       const tan = spine(Math.min(1, t + 0.02)).sub(spine(Math.max(0, t - 0.02))).normalize();
-      const len = (0.46 * Math.sin(Math.PI * Math.pow(t, 0.8)) + 0.1) * (tier === 0 ? 0.8 : 1);
+      const len = (0.51 * Math.sin(Math.PI * Math.pow(t, 0.8)) + 0.12) * (tier === 0 ? 0.8 : 1);
       for (const sd of [1, -1]) {
         const ax = side.clone().multiplyScalar(sd).addScaledVector(tan, 0.7).add(new THREE.Vector3(0, -0.3 - t * 0.4 - tier * 0.18, 0)).normalize();
-        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), ax);
-        const roll = new THREE.Quaternion().setFromAxisAngle(ax, sd * 0.5);
-        b.add(leafGeometry(len, 0.067, 0.45), { color: frondCol(p0).multiplyScalar(0.9 + dr.next() * 0.2), leaf: 1, sway: frondSway(p0) + 0.15 }, new THREE.Matrix4().compose(p0, roll.multiply(q), new THREE.Vector3(1, 1, 1)));
+        // The broad face follows the midrib instead of turning edge-on
+        // at some compass bearings. Taper the tips into separated fingers.
+        const across = tan.clone().addScaledVector(ax, -tan.dot(ax)).normalize().multiplyScalar(sd);
+        const normal = new THREE.Vector3().crossVectors(ax, across);
+        const frame = new THREE.Matrix4().makeBasis(across, normal, ax).setPosition(p0);
+        const blade = leafOf(len, 0.125 - 0.045 * t, 0.32);
+        b.add(blade, { color: frondCol(p0).multiplyScalar(0.9 + dr.next() * 0.2), leaf: 1, sway: frondSway(p0) + 0.15 }, frame);
       }
     }
   }
@@ -319,9 +328,11 @@ export function bananaGeometry(lo: boolean, seed: number): THREE.BufferGeometry 
     const reach = L * (age === 0 ? 0.6 : age === 1 ? 1 : 0.8);
     const dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
     const side = new THREE.Vector3(-dir.z, 0, dir.x);
-    const spine = (t: number) => crown.clone().addScaledVector(dir, reach * t).add(new THREE.Vector3(0, lift * t - droop * t * t, 0));
+    const spine = (t: number) => crown.clone().addScaledVector(dir, reach * t)
+      .addScaledVector(side, Math.sin(a) * 0.12 * t * t)
+      .add(new THREE.Vector3(0, lift * t - droop * t ** 2.6, 0));
     // A stalk, then the broad blade rounding off to its tip.
-    const width = (t: number) => (t < 0.08 ? 0.035 : 0.25 * Math.pow(Math.sin(Math.PI * Math.pow((t - 0.08) / 0.92, 0.6)), 0.8) + 0.018) * (age === 0 ? 0.8 : 1);
+    const width = (t: number) => (t < 0.08 ? 0.035 : 0.31 * Math.pow(Math.sin(Math.PI * Math.pow((t - 0.08) / 0.92, 0.6)), 0.8) + 0.018) * (age === 0 ? 0.8 : 1);
     const paint = () => {
       let i = 0;
       // ribbon() lays its vertices edge, midrib, edge: every second of three is on the pale rib.
@@ -333,7 +344,7 @@ export function bananaGeometry(lo: boolean, seed: number): THREE.BufferGeometry 
       };
     };
     const sway = (p: THREE.Vector3) => 0.3 + Math.hypot(p.x, p.z) * 0.6;
-    b.add(ribbon(spine, width, lo ? 3 : 6, side, 0.25), { color: paint(), leaf: 1, sway });
+    b.add(ribbon(spine, width, lo ? 3 : 6, side.clone().negate(), 0.34), { color: paint(), leaf: 1, sway });
   }
   return b.build();
 }
