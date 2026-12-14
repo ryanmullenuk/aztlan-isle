@@ -1588,7 +1588,8 @@ export class BuildingSystem {
       const mine: FireSpot[] = [];
       b.torches.forEach((t, k) => {
         if (mine.some((m) => m.pos.distanceToSquared(t.pos) < 0.8 * 0.8)) return;
-        mine.push({ key: `${b.id}:${k}`, pos: t.pos, ground: this.world.heightAt(t.pos.x, t.pos.z), big, range: lightRange(b) });
+        mine.push({ key: `${b.id}:${k}`, pos: t.pos, ground: this.world.heightAt(t.pos.x, t.pos.z), big, range: lightRange(b),
+          outward: big ? undefined : Math.atan2(t.pos.x - b.x, t.pos.z - b.z) });
       });
       out.push(...mine);
     }

@@ -12,6 +12,8 @@ export interface FireSpot {
   big: boolean;
   /** Upgraded fires (the Eternal flame, a brazier): light reaches this much further, and a little brighter. */
   range?: number;
+  /** Outward bearing from the building centre, omitted for open fires. */
+  outward?: number;
 }
 
 /** How many fires get a real (lighting) point light. */
@@ -100,7 +102,7 @@ export class FireLights {
           float r = length(vUv - 0.5) * 2.0;
           float k = max(0.0, 1.0 - r);
           // A wide, soft ember-red skirt round a hotter, yellower heart.
-          float wide = pow(k, 2.0), core = pow(k, 5.0);
+          float wide = k * k * (1.0 + .65 * r), core = pow(k, 5.0);
           vec3 c = vCol * (wide * vec3(1.0, 0.82, 0.62) + core * vec3(0.75, 0.85, 0.9) * vF);
           gl_FragColor = vec4(c * uNight, 1.0);
         }`,
@@ -156,6 +158,8 @@ export class FireLights {
     }
   }
 
+  private poolSize = new THREE.Vector3();
+
   /** One warm pool on the ground under each fire. */
   private layGlows(fires: FireSpot[]): void {
     let n = 0;
@@ -166,7 +170,10 @@ export class FireLights {
       const k = THREE.MathUtils.clamp(1 - lift / 4, 0.25, 1);
       const s = f.range ?? 1;
       const r = (f.big ? 4.2 : 2.1) * (1 + lift * 0.15) * s;
-      this.m4.makeScale(r * 2, 1, r * 2).setPosition(f.pos.x, f.ground + 0.04, f.pos.z);
+      // Let the pool project beyond the wall instead of losing half under the roof.
+      const angle = f.outward ?? 0, spill = f.outward === undefined ? 0 : .24 * r;
+      this.m4.makeRotationY(angle).scale(this.poolSize.set(2 * r, 1, 2 * (r + spill)))
+        .setPosition(f.pos.x + Math.sin(angle) * spill, f.ground + .04, f.pos.z + Math.cos(angle) * spill);
       this.glow.setMatrixAt(n, this.m4);
       this.col.setRGB(1.0, 0.52, 0.18).multiplyScalar((f.big ? 0.32 : 0.28) * k * brighter(s));
       this.glow.setColorAt(n, this.col);

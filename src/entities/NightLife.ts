@@ -30,7 +30,7 @@ const FIREFLY_FS = /* glsl */ `
     float core = 1.0 - smoothstep(0.0, 0.22, d), halo = (1.0 - smoothstep(0.0, 1.0, d)) * 0.3;
     float a = (core + halo) * vGlow;
     if (a < 0.003) discard;
-    gl_FragColor = vec4(vec3(0.8, 1.0, 0.35) * a * 3.5, 1.0);
+    gl_FragColor = vec4(vec3(0.96, 1.0, 0.29) * a * 3.5, 1.0);
   }`;
 
 /**
@@ -58,12 +58,13 @@ export class Fireflies {
       const f = world.forest[i];
       const nearWater = world.distWater[i] < 8;
       const edge = f > 0.15 && f < 0.75;
-      if (!(edge || nearWater || rng.next() < 0.25)) continue;
+      if (!edge && rng.next() > (nearWater ? .46 : .075)) continue;
       found++;
       // A swarm of a few, spread round the spot.
       const n = 5 + Math.floor(rng.next() * 6);
+      const spread = edge ? 3.2 : 5;
       for (let k = 0; k < n; k++) {
-        const hx = x + (rng.next() - 0.5) * 5, hz = z + (rng.next() - 0.5) * 5;
+        const hx = x + (rng.next() - 0.5) * spread, hz = z + (rng.next() - 0.5) * spread;
         homes.push(hx, Math.max(y, world.heightAt(hx, hz)), hz);
       }
     }
@@ -89,7 +90,7 @@ export class Fireflies {
 
   /** `night` 0..1 from the lighting, `rain` 0..1; `viewH` the drawing height in pixels. */
   update(dt: number, time: number, night: number, rain: number, viewH: number): void {
-    const want = THREE.MathUtils.smoothstep(night, 0.45, 0.8) * (1 - Math.min(1, rain * 1.5));
+    const want = THREE.MathUtils.smoothstep(night, 0.16, 0.61) * (1 - Math.min(1, rain * 1.5));
     this.vis += (want - this.vis) * Math.min(1, dt * 0.5);
     this.points.visible = this.vis > 0.01;
     if (!this.points.visible) return;
