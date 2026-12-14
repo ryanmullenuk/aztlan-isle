@@ -1,3 +1,4 @@
+import { TRADE_WIND } from '../render/wind';
 import * as THREE from 'three';
 import { FX } from '../render/materials';
 
@@ -47,7 +48,7 @@ export class VillageSmoke {
     uDay: { value: 1 },
     uFar: { value: 90 },
     uScale: { value: 600 },
-    uDir: { value: new THREE.Vector2(0.8, 0.6) },
+    uDir: { value: TRADE_WIND },
   };
 
   constructor() {

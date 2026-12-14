@@ -1,3 +1,4 @@
+import { TRADE_WIND } from './wind';
 import * as THREE from 'three';
 import { Simplex2, smoothstep } from '../world/noise';
 import { RNG } from '../world/rng';
@@ -103,7 +104,7 @@ export class DriftClouds {
   }
   private time = 0;
   /** Drift direction (unit XZ), a gentle trade wind. */
-  private dir = new THREE.Vector2(0.82, 0.57);
+  private dir = TRADE_WIND;
 
   constructor(seed: number) {
     this.shadowMap.magFilter = this.shadowMap.minFilter = THREE.LinearFilter;

@@ -1,3 +1,4 @@
+import { TRADE_WIND } from '../render/wind';
 import { busyEntrance, withBuildingGround } from './BuildingGround';
 import { buildingOperational, buildingSafe } from './BuildingCondition';
 import { Demolition } from './Demolition';
@@ -1646,7 +1647,8 @@ export class BuildingSystem {
       const rack = Math.random() < (busy ? 0.55 : 0.2);
       const [x, z] = rack ? b.local(0.8 + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.4) : b.local(-0.2, -0.45);
       const y = b.y + (rack ? 0.25 : 1.32);
-      this.smoke.spawn(x, y, z, (Math.random() - 0.5) * 0.12 + 0.08, 0.35 + Math.random() * 0.25, (Math.random() - 0.5) * 0.12 + 0.05, 3 + Math.random() * 2, 0.34 + Math.random() * 0.16, 0.45);
+      const drift = .035 + .105 * Math.min(3, FX.uWind.value);
+      this.smoke.spawn(x, y, z, (Math.random() - 0.5) * 0.06 + TRADE_WIND.x * drift, 0.35 + Math.random() * 0.25, (Math.random() - 0.5) * 0.06 + TRADE_WIND.y * drift, 3 + Math.random() * 2, 0.34 + Math.random() * 0.16, 0.45);
     }
   }
 
