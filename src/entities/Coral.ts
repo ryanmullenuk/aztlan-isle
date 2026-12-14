@@ -207,6 +207,8 @@ export class Coral {
       hosts.push({ x, z, s });
       hostOf.set(patch, hosts[hosts.length - 1]);
     }
+    type Footprint = { x: number; z: number; radius: number };
+    const beds = new Map<ReefPatch, Footprint[]>();
     for (const patch of this.reefCandidates) {
       const rng = new RNG(w.seed*43+Math.round(patch.x*31)+Math.round(patch.z*173));
       const n = rng.int(18, 30);
@@ -215,7 +217,8 @@ export class Coral {
       const host = hostOf.get(patch)!;
       const axis = rng.range(0, Math.PI), dx = Math.cos(axis), dz = Math.sin(axis);
       const colonies = rng.int(2, 3);
-      const placed: { x: number; z: number; radius: number }[] = [];
+      const placed: Footprint[] = [];
+      beds.set(patch, placed);
       for (let k = 0; k < n; k++) {
         let r = rng.next() * tot, kind: CoralKind = 'branch';
         for (const [kk, wt] of WEIGHTS) if ((r -= wt) <= 0) {
@@ -288,6 +291,12 @@ export class Coral {
         // No boulder on top of the reef's big anemone.
         const host = hostOf.get(patch);
         if (host && Math.hypot(x - host.x, z - host.z) < size * 1.15 + 0.25 * host.s) continue;
+        // Let rubble meet the sand apron, but leave space for the living
+        // crowns and avoid piling multiple boulders on the same spot.
+        const bedSites = beds.get(patch)!;
+        const radius = size * Math.max(1, wide) * 0.79;
+        if (bedSites.some(o => Math.hypot(x - o.x, z - o.z) < radius + o.radius)) continue;
+        bedSites.push({ x, z, radius });
         q.setFromEuler(e.set(0, turn, 0));
         const m = new THREE.Matrix4().compose(p.set(x, bed - 0.08, z), q,
           sc.set(size, tall, size * wide));
