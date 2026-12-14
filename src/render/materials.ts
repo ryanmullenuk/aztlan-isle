@@ -417,8 +417,8 @@ function patchBuilding(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMater
           vec2 suv = ny > 0.55 ? vBldW.xz : vec2(uT, vBldW.y);
 
           // Detail fades: distance to camera, and the world size of a screen pixel.
-          float pw = max(length(dFdx(vBldW)), length(dFdy(vBldW)));
-          float dFade = 1.0 - smoothstep(15.0, 45.0, length(vBldW - cameraPosition));
+          float pw = length(fwidth(vBldW));
+          float dFade = 1.0 - smoothstep(13.0, 39.0, length(vBldW - cameraPosition));
           float fadeFine = dFade * (1.0 - smoothstep(0.012, 0.03, pw));
           float fadeStone = dFade * (1.0 - smoothstep(0.02, 0.05, pw));
           float fadeMicro = dFade * (1.0 - smoothstep(0.007, 0.018, pw));

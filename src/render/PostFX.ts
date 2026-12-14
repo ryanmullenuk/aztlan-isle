@@ -376,7 +376,9 @@ const contactFrag = /* glsl */ `
     float dl = lin(vUv - ex), dr = lin(vUv + ex), db = lin(vUv - ey), dt = lin(vUv + ey);
     vec3 dx = abs(dl - d) < abs(dr - d) ? P - viewPos(vUv - ex, dl) : viewPos(vUv + ex, dr) - P;
     vec3 dy = abs(db - d) < abs(dt - d) ? P - viewPos(vUv - ey, db) : viewPos(vUv + ey, dt) - P;
-    Nrm = normalize(cross(dx, dy));
+    vec3 plane = cross(dx, dy);
+    if (dot(plane, plane) < 1e-16) return;
+    Nrm = normalize(plane);
     // The reach in world units, as a size on screen.
     R = min(vec2(uRadius) / (2.0 * uProj * d), vec2(0.06));
     float occ = tap(vec2(1.0, 0.0)) + tap(vec2(-1.0, 0.0)) + tap(vec2(0.0, 1.0)) + tap(vec2(0.0, -1.0))
@@ -504,7 +506,13 @@ export class PostFX {
     this.flare = new ShaderPass(FlareShader);
     this.flare.material.uniforms.tDepth.value = this.scenePass.depth;
     this.smaa = new SMAAPass();
-    this.fxaa = new ShaderPass(FXAAShader);
+    // Include lower-contrast leaf and roof edges in the existing phone AA pass.
+    this.fxaa = new ShaderPass({
+      ...FXAAShader,
+      fragmentShader: FXAAShader.fragmentShader
+        .replace('_ContrastThreshold = 0.0312', '_ContrastThreshold = 0.023')
+        .replace('_RelativeThreshold = 0.063', '_RelativeThreshold = 0.052'),
+    });
 
     this.composer.addPass(this.scenePass);
     this.composer.addPass(this.gtao);

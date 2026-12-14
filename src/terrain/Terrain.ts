@@ -74,6 +74,7 @@ export class Terrain {
     uWear: { value: null as THREE.Texture | null },
     uWorld: { value: WORLD.size },
     uCoarseMix: { value: 0 },
+    uShadowReach: { value: 180 },
     uPathCol: { value: new THREE.Color(COLORS.dirt) },
     uPathCol2: { value: new THREE.Color(COLORS.dirtDark) },
     uSoilCol: { value: new THREE.Color(COLORS.soil) },
@@ -205,7 +206,8 @@ export class Terrain {
    * the triangles). The whole island switches together, so neighbouring chunks never disagree
    * and open seams. A little hysteresis stops it flickering at the threshold.
    */
-  setDetail(cameraDistance: number): void {
+  setDetail(cameraDistance: number, lodDist = 120): void {
+    this.uniforms.uShadowReach.value = lodDist * 1.4;
     // Settle onto the distant triangles before changing the index buffer.
     this.uniforms.uCoarseMix.value = THREE.MathUtils.smoothstep(cameraDistance, TERRAIN_COARSE_AT * .74, TERRAIN_COARSE_AT * .9);
     const coarse = this.coarse ? cameraDistance > TERRAIN_COARSE_AT * 0.9 : cameraDistance > TERRAIN_COARSE_AT;
@@ -535,7 +537,20 @@ export class Terrain {
         vWNrm = normalize(mat3(modelMatrix) * objectNormal);
         vViewDist = length(cameraPosition - wpT.xyz);`
       );
+    // Fade only the directional shadow near its coverage limits. Torches and
+    // the independent soft contact patches continue to ground the village.
+    const lightChunk = THREE.ShaderChunk.lights_fragment_begin.replace(
+      'directionalLightShadow.shadowIntensity,',
+      'directionalLightShadow.shadowIntensity * shadowCoverage(vDirectionalShadowCoord[ i ].xy, vViewDist),');
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <lights_fragment_begin>', lightChunk)
+      .replace('#include <common>', `#include <common>
+        uniform float uShadowReach;
+        float shadowCoverage(vec2 uv, float dist) {
+          vec2 edge = abs(uv - .5);
+          return (1.0 - smoothstep(.42, .495, max(edge.x, edge.y))) *
+                 (1.0 - smoothstep(.77 * uShadowReach, uShadowReach, dist));
+        }`)
       .replace(
         '#include <roughnessmap_fragment>',
         `float swWet = 0.0;

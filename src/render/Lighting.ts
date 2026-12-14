@@ -284,8 +284,10 @@ export class Lighting {
     // ground, which the slanting sun doesn't line up with), so shadow edges stay still instead of
     // crawling and flickering as the camera pans and zooms.
     const want = clamp(viewRadius, 12, 150);
-    const r = 12 * Math.pow(1.25, Math.ceil(Math.log(want / 12) / Math.log(1.25) - 1e-6));
+    const fit = 12 * Math.pow(1.25, Math.ceil(Math.log(want / 12) / Math.log(1.25) - 1e-6));
     const sc = this.sun.shadow.camera;
+    // A small zoom reversal should not resize and resnap the entire map.
+    const r = sc.right >= want && sc.right <= want * 1.34 ? sc.right : fit;
     if (sc.right !== r) {
       sc.left = -r;
       sc.right = r;

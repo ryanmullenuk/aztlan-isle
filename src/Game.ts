@@ -3783,7 +3783,7 @@ export class Game {
     View.update(this.rig.camera);
     // Islanders smaller than about 14 screen pixels are drawn as simple far-away figures.
     this.rig3d.lodDist = 0.62 * this.canvas.clientHeight / (2 * Math.tan(this.rig.camera.fov * Math.PI / 360)) / 14;
-    this.terrain.setDetail(this.rig.cur.dist);
+    this.terrain.setDetail(this.rig.cur.dist, RENDER.presets[this.preset].lodDist);
     this.smallShadows(this.rig.cur.dist);
     this.wildlife.coral.cull(this.rig.camera.position);
     this.wildlife.seabed.cull(this.rig.camera.position);

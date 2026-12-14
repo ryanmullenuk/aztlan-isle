@@ -91,7 +91,7 @@ const waterFrag = /* glsl */ `
   /** Disturbances spreading rings of waves: (x, z, start time, strength); strength 0 = unused. */
   uniform vec4 uRip[6];
   /** Fades the swell set out over the shallows (set in main()). */
-  float gSetFade;
+  float gSetFade = 0.0;
   uniform sampler2D uHeight;
   uniform vec3 uSunDir;
   uniform vec3 uSunCol;
@@ -266,7 +266,15 @@ const waterFrag = /* glsl */ `
     vec2 p = vW.xz;
     // Take derivatives before any shoreline discard. At grazing angles a
     // pixel can span many wave crests, even quite near the camera.
-    float fw = min(length(fwidth(p)) * 1.5, 64.0);
+    // At the skyline a neighbouring fragment can lie beyond the far clip.
+    // Estimate the pixel footprint from the unit ray there, not the difference
+    // of two enormous, perspective-divided ocean coordinates.
+    vec3 ray = vW - cameraPosition;
+    float camD = max(length(ray), 0.001);
+    vec3 V = -ray / camD;
+    float grazing = 1.0 - smoothstep(.025, .14, abs(V.y));
+    float cone = camD * length(fwidth(V)) / max(abs(V.y), .002);
+    float fw = 1.5 * mix(min(length(fwidth(p)), 42.0), min(cone, 42.0), grazing);
     float unresolved = smoothstep(1.0, 6.0, fw) * uSwash;
     // ---- Surf ----
     // Waves roll in over the shallows along the depth contours, arriving at different moments
@@ -420,9 +428,9 @@ const waterFrag = /* glsl */ `
     // The sun's glitter sees only a little of the swells' slope: the rest widens it as roughness.
     vec2 gradS = grad - gSw * gK * 0.7 * (1.0 - unresolved);
     vec3 ns = normalize(vec3(-gradS.x, 1.0, -gradS.y));
-    vec3 V = normalize(cameraPosition - vW);
+
     vec3 L = normalize(uSunDir);
-    float camD = length(cameraPosition - vW);
+
     float crest = h0 / max(ampSum, 1e-3);
 
     // Body colour by depth: bright turquoise shallows -> teal -> deep navy. Colour uses a wide blur of
@@ -733,6 +741,12 @@ const waterFrag = /* glsl */ `
       lit = mix(vec3(0.2, 0.17, 0.12) * dayK, mirrorCol, glossK) + uSunCol * sunSpot;
       alpha = 0.62 * wet;
     }
+    #ifdef USE_FOG
+      if (any(isnan(lit)) || any(isinf(lit)) || isnan(alpha) || isinf(alpha)) {
+        lit = fogColor;
+        alpha = 1.0;
+      }
+    #endif
     gl_FragColor = vec4(lit, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -747,7 +761,8 @@ const waterFrag = /* glsl */ `
       gl_FragColor.a = mix(gl_FragColor.a, 1.0, rim);
       // Match the sky before the far plane cuts through the sea. The
       // distance gate keeps the reef clear in low, close-up camera shots.
-      float horizon = smoothstep(3.0, 18.0, fw) * smoothstep(90.0, 300.0, camD) * uSwash;
+      // A continuous angular band independent of render resolution.
+      float horizon = (1.0 - smoothstep(.006, .055, abs(V.y))) * smoothstep(90.0, 300.0, camD) * uSwash;
       gl_FragColor = mix(gl_FragColor, vec4(fogColor, 1.0), horizon);
     #endif
     #include <fog_fragment>
