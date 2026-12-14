@@ -101,3 +101,16 @@ test('pelican escapes even when no quiet landing spot is available', () => {
   group.update(1/30,12,{x:1,z:0});
   assert.equal(b.state,'takeoff'); assert.ok(b.tx< -10);
 });
+
+test('a pelican displaces water once on sea contact and never on a dry perch', () => {
+  const { birds: group, b } = birds();
+  const contacts: boolean[] = [];
+  group.hooks!.waterContact = (_x, _z, diving) => contacts.push(diving);
+  for (const water of [true, false]) {
+    Object.assign(b, { state: 'land', next: water ? 'swim' : 'rest', timer: 0.01,
+      spot: { x: 0, z: 0, water, feed: false }, react: 3 });
+    group.update(1 / 30, 12, null);
+    group.update(1 / 30, 12, null);
+  }
+  assert.deepEqual(contacts, [false]);
+});
