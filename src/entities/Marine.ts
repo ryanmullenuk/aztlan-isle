@@ -237,7 +237,7 @@ interface Whale {
   x: number;
   z: number;
   heading: number;
-  route: { x: number; z: number; r: number; a: number; dir: number };
+  route: { x: number; z: number; r: number; a: number; dir: number; until?: number };
   /** Cruising, breathing quietly at the surface, or coming right up for air (head and back out). */
   state: 'swim' | 'rise' | 'surface';
   breach: boolean;
@@ -485,7 +485,15 @@ export class Marine {
   /** Seabed height (the dark ocean floor lies at -6.2 beyond the island's slopes; an inland lake reads as dry land). */
   private bedAt(x: number, z: number): number {
     const w = this.world;
-    if (Math.abs(x) > w.half || Math.abs(z) > w.half) return -6.2;
+    // Extend the shelf smoothly beyond the terrain grid so a head or tail
+    // crossing its boundary cannot lift the entire whale in one frame.
+    const edge = w.half - 0.5;
+    const beyond = Math.max(Math.abs(x), Math.abs(z)) - edge;
+    if (beyond >= 10) return -6.2;
+    if (beyond > 0) {
+      const bed = w.heightAt(THREE.MathUtils.clamp(x, -edge, edge), THREE.MathUtils.clamp(z, -edge, edge));
+      return THREE.MathUtils.lerp(Math.min(0, bed), -6.2, THREE.MathUtils.smoothstep(beyond, 0, 10));
+    }
     if (this.inland(x, z)) return 0;
     return Math.max(w.heightAt(x, z), -6.2);
   }
@@ -917,19 +925,24 @@ export class Marine {
    * whichever side stays deepest (null when the way ahead is clear).
    */
   private shallowsTurn(w: Whale): number | null {
-    const yaw = w.pose.yaw, L = w.length;
-    const depthAt = (a: number) => Math.max(this.bedAt(w.x + Math.sin(yaw + a) * L * 1.2, w.z + Math.cos(yaw + a) * L * 1.2), this.bedAt(w.x + Math.sin(yaw + a) * L * 2.4, w.z + Math.cos(yaw + a) * L * 2.4));
-    if (depthAt(0) < MARINE.whaleBed) return null;
+    const cruiseBed = w.mother ? -3.8 : -4.95; // The inner shelf bottoms out at -5.225. Keep the deeper rise checks.
+    const yaw = w.pose.yaw, L = Math.max(w.length, 8);
+    const depthAt = (a: number) => {
+      const dx = Math.sin(yaw + a) * L, dz = Math.cos(yaw + a) * L;
+      return Math.max(this.bedAt(w.x + dx * 0.8, w.z + dz * 0.8), this.bedAt(w.x + dx * 1.4, w.z + dz * 1.4));
+    };
+    if (depthAt(0) < cruiseBed) return null;
     let best = 0, bestBed = Infinity;
     for (const a of [-1.1, -0.55, 0.55, 1.1]) {
-      const b = depthAt(a) + Math.abs(a) * 0.1;
+      const tangent = Math.atan2(w.x, w.z) + (w.mother ?? w).route.dir * Math.PI / 2;
+      const b = Math.max(depthAt(a), cruiseBed - 0.35) + Math.abs(a) * 0.1 + Math.abs(Marine.turnTo(yaw + a, tangent)) * 0.12;
       if (b < bestBed) {
         bestBed = b;
         best = a;
       }
     }
     // Nowhere deeper nearby: head out to sea, away from the island.
-    if (bestBed >= MARINE.whaleBed) best = Marine.turnTo(yaw, Math.atan2(w.x, w.z));
+    if (bestBed >= cruiseBed) best = Marine.turnTo(yaw, Math.atan2(w.x, w.z));
     return Math.sign(best || 1) * 0.55;
   }
 
@@ -937,32 +950,44 @@ export class Marine {
     const L = w.length;
     const P = w.pose;
     if (w.state === 'swim') {
-      // Wander in long, natural curves through deep water, fully submerged.
-      let want = Math.sin(this.time * 0.07 + w.wanderSeed) * 0.35 + Math.sin(this.time * 0.023 + w.wanderSeed * 2) * 0.25;
-      // Heading out to open water to come up.
-      if (w.seek) want = THREE.MathUtils.clamp(Marine.turnTo(P.yaw, Math.atan2(w.seek.x - w.x, w.seek.z - w.z)) * 0.8, -0.45, 0.45);
-      // Don't wander off beyond the horizon: circle back toward the island's waters.
-      if (Math.hypot(w.x, w.z) > this.world.half * 1.3) want = Math.sign(Marine.turnTo(P.yaw, Math.atan2(-w.x, -w.z))) * 0.4;
-      // Each adult keeps its own side of the island; the calf stays alongside its mother.
+      // Steer along the island tangent, weaving between reef edge and open sea.
+      // Limit the radial correction so the circuit keeps advancing on either leg.
+      const radius = Math.hypot(w.x, w.z);
+      const offshore = 0.5 + 0.5 * Math.sin(this.time * 0.044 + w.wanderSeed);
+      const lane = this.world.half * (0.78 + 0.35 * offshore);
+      const radial = Math.atan2(w.x, w.z);
+      // Probe the outer shelf ahead at four Hz. Approach from seaward so an
+      // isolated deep lagoon never becomes the next waypoint.
+      if (!w.mother && (!w.route.until || this.time >= w.route.until)) {
+        const a = radial + w.route.dir * 0.18;
+        const sx = Math.sin(a), sz = Math.cos(a);
+        let r = this.world.half * 1.45;
+        while (r > lane && this.bedAt(sx * r, sz * r) < -5) r -= 3;
+        w.route.x = sx * (r + 11);
+        w.route.z = sz * (r + 11);
+        w.route.until = this.time + 0.25;
+      }
+      let course = Math.atan2(w.route.x - w.x, w.route.z - w.z);
       const follow = w.mother;
-      // The enlarged calf trails in the adult's clear-water wake rather than cutting
-      // across the reef beside it. Spacing follows the mother's body length.
-      const homeX = follow ? follow.x - Math.sin(follow.pose.yaw) * follow.length * 0.55 + Math.cos(follow.pose.yaw) * follow.length * 0.2 : w.route.x;
-      const homeZ = follow ? follow.z - Math.cos(follow.pose.yaw) * follow.length * 0.55 - Math.sin(follow.pose.yaw) * follow.length * 0.2 : w.route.z;
-      const homeDistance = Math.hypot(homeX - w.x, homeZ - w.z);
-      if (follow || homeDistance > 45)
-        want = THREE.MathUtils.clamp(Marine.turnTo(P.yaw, Math.atan2(homeX - w.x, homeZ - w.z)), -0.65, 0.65);
+      let homeDistance = 0;
+      if (follow) {
+        const dx = follow.x - w.x + follow.length * (0.2 * Math.cos(follow.pose.yaw) - 0.55 * Math.sin(follow.pose.yaw));
+        const dz = follow.z - w.z - follow.length * (0.2 * Math.sin(follow.pose.yaw) + 0.55 * Math.cos(follow.pose.yaw));
+        homeDistance = Math.hypot(dx, dz);
+        course = Math.atan2(dx, dz);
+      }
+      if (w.seek) course = Math.atan2(w.seek.x - w.x, w.seek.z - w.z);
+      let want = THREE.MathUtils.clamp(Marine.turnTo(P.yaw, course), -0.65, 0.65);
       const calf = this.whales.find(other => other.mother === w);
       const waitForCalf = calf && Math.hypot(calf.x - w.x, calf.z - w.z) > 10;
-      if (waitForCalf) {
-        w.seek = null;
+      if (waitForCalf && !w.seek) {
         want = THREE.MathUtils.clamp(Marine.turnTo(P.yaw, Math.atan2(calf.x - w.x, calf.z - w.z)), -0.65, 0.65);
       }
       // Never into the shallows (this wins over everything else).
       want = this.shallowsTurn(w) ?? want;
-      w.turnRate += (want - w.turnRate) * Math.min(1, dt * 0.8);
+      w.turnRate += (want - w.turnRate) * Math.min(1, dt * 1.5);
       P.yaw += w.turnRate * dt;
-      const sp = MARINE.whaleSpeed * (follow ? THREE.MathUtils.clamp(homeDistance / 4, 0.25, 1.8) : waitForCalf ? 0.15 : 1);
+      const sp = MARINE.whaleSpeed * (follow ? THREE.MathUtils.clamp(homeDistance / 4, 0.25, 1.65) : waitForCalf && !w.seek ? 0.15 : 1);
       w.x += Math.sin(P.yaw) * sp * dt;
       w.z += Math.cos(P.yaw) * sp * dt;
       w.heading = P.yaw;
@@ -974,8 +999,12 @@ export class Marine {
       // Chest and flukes heave vertically. Fade the beat into a glide and
       // keep depth on the same spring so a breath can take over seamlessly.
       const beat = (1 - 0.8 * coast) * Math.sin(w.swimPhase + 0.45);
-      const depth = -MARINE.swimDepth + Math.sin(this.time * 0.3 + w.wanderSeed) * 0.22;
-      [P.y, w.vy] = spring(P.y, w.vy, depth + L * 0.024 * beat, dt, 3.6);
+      // Dive progressively offshore. Leave room for the fluke stroke above the bed.
+      const dive = THREE.MathUtils.smoothstep(radius / this.world.half, 0.8, 1.12);
+      const room = -this.bedAt(w.x, w.z) - WHALE_GIRTH * L - 1.3;
+      const depth = -Math.min(Math.max(MARINE.swimDepth, room),
+        MARINE.swimDepth + dive * (1.05 + 0.36 * Math.sin(this.time * 0.16 + w.wanderSeed)));
+      [P.y, w.vy] = spring(P.y, w.vy, depth + L * 0.024 * beat, dt, 2.6);
       const pitch = 90 - THREE.MathUtils.clamp(w.vy * 8, -4.5, 4.5);
       [P.pitch, w.vPitch] = spring(P.pitch, w.vPitch, pitch, dt, 4);
       P.roll += (-w.turnRate * 9 - P.roll) * Math.min(1, dt);
@@ -994,7 +1023,7 @@ export class Marine {
         w.nextRise = MARINE.riseEvery[0] + this.rng.next() * (MARINE.riseEvery[1] - MARINE.riseEvery[0]);
         // Prefer coming up where the player is looking.
         const near = Math.hypot(w.x - camTarget.x, w.z - camTarget.z) < 90;
-        if (near || this.rng.chance(0.4)) this.rise(w);
+        if ((near || this.rng.chance(0.4)) && this.canRise(w)) this.startRise(w);
       }
       w.nextSpout -= dt;
       if (w.state === 'swim' && !w.seek && w.nextSpout <= 0) {
