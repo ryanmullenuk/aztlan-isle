@@ -666,14 +666,14 @@ const waterFrag = /* glsl */ `
       specks *= 0.35 + 1.3 * smoothstep(0.3, 0.8, clumps);
       // The soft haze of a drift belongs to the rich water near the islands; out at sea only a few specks.
       lit += vec3(0.01, 0.2, 0.62) * stream * 0.3 * nearIsle;
-      lit += vec3(0.05, 0.5, 1.7) * stream * specks * 1.2;
+      lit += vec3(0.05, 0.5, 1.7) * stream * specks * 0.44;
       // Far off, the specks shrink below a pixel: their average light keeps the drifts visible.
       float farK = smoothstep(0.06, 0.3, fw * 5.5);
-      lit += vec3(0.02, 0.32, 1.05) * stream * farK * nearIsle * (0.35 + 0.65 * smoothstep(0.3, 0.8, clumps)) * 0.8;
+      lit += vec3(0.02, 0.32, 1.05) * stream * farK * nearIsle * (0.35 + 0.65 * smoothstep(0.3, 0.8, clumps)) * 0.42;
       // Lone sparks scattered through the shallows and channels.
       vec2 lp = p * 1.6 + vec2(t * 0.03, 0.0) + 5.0;
       float lone = plankton(lp, t * 1.3, fw * 1.6) * step(0.82, hsh(floor(lp) + 3.3));
-      lit += vec3(0.06, 0.55, 1.6) * lone * habitat * bioNight * 0.45;
+      lit += vec3(0.06, 0.55, 1.6) * lone * habitat * bioNight * 0.16;
       // Stirred water: the surf, swash and backwash light up where they churn.
       float churn = 0.4 + 0.6 * smoothstep(0.3, 0.75, vnoise(p * 1.4 + vec2(t * 0.25, -t * 0.18)));
       float stir = clamp(surfFoam * 0.8 + shore * 0.55 + backwash * 0.6, 0.0, 1.0) * inside;

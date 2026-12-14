@@ -123,6 +123,8 @@ const STAR_VS = /* glsl */ `
     float haze = smoothstep(-0.01, 0.3, up);
     float tw = sin(uTime * (1.7 + aPhase * 3.1) + aPhase * 41.0) * 0.5 + sin(uTime * (4.3 + aPhase * 2.3) + aPhase * 17.0) * 0.5;
     vA = uVis * haze * (0.34 + 1.9 * aMag) * (1.0 + tw * mix(0.45, 0.2, haze));
+    // The sea mirror uses a submerged camera. Keep the direct sky at full strength.
+    if (cameraPosition.y < 0.0) vA *= 0.24;
     vCol = aCol * mix(vec3(1.0, 0.8, 0.6), vec3(1.0), haze);
     gl_PointSize = uPx * (1.1 + 2.6 * aMag);
   }`;
