@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sampleRise, riseSiteOk, whaleDrop, clearOfWater, RISE_T, RISE_REACH } from '../src/entities/WhaleMotion';
+import { sampleBreach, BREACH_IMPACT, sampleRise, riseSiteOk, whaleDrop, clearOfWater, RISE_T, RISE_REACH } from '../src/entities/WhaleMotion';
 import { MARINE } from '../src/config';
 
 const Lmax = MARINE.whaleLength * 1.1;
@@ -72,4 +72,23 @@ test('rise sites: deep open sea only, never toward or near the shallows', () => 
   assert.ok(!ok(48, 0, 0), 'deep underneath but right beside the reef');
   // The run reaches this far, and it's all checked.
   assert.ok(!ok(45 + RISE_REACH * L * 0.5 + 6, 0, -Math.PI / 2));
+});
+
+test('adult breach rolls onto the flank, keeps the approved route and clears the seabed', () => {
+  for (const L of [MARINE.whaleLength * 0.9, Lmax]) {
+    for (const lean of [-8, 14]) {
+      const apex = sampleBreach(4, lean, L);
+      assert.ok(apex.y > whaleDrop(apex.pitch), 'whole body clears water');
+      assert.ok(apex.fin > 0.9);
+      const impact = sampleBreach(BREACH_IMPACT, lean, L);
+      assert.ok(Math.abs(impact.pitch - 90) < 3 && impact.roll * Math.sign(lean) > 75);
+      assert.ok(impact.y * L < 1.3 && impact.y > 0);
+      for (let t = 0; t <= RISE_T.end; t += 1 / 60) {
+        const k = sampleBreach(t, lean, L);
+        assert.equal(k.h, sampleRise(t, lean).h);
+        assert.ok((k.y - whaleDrop(k.pitch)) * L > MARINE.riseBed + 0.3, 'bottom clearance at ' + t);
+      }
+      assert.deepEqual(sampleBreach(RISE_T.end, lean, L), sampleRise(RISE_T.end, lean));
+    }
+  }
 });

@@ -8,7 +8,7 @@ import { RNG } from '../world/rng';
 import { World } from '../world/World';
 import { SEA_SURFACE, Water } from '../water/Water';
 import { Particles } from './Boats';
-import { poseWhale, sampleRise, riseSiteOk, RISE_T, RISE_REACH, WHALE_GIRTH, type WhaleDrive } from './WhaleMotion';
+import { poseWhale, sampleRise, sampleBreach, BREACH_IMPACT, riseSiteOk, RISE_T, RISE_REACH, WHALE_GIRTH, type WhaleDrive } from './WhaleMotion';
 import { createWhale, type WhaleRig } from './WhaleModel';
 import { CreatureAsset, CreatureRig, loadCreature } from './creatureAssets';
 
@@ -292,6 +292,7 @@ interface Whale {
   route: { x: number; z: number; r: number; a: number; dir: number };
   /** Cruising, breathing quietly at the surface, or coming right up for air (head and back out). */
   state: 'swim' | 'rise' | 'surface';
+  breach: boolean;
   /** Surfacing to breathe: start depth and pitch offset (eased out), time gliding at the surface, whether the flukes lift on the dive. */
   surf: { y0: number; p0: number; glide: number; fluke: boolean; pMax: number; pEnd: number };
   /** How far the pose is lowered to keep the body under while cruising, and raised to keep it off
@@ -453,7 +454,7 @@ export class Marine {
         root, rig, x: s.x, z: s.z, heading: 0, flapPhase: 0, turnLag: 0,
         track: { c: new THREE.Vector3(), ax: new THREE.Vector3(), lobeL: new THREE.Vector3(), lobeR: new THREE.Vector3(), ok: false },
         route: { x: s.x, z: s.z, r: 10 + this.rng.next() * 10, a, dir: this.rng.chance(0.5) ? 1 : -1 },
-        state: 'swim', surf: { y0: -MARINE.swimDepth, p0: 0, glide: 3, fluke: false, pMax: 116, pEnd: 105 }, sink: 0, sinkV: 0, vy: 0, vPitch: 0, lift: 0, liftV: 0, t: 0,
+        state: 'swim', breach: false, surf: { y0: -MARINE.swimDepth, p0: 0, glide: 3, fluke: false, pMax: 116, pEnd: 105 }, sink: 0, sinkV: 0, vy: 0, vPitch: 0, lift: 0, liftV: 0, t: 0,
         nextRise: MARINE.firstRise + k * 9 + this.rng.next() * 10, nextSpout: MARINE.firstSurface + k * 5 + this.rng.next() * 8, nextPrint: 1 + this.rng.next() * 3,
         lean: 12, from: { y: 0, pitch: 0, roll: 0 }, travelled: 0, seek: null, wantRise: false, length: L, flags: new Set(), glow, patch, foam,
         swimPhase: 0, pose: { y: -MARINE.swimDepth, pitch: 90, roll: 0, yaw: a }, turnRate: 0, wanderSeed: this.rng.next() * 100,
@@ -611,6 +612,8 @@ export class Marine {
   private startRise(w: Whale): void {
     const L = w.length, P = w.pose;
     w.state = 'rise';
+    // Alternate full rises for adults. Quiet breaths and calves stay low.
+    w.breach = !w.mother && !w.breach;
     w.t = 0;
     w.seek = null;
     w.wantRise = false;
@@ -1068,14 +1071,14 @@ export class Marine {
    * surface, heaving up a mound of water that pours off it; it blows; the back rolls up through the
    * surface with water sheeting off it; then it arches into a dive with the flukes lifting clear.
    * The sea moves all round it: a broken wake and bow wave where it meets the water, rings of
-   * waves spreading out, and a smooth footprint where it goes down. Only the head and the front of
-   * its back ever leave the water.
+   * waves spreading out, and a smooth footprint where it goes down. Adults can also roll clear of the sea and
+   * land on their flank along the same path.
    */
   private updateRise(w: Whale, dt: number): void {
     const L = w.length, P = w.pose, T = RISE_T, Ls = L / MARINE.whaleLength;
     w.t += dt;
     const t = w.t;
-    const k = sampleRise(t, w.lean);
+    const k = w.breach ? sampleBreach(t, w.lean, L) : sampleRise(t, w.lean);
     // Ease out of how it was swimming, and let any turn it was making die away.
     const ease = 1 - THREE.MathUtils.smoothstep(t, 0, 1.6);
     P.y = k.y * L + w.from.y * ease;
@@ -1149,7 +1152,9 @@ export class Marine {
     });
 
     // Leave broken foam along the wet flanks, with no outline attached to the body.
-    if (exposed && out) {
+    // Water can drain off the skin in flight, but the wake stays at the waterline.
+    const airborne = w.breach && cy - Math.abs(axis.y) * L * 0.5 > 0.09 * L;
+    if (exposed && out && !airborne) {
       const sm = (s0 + s1) / 2;
       this.surfaceWake(t, dt, cx + axis.x * sm * L, cz + axis.z * sm * L, fx, fz, halfW(sm), 1);
       const speed = Math.hypot(vc.x, vc.z);
@@ -1188,8 +1193,14 @@ export class Marine {
       }
     }
 
+    once('impact', w.breach && t >= BREACH_IMPACT, () => {
+      this.sfx('splash', cx, cz);
+      this.water.disturb(cx, cz, 1.65);
+      this.skirt(cx, cz, L * 0.1, 3, 48, P.yaw, 2.5, Ls);
+    });
+
     // The blow: a tall, bushy column of mist blasts out of the blowholes, then hangs and drifts.
-    if (t >= T.blow && t < T.blow + 0.9) {
+    if (!w.breach && t >= T.blow && t < T.blow + 0.9) {
       const bh = w.rig.blowhole.getWorldPosition(_bh);
       const by = Math.max(0.1, bh.y);
       once('blow', true, () => {
@@ -1201,7 +1212,7 @@ export class Marine {
     }
 
     // The back rolls under: the last of the water slides off and the sea closes over it.
-    once('backunder', out && t > T.blow + 1 && !exposed, () => {
+    once('backunder', !w.breach && out && t > T.blow + 1 && !exposed, () => {
       const bx = cx + axis.x * 0.1 * L, bz = cz + axis.z * 0.1 * L;
       this.water.disturb(bx, bz, 0.7);
       this.skirt(bx, bz, L * 0.12, 1.4 * Ls, 22, P.yaw, 1.8, Ls * 0.8);
