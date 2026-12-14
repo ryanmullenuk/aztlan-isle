@@ -401,7 +401,8 @@ function coping(b: GeoBuilder, x: number, y: number, z: number, w: number, d: nu
     for (let i = 1; i <= count; i++) {
       const right = (i === count ? 0.5 : (i + rng.range(-0.2, 0.2)) / count - 0.5) * length;
       const mid = (left + right) / 2;
-      const rise = h * rng.range(0.79, 1.11);
+      // Short tower caps support upgrade pieces at an exact height.
+      const rise = count === 1 ? h : h * rng.range(0.79, 1.11);
       const thickness = t * rng.range(0.94, 1.06);
       const size = right - left;
       const block = P.box(across ? size : thickness, rise, across ? thickness : size);
