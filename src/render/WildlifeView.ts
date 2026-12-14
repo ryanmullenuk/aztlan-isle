@@ -37,6 +37,7 @@ export class WildlifeView {
   tourRunning = false;
   private tourElapsed = 0;
   private subject: WildlifeSubject | null = null;
+  get watchingWhale(): boolean { return this.subject?.id.startsWith('whale-') ?? false; }
   private saved: { goal: CameraRig['goal']; cur: CameraRig['cur'] } | null = null;
   private overlay: HTMLDivElement;
   private label: HTMLElement;

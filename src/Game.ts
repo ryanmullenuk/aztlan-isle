@@ -1981,6 +1981,7 @@ export class Game {
 
   private onTap(x: number, y: number, preview?:THREE.Vector3): void {
     if (this.wildlifeView?.active) {
+      if (!this.wildlifeView.watchingWhale) return;
       const p = this.pickGround(x, y);
       if (!p || p.y <= 0.05) this.marine.tapWhale(this.ray.ray);
       return;
