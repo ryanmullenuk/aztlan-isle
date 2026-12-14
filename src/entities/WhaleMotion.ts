@@ -180,6 +180,8 @@ export interface WhaleDrive {
   twist: number;
   /** Seconds into an adult breach. Absent while swimming or breathing. */
   breachTime?: number;
+  /** Which flank lands first, retained even when the roll has stopped. */
+  rollSide?: number;
 }
 
 /** Amplitude (radians at stroke 1), phase lag and share of arch / turn bend of each tail joint, front to back. */
@@ -211,22 +213,30 @@ export function poseWhale(r: WhaleRig, d: WhaleDrive): void {
   const t = d.breachTime;
   const twist = THREE.MathUtils.clamp(d.twist / 100, -1, 1);
   const bend = t === undefined ? 0 : breachBend(t);
-  r.neck.rotation.set(-0.026 * S * Math.sin(ph + 0.5) - 0.13 * d.arch - 0.085 * bend, 0.24 * turn, 0.07 * twist);
-  r.head.rotation.set(-0.01 * S * Math.sin(ph + 0.3) - 0.07 * d.arch, 0.16 * turn, 0);
+  // Once rolled over, local sideways bends move the tail vertically. Let it
+  // hang in the water as the shoulders tip, then whip up after contact.
+  const side = d.rollSide ?? 1;
+  const smooth = THREE.MathUtils.smoothstep;
+  const catchWater = t === undefined ? 0 : side * (smooth(t, 4.05, 4.85) - smooth(t, 4.85, 5.48));
+  r.neck.rotation.set(-0.026 * S * Math.sin(ph + 0.5) - 0.13 * d.arch - 0.155 * bend, 0.24 * turn - 0.15 * catchWater, 0.11 * twist);
+  r.head.rotation.set(-0.01 * S * Math.sin(ph + 0.3) - 0.07 * d.arch - 0.05 * bend, 0.16 * turn - 0.065 * catchWater, 0);
   for (let i = 0; i < r.tail.length; i++) {
     const u = i / (r.tail.length - 1);
     const wave = t === undefined ? 0 : breachBend(t - 0.56 * u);
+    const local = t === undefined ? 0 : t - 0.38 * u;
+    const sweep = side * (0.43 * smooth(local, 3.9, 4.54) - 0.77 * smooth(local, 4.54, 5.14)
+      + 0.34 * smooth(local, 5.14, 6.12));
     // The tail resists the torso roll, then catches up as rotation eases.
     r.tail[i].rotation.set(
-      TAIL_AMP[i] * S * Math.sin(ph - TAIL_LAG[i]) + TAIL_ARCH[i] * (d.arch + 1.22 * wave),
-      -TAIL_YAW[i] * THREE.MathUtils.lerp(turn, lag, u),
-      0.012 * S * u * Math.sin(ph * 0.5 - TAIL_LAG[i]) - 0.055 * u * twist,
+      TAIL_AMP[i] * S * Math.sin(ph - TAIL_LAG[i]) + TAIL_ARCH[i] * (d.arch + 1.86 * wave),
+      TAIL_YAW[i] * (sweep - THREE.MathUtils.lerp(turn, lag, u)),
+      0.012 * S * u * Math.sin(ph * 0.5 - TAIL_LAG[i]) - 0.084 * u * twist,
     );
   }
   const fp = ph - 3.35;
   const follow = t === undefined ? 0 : breachBend(t - 0.72);
-  r.fluke.rotation.set(0.3 * S * Math.sin(fp) + 0.36 * follow, -0.06 * lag, 0);
-  const flex = 0.12 * S * Math.sin(fp - 0.9) - 0.18 * follow, chord = 0.05 * S * Math.sin(fp - 1.6);
+  r.fluke.rotation.set(0.3 * S * Math.sin(fp) + 0.47 * follow, -0.06 * lag, 0);
+  const flex = 0.12 * S * Math.sin(fp - 0.9) - 0.24 * follow, chord = 0.05 * S * Math.sin(fp - 1.6);
   r.lobeL.rotation.set(chord, 0, -flex);
   r.lobeR.rotation.set(chord, 0, flex);
   poseFlipper(r.finL, r.finRestL, 1, d, turn);
@@ -260,8 +270,8 @@ function poseFlipper(bones: THREE.Bone[], rest: THREE.Quaternion[], side: 1 | -1
       ? -0.72 * f + 0.1 * steer + 0.26 * d.flap * Math.sin(p + 1.2)
       : 0.12 * d.flap * Math.sin(p + 1.2) - 0.12 * drag;
     const raise = j === 0
-      ? 0.48 * f + 0.55 * beat + idle - 0.22 * steer - 0.23 * twist * f + 0.13 * drag
-      : 0.1 - j * 0.02 + 0.44 * beat + idle * 0.75 - 0.14 * twist * f + 0.24 * drag;
+      ? 0.48 * f + 0.55 * beat + idle - 0.22 * steer - 0.31 * twist * f + 0.19 * drag
+      : 0.1 - j * 0.02 + 0.44 * beat + idle * 0.75 - 0.18 * twist * f + 0.31 * drag;
     const feather = j === 0
       ? 0.4 * f + 0.22 * d.flap * Math.sin(p - 0.6) + 0.1 * steer
       : 0.12 * beat + 0.14 * drag + 0.09 * twist * f;

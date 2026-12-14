@@ -886,6 +886,7 @@ export class Marine {
     d.flap = flap;
     d.flapPhase = w.flapPhase + w.wanderSeed;
     d.twist = twist;
+    d.rollSide = Math.sign(w.lean);
     d.breachTime = w.state === 'rise' && w.breach ? w.t : undefined;
     poseWhale(w.rig, d);
   }

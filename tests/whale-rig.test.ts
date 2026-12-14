@@ -88,3 +88,15 @@ test('breach flex travels to the flukes even between strokes and the fins counte
   poseWhale(r, drive({ breachTime: 4.4, fin: 1, twist: -90 }));
   assert.ok(world(r.finTipR).y < world(r.finTipL).y - 0.05);
 });
+
+test('on either flank the tail hangs back before the shoulder lands and recoils afterwards', () => {
+  const r = createWhale(new THREE.MeshBasicMaterial());
+  for (const rollSide of [-1, 1]) {
+    poseWhale(r, drive({ breachTime: 4.8, rollSide }));
+    assert.ok(world(r.fluke).x * rollSide < -0.07);
+    poseWhale(r, drive({ breachTime: 5.5, rollSide }));
+    assert.ok(world(r.fluke).x * rollSide > 0.05);
+    poseWhale(r, drive({ breachTime: 7, rollSide }));
+    assert.ok(Math.abs(world(r.fluke).x) < 1e-6);
+  }
+});
