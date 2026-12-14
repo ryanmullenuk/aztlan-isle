@@ -48,16 +48,19 @@ export function withBuildingGround(model:THREE.BufferGeometry,b:Building,w:World
     const dz = sign * (u < nx ? -1 : 2 * (u - nx) / nz - 1);
     const patch = Math.sin(3 * a + phase) * .5 + Math.cos(7 * a - phase) * .3 + rng.range(-.2, .2);
     const corner = Math.abs(dx * dz) ** 5;
-    const width = .4 + .23 * patch;
+    // Foot traffic wears a wider, flatter strip of pale earth at the front.
+    const approach = dz === 1 ? 1 - THREE.MathUtils.smoothstep(Math.abs(dx * hw), .14, .72) : 0;
+    const width = .4 + .23 * patch + .26 * approach;
     for (const band of [0, 1, 2]) {
       const margin = band === 0 ? -Math.min(.19, hw * .4, hd * .4) : width * (band === 1 ? .45 : 1);
       const round = 1 - .075 * corner;
       const x = dx * (hw + margin) * round, z = dz * (hd + margin) * round;
       const open = valid(x, z, .03);
       clear.push(open);
-      positions.push(x, open ? height(x, z) + (band === 1 ? .012 + .01 * patch : 0) : 0, z);
+      positions.push(x, open ? height(x, z) + (band === 1 ? (.012 + .01 * patch) * (1 - approach) : 0) : 0, z);
       const c = band === 0 ? soil.clone().multiplyScalar(.64) :
         band === 1 ? soil.clone().lerp(dust, .5 + .4 * patch) : dust.clone().lerp(grass, .68 + .17 * patch);
+      c.lerp(dust, approach * (band === 2 ? .42 : .68));
       colours.push(c.r, c.g, c.b);
     }
   }
