@@ -483,8 +483,9 @@ export function contactTexture(): THREE.Texture {
   cv.width = cv.height = s;
   const g = cv.getContext('2d')!;
   const grd = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-  grd.addColorStop(0, 'rgba(20,30,40,0.55)');
-  grd.addColorStop(0.55, 'rgba(20,30,40,0.25)');
+  grd.addColorStop(0, 'rgba(29,35,26,0.67)');
+  grd.addColorStop(0.23, 'rgba(33,42,29,0.41)');
+  grd.addColorStop(0.57, 'rgba(42,49,33,0.19)');
   grd.addColorStop(1, 'rgba(20,30,40,0)');
   g.fillStyle = grd;
   g.fillRect(0, 0, s, s);
@@ -575,8 +576,8 @@ const _z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1);
  * below and inside, lit on the shoulders, the odd facet catching the sun on top), wrapped in
  * sprays of drooping leaves that break up its outline. Every level of detail lays out the same
  * sprays (each random number is always drawn), so nearer levels only add to the same shape:
- *   far  (lo)        - a coarse body under every fourth spray, with two broad leaves each
- *   mid  (FINE off)  - every spray with three leaves
+ *   far  (lo)        - a slightly fuller body under sparse broad sprays
+ *   mid  (FINE off)  - alternate sprays with three leaves on large jungle crowns
  *   near (FINE on)   - five leaves per spray, with twigs on exposed edges
  * `bare` leaves the sprays off (small masses seen from afar).
  */
@@ -588,7 +589,7 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
   // Widen the horizontal footprint independently of spray count. Distant
   // cores carry more of the silhouette as individual leaves disappear.
   const span = R * (canopy ? 1.17 : pal === LEAF.poplar ? 1.08 : 1.04);
-  const cr = R * (lo ? 0.97 : 0.87);
+  const cr = R * (lo ? 1.015 : canopy && !FINE.on ? .91 : .87);
   // (small masses are all but hidden by their leaves: a coarse body does)
   const core = P.sphere(cr, lo || R < 0.5 ? 0 : 1);
   const cp = core.getAttribute('position');
@@ -609,15 +610,15 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
       return n.y > 0.4 && j > 0.6 ? col.lerp(pal.sun, 0.4) : col;
     }),
     leaf: 1,
-    sway: sway0,
+    sway: lo ? 0 : sway0,
     ao: { y0: cy - R * 0.7, y1: cy + R * 0.4, min: 0.6 },
   }, M.t(cx, cy, cz));
   if (bare) return;
   const fine = FINE.on && !lo;
   const len = pal.len ?? 0.3, w = pal.w ?? 0.12;
   const full = Math.max(5, Math.round(R * R * (pal.density ?? 19)));
-  const step = lo ? 4 : 1;
-  const sz = lo ? 1.68 : fine ? 1.13 : 1.37;
+  const step = lo ? 7 : canopy && !fine ? 2 : 1;
+  const sz = lo ? 1.74 : fine ? 1.13 : canopy ? 1.46 : 1.37;
   for (let k = 0; k < full; k++) {
     // Spread over the top and sides (golden-angle spiral) with jitter; little goes underneath.
     const cph = THREE.MathUtils.clamp(0.96 - 1.5 * ((k + 0.5) / full) + rng.range(-0.08, 0.08), -0.6, 0.98);
@@ -661,7 +662,7 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
       let col = mix(tone, pal.sun, Math.max(0, up - 0.55) * 1.6 + Math.max(0, _ax.y) * 0.3);
       if (_d.y < -0.2) col = mix(col, shade, 0.35);
       col.multiplyScalar(bright);
-      b.add(leafOf(len * ls, w * ls * 1.12), { color: col, leaf: 1, sway }, _frame.compose(_lp, _q2.multiply(_q), _one));
+      b.add(leafOf(len * ls, w * ls * 1.12), { color: col, leaf: 1, sway: lo ? 0 : sway }, _frame.compose(_lp, _q2.multiply(_q), _one));
     }
     if (fine && k % 3 === 0 && cph < 0.55) {
       // The twig carrying the spray, running back into the crown.

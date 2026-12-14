@@ -1058,6 +1058,10 @@ export class Vegetation {
     // Encode in the unused range above normal blue tints (decoded by patchTreeStyle).
     if (p.id < this.baseCount && p.kind === 'broadleaf' && key !== 'stump') {
       const v = p.variant;
+      // Keep stands coherent, with individual trees ranging from olive to jade.
+      const warmth = .65 * Math.sin(.23 * p.x + .16 * p.z) + .35 * (2 * r - 1);
+      out.r *= 1 + .12 * warmth;
+      out.b *= 1 - .14 * warmth;
       const grove = Math.cos(p.x * .33 + p.z * .12) + Math.cos(p.z * .39 - p.x * .08)
         + .48 * Math.cos(p.x * .17 - p.z * .23);
       const edge = .27 * Math.sin(p.rot);
@@ -1556,6 +1560,7 @@ export class Vegetation {
 
     // LOD: swap to low-detail geometry and hide small plants in distant chunks.
     this.lodTimer -= realDt;
+    const sweep = this.lodTimer <= 0;
     if (this.lodTimer <= 0) {
       this.lodTimer = DETAIL_SECONDS;
       for (const [id, old] of this.previous) {
@@ -1594,12 +1599,62 @@ export class Vegetation {
     }
     this.blend.advance(this.lodTimer);
 
+    let changed = false;
     for (const [k, cm] of this.chunks) {
-      if (cm.dirty) this.writeChunk(cm, k.split('|')[0]);
+      if (!cm.dirty) continue;
+      this.writeChunk(cm, k.split('|')[0]);
+      changed = true;
     }
+    if (sweep || changed) this.overviewBatches(camPos.y - camTarget.y > Math.max(120, lodDist * 1.5), changed);
     if (this.fineDirty) this.writeFine();
     if (this.contactDirty) this.writeContact();
   }
+  private overview = new Map<BatchDef, THREE.InstancedMesh>();
+  private overhead = false;
+
+  /** At map scale most chunks are visible. Join their distant tree buffers
+   * by species, reusing the combined draw until a tree actually changes. */
+  private overviewBatches(active: boolean, changed: boolean): void {
+    if (!active && !this.overhead) return;
+    const rebuild = active && (changed || !this.overhead);
+    this.overhead = active;
+    for (const batch of this.overview.values()) batch.visible = active && batch.count > 0;
+    const groups = new Map<BatchDef, THREE.InstancedMesh[]>();
+    for (const cm of this.chunks.values()) {
+      if (!cm.far || cm.def.cull || !cm.def.lo) continue;
+      cm.far.visible = !active && cm.far.count > 0;
+      if (!rebuild || !cm.far.count) continue;
+      let group = groups.get(cm.def);
+      if (!group) groups.set(cm.def, group = []);
+      group.push(cm.far);
+    }
+    if (!rebuild) return;
+    for (const batch of this.overview.values()) { batch.visible = false; batch.count = 0; }
+    for (const [def, sources] of groups) {
+      const count = sources.reduce((n, mesh) => n + mesh.count, 0);
+      let batch = this.overview.get(def);
+      if (!batch || batch.instanceMatrix.count < count) {
+        if (batch) { batch.removeFromParent(); batch.dispose(); }
+        batch = new THREE.InstancedMesh(def.lo!, sources[0].material, count + 16);
+        batch.setColorAt(0, new THREE.Color());
+        batch.receiveShadow = true;
+        this.overview.set(def, batch);
+        this.group.add(batch);
+      }
+      let offset = 0;
+      for (const mesh of sources) {
+        batch.instanceMatrix.array.set(mesh.instanceMatrix.array.subarray(0, mesh.count * 16), offset * 16);
+        batch.instanceColor!.array.set(mesh.instanceColor!.array.subarray(0, mesh.count * 3), offset * 3);
+        offset += mesh.count;
+      }
+      batch.count = count;
+      batch.visible = true;
+      batch.instanceMatrix.needsUpdate = true;
+      batch.instanceColor!.needsUpdate = true;
+      batch.computeBoundingSphere();
+    }
+  }
+
   private growAcc = 0;
   private fadeFarSet = new Map<string, number>();
   private fadeFar(def: { key: string; cull: number }, far: number): void {
