@@ -686,7 +686,7 @@ export class Marine {
       const swell = sm(g / 0.8) * (1 - sm((g - (S.glide - 0.8)) / 0.8));
       P.y = SURF_Y + Math.sin(g * 1.3) * 0.05 * swell;
       P.pitch = 90 + Math.sin(g * 0.9) * 1.5 * swell;
-      stroke = 0.45;
+      stroke = 0.8 - 0.42 * sm(g / 0.85);
     } else {
       // Arch and slip under: the head goes down, the back rolls over in a hump and the tail stock
       // (and sometimes the flukes) lifts as the body tips, then levels out below.
@@ -699,7 +699,8 @@ export class Marine {
       P.y = tail + 0.5 * L * Math.cos(THREE.MathUtils.degToRad(P.pitch));
       arch = -0.7 * Math.sin(Math.min(1, u / 0.45) * Math.PI);
       // Flukes held still while raised, then a strong stroke to drive down.
-      stroke = S.fluke && u > 0.3 && u < 0.62 ? 0.25 : 1.1;
+      const hold = S.fluke ? sm((u - 0.19) / 0.12) * (1 - sm((u - 0.55) / 0.16)) : 0;
+      stroke = (0.38 + 0.72 * sm(u / 0.18)) * (1 - 0.8 * hold);
     }
     this.applyPose(w, w.x, P.y, w.z);
     // Flippers eased a little out from the flanks while it idles at the surface.
@@ -894,7 +895,9 @@ export class Marine {
    * degrees a second).
    */
   private animateBody(w: Whale, dt: number, strength: number, arch = 0, fin = 0, flap = 0, twist = 0): void {
-    w.swimPhase += dt * (1.6 + strength * 0.8);
+    // Shorter calves beat faster. Keep the same phase through every transition.
+    const cadence = w.mother ? 1.22 : 1;
+    w.swimPhase += dt * (1.6 + strength * 0.8) * cadence;
     w.turnLag += (w.turnRate - w.turnLag) * Math.min(1, dt * 1.2);
     const d = _drive;
     d.phase = w.swimPhase;
@@ -987,7 +990,12 @@ export class Marine {
       P.roll += (-w.turnRate * 40 - P.roll) * Math.min(1, dt);
       [P.y, w.vy] = spring(P.y, w.vy, -MARINE.swimDepth + Math.sin(this.time * 0.3 + w.wanderSeed) * 0.25, dt, 1.3);
       this.applyPose(w, w.x, P.y, w.z);
-      this.animateBody(w, dt, 1);
+      // A few driving beats followed by a glide. Spread the pectorals
+      // during the glide and work the tail harder when turning or pursuing.
+      const glide = THREE.MathUtils.smoothstep(Math.sin(this.time * 0.73 + w.wanderSeed), -0.25, 0.88);
+      const effort = THREE.MathUtils.clamp(Math.abs(w.turnRate) + sp / MARINE.whaleSpeed - 1, 0, 1);
+      const coast = glide * (1 - effort);
+      this.animateBody(w, dt, 1.04 + effort * 0.18 - 0.68 * coast, -0.09 * coast, 0.17 * coast);
       // Come up once it's out in open water (or give up if it can't find any in time).
       if (w.seek) {
         if (this.time > w.seek.until) w.seek = null;
