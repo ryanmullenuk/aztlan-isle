@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { OctopusArm } from './OctopusArms';
 import { View } from '../render/View';
 import { SEA_SURFACE } from '../water/Water';
 import { warmLoads, warmWith } from '../render/WarmUp';
@@ -117,7 +118,9 @@ export interface Octopus {
   weights: Record<OctoClip, number>;
   root: THREE.Object3D;
   mixer: THREE.AnimationMixer | null;
-  arms: { joint: THREE.Object3D; base: THREE.Quaternion; phase: number; distal: boolean }[];
+  arms: OctopusArm[];
+  hips?: THREE.Object3D;
+  crawlBlend: number;
   actions: Partial<Record<OctoClip, THREE.AnimationAction>>;
   /** The clip that leads what it is doing. */
   playing: OctoClip | null;
@@ -167,6 +170,9 @@ export class Octopuses {
     warmWith(new THREE.Mesh(this.inkGeo, this.inkMat));
   }
 
+  private hipInverse = new THREE.Matrix4();
+  private armBed = (x: number, z: number) => this.bed(x, z);
+
   /** The seabed under (x, z). */
   private bed(x: number, z: number): number {
     return Math.max(this.world.heightAt(x, z), -6.2);
@@ -197,7 +203,7 @@ export class Octopuses {
       vel: 0, course: 0, speed: 0, turn: 0, flee: 0, pitch: 0, roll: 0, lift: 0.02, vlift: 0, floor: this.bed(s.x, s.z),
       stroke: rnd(), gait: rnd(), surge: 1, idleRate: 1,
       weights: { Idle: 1, Swim: 0, 'Swim fast': 0, 'Swim backward': 0 },
-      root: new THREE.Group(), mixer: null, arms: [], actions: {}, playing: 'Idle',
+      root: new THREE.Group(), mixer: null, arms: [], crawlBlend: 0, actions: {}, playing: 'Idle',
     }));
     for (const o of this.list) { o.course = o.heading; o.root.rotation.order = 'YXZ'; }
   }
@@ -207,10 +213,10 @@ export class Octopuses {
     this.list.forEach((o, k) => {
       const body = cloneSkinned(scene);
       body.traverse((n) => {
-        const arm = /^(Left|Right)Arm([1-4])(Distal|Curl)$/.exec(n.name);
-        if (arm) {
-          const phase = Number(arm[2]) * 1.63 + (arm[1] === 'Left' ? 0 : 2.4);
-          o.arms.push({ joint: n, base: n.quaternion.clone(), phase, distal: arm[3] === 'Distal' });
+        const arm = /^(Left|Right)Arm([1-4])$/.exec(n.name);
+        if (arm && n.parent && n.children[0]?.children[0]?.children[0]?.children[0]) {
+          o.hips = n.parent;
+          o.arms.push(new OctopusArm(n, Number(arm[2]), arm[1] === 'Right'));
         }
         const m = n as THREE.SkinnedMesh;
         if (!m.isMesh) return;
@@ -421,8 +427,10 @@ export class Octopuses {
       const mix = STATE_MIX[state], fade = Math.min(1, dt * (state === 'dash' ? 9 : 3.5));
       for (const c of CLIPS) o.weights[c] += ((mix[c] ?? 0) - o.weights[c]) * fade;
       o.idleRate += ((state === 'crawl' ? 2.3 : 1) - o.idleRate) * Math.min(1, dt * 2);
+      o.crawlBlend += ((state === 'crawl' ? 1 : 0) - o.crawlBlend) * Math.min(1, dt * 7);
       if (o.mixer) {
         const seen = View.sees(o.x, o.y, o.z, 1) && View.dist2(o.x, o.y, o.z) < OCTOPUS.far * OCTOPUS.far;
+        if (!seen && o.root.visible) for (const arm of o.arms) arm.release();
         o.root.visible = seen;
         if (seen) {
           for (const c of CLIPS) {
@@ -434,16 +442,17 @@ export class Octopuses {
             else { const u = o.stroke + SQUEEZE_AT[c]; a.time = (u - Math.floor(u)) * a.getClip().duration; }
           }
           // Restore the sampled pose before mixing, even if an arm track is idle.
-          for (const arm of o.arms) arm.joint.quaternion.copy(arm.base);
+          for (const arm of o.arms) arm.restore();
           o.mixer.update(dt);
-          const jet = o.stroke * Math.PI * 2;
+          // Lower the shoulders within reach without moving the simulation.
+          o.root.children[0].position.y = -0.03 * o.crawlBlend;
+          if (o.hips && o.crawlBlend >= 0.001) {
+            o.hips.updateWorldMatrix(true, false);
+            this.hipInverse.copy(o.hips.matrixWorld).invert();
+          }
+          const swim = aloft * (1 - o.weights.Idle) * (1 - o.crawlBlend);
           for (const arm of o.arms) {
-            arm.base.copy(arm.joint.quaternion);
-            const delay = arm.distal ? 0 : 0.85;
-            const reach = Math.sin(rhythm + arm.phase - delay + 0.4 * breath);
-            const trail = Math.sin(jet - delay + 0.28 * arm.phase);
-            arm.joint.rotateX((arm.distal ? 0.10 : 0.22) * (reach * (1 - aloft) + trail * aloft));
-            arm.joint.rotateZ(0.08 * Math.sin(rhythm * 0.76 - delay + arm.phase));
+            arm.pose(this.hipInverse, o.gait, o.crawlBlend, o.stroke, swim, rhythm, this.armBed);
           }
         }
       }
