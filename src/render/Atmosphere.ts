@@ -47,7 +47,7 @@ export function mistSpots(world: World, max = MAX_MIST): MistSpot[] {
     const L = world.layer[i], river = !Number.isNaN(world.riverY[i]);
     let w = 0, on: MistSpot['on'] = 'land';
     if (river) {
-      w = 1.25;
+      w = 1.65;
       on = 'water';
     } else if (L <= 0) {
       on = 'water';
@@ -74,7 +74,7 @@ export function mistSpots(world: World, max = MAX_MIST): MistSpot[] {
         ring += top(x + Math.cos(a) * 9, z + Math.sin(a) * 9);
       }
       const hollow = THREE.MathUtils.clamp((ring / 8 - h0) / 1.2, 0, 1);
-      w = 0.3 + 0.9 * hollow + (L <= 2 ? 0.2 : 0) + 0.5 * world.swamp[i] + 0.15 * world.forest[i];
+      w = 0.3 + 0.9 * hollow + (L <= 2 ? 0.2 : 0) + 0.5 * world.swamp[i] + 0.47 * world.forest[i];
       if (w < 0.45) continue;
     } else continue;
     // Fit it: shrink until the ground under it is level enough, then float it clear of the highest point.
@@ -86,7 +86,7 @@ export function mistSpots(world: World, max = MAX_MIST): MistSpot[] {
         hi = Math.max(hi, top(x + Math.cos(a) * d, z + Math.sin(a) * d));
       }
       if (hi - h0 > 0.9) continue;
-      cand.push({ x, y: hi + (on === 'water' ? 0.3 : 0.4), z, r, burn: THREE.MathUtils.clamp(1.15 - w * 0.6 - jitter * 0.3, 0, 1), phase, on, w: w * (0.75 + 0.5 * jitter) });
+      cand.push({ x, y: hi + (on === 'water' ? 0.24 : 0.32), z, r, burn: THREE.MathUtils.clamp(1.15 - w * 0.6 - jitter * 0.3, 0, 1), phase, on, w: w * (0.75 + 0.5 * jitter) });
       break;
     }
   }
@@ -177,7 +177,7 @@ export class Mist {
           float cut = mix(1.05, 0.15, vK);
           float a = smoothstep(cut, cut + 0.4, body * 0.6 + edge * 0.6) * edge * vFace * (0.55 + 0.45 * vK);
           if (a < 0.004) discard;
-          gl_FragColor = vec4(uCol * (1.0 + uGlow * vGlow), a * 0.3);
+          gl_FragColor = vec4(uCol * (1.0 + uGlow * vGlow), a * (0.27 + 0.10 * vK));
         }`,
       transparent: true,
       depthWrite: false,

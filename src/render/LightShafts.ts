@@ -96,9 +96,11 @@ export class LightShafts {
         uniform vec3 uAxis;
         uniform float uK, uTime;
         varying vec2 vUv;
-        varying float vA;
+        varying float vA, vGap;
         void main() {
           vUv = uv;
+          // Offset the narrower stream of light for each gap in the canopy.
+          vGap = .5 + .21 * sin(aShape.z + .22 * sin(uTime * .32 + aShape.z));
           // Each shaft comes in at its own strength of light, and breathes slowly.
           float show = smoothstep(aShape.w, aShape.w + 0.25, uK);
           vec3 c = aBase + uAxis * (uv.y * aShape.x);
@@ -114,13 +116,16 @@ export class LightShafts {
       fragmentShader: /* glsl */ `
         uniform vec3 uCol;
         varying vec2 vUv;
-        varying float vA;
+        varying float vA, vGap;
         void main() {
           float across = 1.0 - abs(vUv.x - 0.5) * 2.0;
           across = across * across * (3.0 - 2.0 * across);
           // Out of nothing in the canopy, brightest part-way down, gone before it meets the ground.
           float along = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.5, 1.0, vUv.y));
-          gl_FragColor = vec4(uCol * across * along * vA, 1.0);
+          float slit = 1.0 - smoothstep(.025, .16, abs(vUv.x - vGap));
+          float split = 1.0 - smoothstep(.0, .09, abs(vUv.x - (1.0 - vGap)));
+          vec3 beam = uCol * (.76 + .87 * slit + .35 * split);
+          gl_FragColor = vec4(beam * across * along * vA, 1.0);
         }`,
       transparent: true,
       depthWrite: false,
@@ -149,6 +154,7 @@ export class LightShafts {
     u.uK.value = k;
     u.uTime.value = time;
     // The sun's own colour, deeper gold at golden hour; never bright enough to wash the trees out.
-    u.uCol.value.copy(ls.sunColor).multiplyScalar(0.2 + 0.16 * ls.golden + 0.15 * ls.mist);
+    u.uCol.value.copy(ls.sunColor).multiplyScalar(0.21 + 0.19 * ls.golden + 0.15 * ls.mist);
+    u.uCol.value.b *= .84;
   }
 }
