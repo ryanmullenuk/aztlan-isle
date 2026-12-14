@@ -238,6 +238,8 @@ interface Surf {
   crashAt: number;
   gap: number;
   churn: number;
+  mistDelay: number;
+  mistHeight: number;
 }
 
 /**
@@ -341,7 +343,7 @@ export class SeaStacks {
     const m = s.main;
     this.surf.push({
       site: s, px: m.x + s.sx * (m.r + 1), pz: m.z + s.sz * (m.r + 1), prev: 0, rising: false,
-      cool: rng.range(0, 3), crashAt: rng.range(0.03, 0.07), gap: rng.range(1.6, 3.4), churn: rng.next(),
+      cool: rng.range(0, 3), crashAt: rng.range(0.03, 0.07), gap: rng.range(1.6, 3.4), churn: rng.next(), mistDelay: 0, mistHeight: 0,
     });
   }
 
@@ -351,13 +353,18 @@ export class SeaStacks {
   update(dt: number, time: number, water: Water): void {
     if (dt <= 0) return;
     for (const u of this.surf) {
-      if (this.calm) continue;
+      if (this.calm) { u.mistDelay = 0; u.rising = false; continue; }
       u.cool -= dt;
       const m = u.site.main;
       // Only animated when near and on screen.
       if (View.dist2(m.x, 2, m.z) > SEA_STACKS.viewRange * SEA_STACKS.viewRange || !View.sees(m.x, SEA_SURFACE + m.top * 0.5, m.z, m.r + m.top)) {
         u.rising = false;
+        u.mistDelay = 0;
         continue;
+      }
+      if (u.mistDelay > 0) {
+        u.mistDelay -= dt;
+        if (u.mistDelay <= 0) this.breakMist(u.site, u.mistHeight);
       }
       // A crest has just arrived when the swell seaward of the stack stops rising.
       const h = water.waveHeight(u.px, u.pz, time);
@@ -395,7 +402,7 @@ export class SeaStacks {
     const R = m.r * 1.3;
     const H = Math.min(m.top + 3, SEA_STACKS.burstHeight * k);
     const up = Math.sqrt(2 * 7 * H);
-    for (let i = 0; i < Math.round(320 * k); i++) {
+    for (let i = 0; i < Math.round(260 * k); i++) {
       // Across the seaward face, strongest in the middle.
       const side = (Math.random() + Math.random() - 1) * 1.1;
       const face = Math.sqrt(Math.max(0, 1 - side * side * 0.6));
@@ -404,7 +411,7 @@ export class SeaStacks {
       // Fanned out wide across and over the face, some thrown back out to sea.
       const out = (Math.random() < 0.3 ? -0.6 : 0.4) + Math.random() * 1.6;
       const fan = 1.4 + k * 0.8;
-      this.spray.spawn(px, y + Math.random() * 0.4, pz, -ix * out * 0.9 + tx * side * fan + (Math.random() - 0.5) * 1.4, v, -iz * out * 0.9 + tz * side * fan + (Math.random() - 0.5) * 1.4, 1.2 + Math.random() * 1.0, 0.16 + Math.random() * 0.3, 0.08);
+      this.spray.spawn(px, y + Math.random() * 0.4, pz, -ix * out * 0.9 + tx * side * fan + (Math.random() - 0.5) * 1.4, v, -iz * out * 0.9 + tz * side * fan + (Math.random() - 0.5) * 1.4, 2 * v / 7 + 0.08, 0.10 + Math.random() * 0.24, 0.08);
     }
     // Heavy sheets of white water heaving up the face.
     for (let i = 0; i < Math.round(55 * k); i++) {
@@ -412,11 +419,9 @@ export class SeaStacks {
       const px = m.x + s.sx * R + tx * side * R, pz = m.z + s.sz * R + tz * side * R;
       this.sheet.spawn(px, y + 0.1, pz, tx * side * 1.2 + s.sx * Math.random() * 0.6 + (Math.random() - 0.5) * 0.5, up * (0.35 + Math.random() * 0.35), tz * side * 1.2 + s.sz * Math.random() * 0.6 + (Math.random() - 0.5) * 0.5, 1.1 + Math.random() * 0.6, 0.65 + Math.random() * 0.5, 0.5);
     }
-    // Fine mist hanging and drifting off the top of the burst.
-    for (let i = 0; i < Math.round(45 * k); i++) {
-      const side = (Math.random() - 0.5) * 2;
-      this.mist.spawn(m.x + s.sx * R + tx * side * R, y + H * (0.35 + Math.random() * 0.5), m.z + s.sz * R + tz * side * R, ix * 0.4 + (Math.random() - 0.5) * 0.5, 0.3 + Math.random() * 0.5, iz * 0.4 + (Math.random() - 0.5) * 0.5, 2.4 + Math.random() * 1.8, 1.2 + Math.random() * 1.2, 0.9);
-    }
+    // Wait for the sheet to climb before the fine mist blows off its crest.
+    u.mistDelay = 0.48 * up / 7;
+    u.mistHeight = H;
     // White water rushing round both sides of the foot and spreading out.
     const nf = Math.round(28 + 26 * k);
     for (let i = 0; i < nf; i++) {
@@ -441,6 +446,16 @@ export class SeaStacks {
         const a = Math.random() * Math.PI * 2;
         this.foam.spawn(r.x + Math.cos(a) * r.r, y, r.z + Math.sin(a) * r.r, Math.cos(a) * 0.4, 0.02, Math.sin(a) * 0.4, 1.4 + Math.random(), 0.35 + Math.random() * 0.25, 0.4);
       }
+    }
+  }
+
+  private breakMist(s: StackSite, H: number): void {
+    const m = s.main, R = m.r * 1.3;
+    const ix = -s.sx, iz = -s.sz, tx = -iz, tz = ix;
+    // Fine mist hanging and drifting off the top of the burst.
+    for (let i = 0; i < Math.round(32 * Math.min(1.6, H / SEA_STACKS.burstHeight)); i++) {
+      const side = (Math.random() - 0.5) * 2;
+      this.mist.spawn(m.x + s.sx * R + tx * side * R, SEA_SURFACE + H * (0.24 + Math.random() * 0.39), m.z + s.sz * R + tz * side * R, ix * 0.4 + (Math.random() - 0.5) * 0.5, 0.3 + Math.random() * 0.5, iz * 0.4 + (Math.random() - 0.5) * 0.5, 2.4 + Math.random() * 1.8, 0.7 + Math.random() * 1.05, 0.9);
     }
   }
 
