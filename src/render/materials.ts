@@ -100,6 +100,17 @@ function patchTreeStyle(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMate
     // uses flat face normals. Otherwise whole grazing facets turn into black bands.
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTreeEdgeNormal;')
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        #ifdef USE_INSTANCING_COLOR
+          // Restore normal bark tint and map leaf brightness to rose and blush.
+          if (instanceColor.b > 1.5) {
+            vColor.b -= 2.0 * color.b;
+            float lightness = smoothstep(0.025, 0.62, vColor.g);
+            vec3 bloom = mix(vec3(0.22, 0.018, 0.065), vec3(1.0, 0.42, 0.58), lightness);
+            bloom += vec3(0.0, 0.25, 0.15) * smoothstep(0.60, 0.95, vColor.g);
+            vColor.rgb = mix(vColor.rgb, bloom, aVeg.y);
+          }
+        #endif`)
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvTreeEdgeNormal = normalize(transformedNormal);');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTreeEdgeNormal;')

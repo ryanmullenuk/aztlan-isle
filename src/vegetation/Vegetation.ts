@@ -1036,7 +1036,15 @@ export class Vegetation {
     const h = Math.sin(p.id * 12.9898 + 78.233) * 43758.5453;
     const r = h - Math.floor(h);
     const v = 0.86 + r * 0.24;
-    return out.setRGB(v * (0.97 + r * 0.05), v, v * (0.95 + (1 - r) * 0.05));
+    out.setRGB(v * (0.97 + r * 0.05), v, v * (0.95 + (1 - r) * 0.05));
+    // Seeded rotation selects flowering crowns without consuming generation RNG.
+    // Encode in the unused range above normal blue tints (decoded by patchTreeStyle).
+    if (p.id < this.baseCount && p.kind === 'broadleaf' && key !== 'stump') {
+      const v = p.variant;
+      const share = v === 2 ? 0.30 : v === 0 || v === 1 || v === 4 || v === 6 ? 0.04 : 0;
+      if (p.rot < share * 2 * Math.PI) out.b += 2;
+    }
+    return out;
   }
 
   /** Upload a chunk, packing visible instances to the front so hidden ones cost nothing. */
