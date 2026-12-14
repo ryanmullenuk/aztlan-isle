@@ -153,17 +153,19 @@ function sharkMaterial(): THREE.MeshStandardMaterial {
         {
           // 0 at the head, 1 at the tail: each slice of the body follows the one ahead of it.
           float s = clamp((${NOSE.toFixed(2)} - position.z) / ${BODY_LEN.toFixed(2)}, 0.0, 1.2);
-          float wave = sin(iSwim.x - s * 4.2);
-          float sideways = iSwim.y * pow(s, 1.5) * wave - iSwim.y * 0.12 * (1.0 - s) * sin(iSwim.x + 0.8);
-          // Turning: the body curves round the turn, more toward the tail.
-          sideways += iSwim.z * s * s;
-          transformed.x += sideways;
-          // Each slice also turns to follow the wave, so fins and tail sweep with it.
-          float slope = iSwim.y * (1.5 * pow(max(s, 0.001), 0.5) * wave - pow(s, 1.5) * 4.2 * cos(iSwim.x - s * 4.2)) / ${BODY_LEN.toFixed(2)} + 2.0 * iSwim.z * s / ${BODY_LEN.toFixed(2)};
-          transformed.z += position.x * slope * 0.5;
+          // Flexible rear body, with the broad hammer leading a small counterstroke.
+          float phase = iSwim.x - s * 4.65;
+          float wave = sin(phase);
+          float drive = iSwim.y * wave + iSwim.z;
+          transformed.x += s * s * drive - 0.055 * iSwim.y * sin(iSwim.x + 0.8);
+          float slope = (2.0 * s * drive - 4.65 * s * s * iSwim.y * cos(phase)) / ${BODY_LEN.toFixed(2)};
+          transformed.z += position.x * slope;
+          // The outer pectorals trim slightly as the shark banks.
+          float wing = smoothstep(0.10, 0.30, abs(position.x)) * (1.0 - smoothstep(0.18, 0.32, position.z));
+          transformed.y += wing * (position.x * iSwim.z * 0.5 + 0.007 * wave);
         }`);
   };
-  mat.customProgramCacheKey = () => 'hammerhead-v5-natural-depth';
+  mat.customProgramCacheKey = () => 'hammerhead-v6-sculling';
   return underwater(mat, SEA_SURFACE);
 }
 
@@ -180,6 +182,7 @@ interface Shark {
   slot: number;
   /** Clock for its slow rise and fall through the water. */
   depthT: number;
+  pitch: number;
   /** Its way round obstacles (offset from the goal; NaN: boxed in), re-planned a few times a second. */
   plan?: number;
   planT?: number;
@@ -242,7 +245,7 @@ export class Sharks {
           if (this.clearWater(x, z, scale * 0.72) && this.sharks.every(o => Math.hypot(o.x-x, o.z-z) > (o.scale+scale)*0.72 + 0.15)) { placed = true; break; }
         }
         if (!placed) continue;
-        this.sharks.push({ x, y: this.swimY(x, z), z, heading: rng.range(0, Math.PI * 2), speed: 0.8, turn: 0, phase: rng.range(0, 6), scale, pod: this.pods.length - 1, slot: k, depthT: rng.range(0, 100) });
+        this.sharks.push({ x, y: this.swimY(x, z), z, heading: rng.range(0, Math.PI * 2), speed: 0.8, turn: 0, phase: rng.range(0, 6), scale, pod: this.pods.length - 1, slot: k, pitch: 0, depthT: rng.range(0, 100) });
       }
     }
     const geo = hammerheadGeometry();
@@ -435,9 +438,12 @@ export class Sharks {
       else s.speed *= Math.exp(-dt * 8);
       s.depthT += dt;
       const wander = Math.sin(s.depthT * 0.11 + s.slot * 1.7) * 0.7 + Math.sin(s.depthT * 0.043 + s.pod) * 0.3;
-      s.y += (this.swimY(s.x, s.z, wander) - s.y) * Math.min(1, dt * 0.5);
+      const dy = this.swimY(s.x, s.z, wander) - s.y;
+      s.y += dy * Math.min(1, dt * 0.5);
+      const pitch = THREE.MathUtils.clamp(-0.5 * dy / Math.max(0.6, s.speed), -0.14, 0.14);
+      s.pitch += (pitch - s.pitch) * Math.min(1, dt * 2.5);
       // Tail beats faster the harder it swims.
-      s.phase += dt * (2.2 + s.speed * 2.6);
+      s.phase += dt * (1.85 + s.speed * 2.3 + Math.abs(s.turn) * 0.62);
     }
   }
 
@@ -448,11 +454,13 @@ export class Sharks {
     for (const s of this.sharks) {
       if (!View.sees(s.x, s.y, s.z, s.scale)) continue;
       const bank = THREE.MathUtils.clamp(-s.turn * 0.19, -0.38, 0.38);
-      q.setFromEuler(attitude.set(0.035 * Math.sin(s.phase * 0.32), s.heading, bank, 'YXZ'));
+      q.setFromEuler(attitude.set(s.pitch, s.heading, bank, 'YXZ'));
       this.mesh.setMatrixAt(n, m.compose(p.set(s.x, s.y, s.z), q, sc.setScalar(s.scale)));
       // Let the tail pause between strokes while the hammer stays steady.
       arr[n * 3] = s.phase + 0.43 * Math.sin(s.phase * 0.42);
-      arr[n * 3 + 1] = 0.024 + 0.046 * Math.min(1, s.speed / 2) * (0.76 + 0.24 * Math.cos(s.phase * 0.42));
+      const effort = Math.min(1, s.speed * 0.48 + Math.abs(s.turn) * 0.35);
+      const glide = THREE.MathUtils.smoothstep(Math.sin(s.depthT * 1.16 + s.slot), 0.2, 0.95);
+      arr[n * 3 + 1] = (0.031 + 0.064 * effort) * (1 - glide * (1 - effort) * 0.78);
       // Bend into the turn (the tail swings out the other way).
       arr[n * 3 + 2] = THREE.MathUtils.clamp(-s.turn * 0.09, -0.12, 0.12);
       n++;
