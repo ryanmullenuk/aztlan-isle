@@ -99,3 +99,23 @@ test('only adults breach, displacing water twice on landing without a foam ring'
   assert.equal(calf.state, 'rise');
   assert.equal(calf.breach, false);
 });
+
+test('taps hit submerged whales from an angle and always request a breach', () => {
+  const world = new World(); generateIsland(world, WORLD.islandSeed); growIslets(world);
+  const marine = new Marine(world, { shared: { uDay: { value: 1 } }, disturb() {} } as any);
+  for (const [i, whale] of marine.whales.entries()) {
+    whale.x = 165 + 30 * i;
+    whale.z = 0;
+    whale.root.position.set(whale.x, -3, 0);
+    whale.breach = true;
+    const origin = new THREE.Vector3(whale.x, 4, -20);
+    const ray = new THREE.Ray(origin, whale.root.position.clone().sub(origin).normalize());
+    assert.ok(marine.tapWhale(ray));
+    assert.equal(whale.state, 'rise');
+    assert.equal(whale.breach, true);
+    whale.t = 3;
+    marine.tapWhale(ray);
+    assert.equal(whale.t, 3);
+  }
+  assert.equal(marine.tapWhale(new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0))), false);
+});

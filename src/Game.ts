@@ -1980,7 +1980,11 @@ export class Game {
   }
 
   private onTap(x: number, y: number, preview?:THREE.Vector3): void {
-    if (this.wildlifeView?.active) return;
+    if (this.wildlifeView?.active) {
+      const p = this.pickGround(x, y);
+      if (!p || p.y <= 0.05) this.marine.tapWhale(this.ray.ray);
+      return;
+    }
     // A belief bubble under the finger: pop it (before anything else is picked).
     if (!this.placing) {
       const b = this.beliefOrbs.pick(x, y, this.rig.camera, this.canvas.getBoundingClientRect());
@@ -2249,14 +2253,7 @@ export class Game {
       this.audio?.sfx('select', monkey.x, monkey.z);
       return;
     }
-    // Tap a whale to make it come up for air.
-    if (p && p.y <= 0.05) {
-      const w = this.marine.whaleNear(p.x, p.z, 4);
-      if (w) {
-        this.marine.rise(w);
-        return;
-      }
-    }
+    if ((!p || p.y <= 0.05) && this.marine.tapWhale(this.ray.ray)) return;
 
     if (this.selectedIslanders.size > 0) {
       const plant = p ? this.veg.findNearest(p.x, p.z, 2, q => this.veg.isChoppable(q) || this.veg.isMineable(q) || this.veg.hasFruit(q)) : null;

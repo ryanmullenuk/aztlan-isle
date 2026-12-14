@@ -268,6 +268,7 @@ interface Whale {
   seek: { x: number; z: number; until: number } | null;
   /** Tapped while busy: come up as soon as it can. */
   wantRise: boolean;
+  requestedJump?: boolean;
   length: number;
   mother?: Whale;
   flags: Set<string>;
@@ -565,8 +566,9 @@ export class Marine {
   private startRise(w: Whale): void {
     const L = w.length, P = w.pose;
     w.state = 'rise';
-    // Alternate full rises for adults. Quiet breaths and calves stay low.
-    w.breach = !w.mother && !w.breach;
+    // Natural rises alternate for adults. A tap always requests a breach.
+    w.breach = !!w.requestedJump || (!w.mother && !w.breach);
+    w.requestedJump = false;
     w.t = 0;
     w.seek = null;
     w.wantRise = false;
@@ -727,17 +729,24 @@ export class Marine {
     }
   }
 
-  /** Whale near a world point (for tap-to-rise). */
-  whaleNear(x: number, z: number, r = 4): Whale | null {
-    let best: Whale | null = null, bd = r;
+  /** Hit the submerged body along the viewing ray even at a low camera angle. */
+  tapWhale(ray: THREE.Ray): boolean {
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), hit = new THREE.Vector3();
+    let best: Whale | undefined, nearest = Infinity;
     for (const w of this.whales) {
-      const d = Math.hypot(w.x - x, w.z - z);
-      if (d < bd) {
-        bd = d;
-        best = w;
-      }
+      const axis = a.set(0, 0, 1).applyQuaternion(w.root.quaternion);
+      b.copy(w.root.position).addScaledVector(axis, 0.38 * w.length);
+      a.multiplyScalar(-0.42 * w.length).add(w.root.position);
+      if (ray.distanceSqToSegment(a, b, hit) > (0.17 * w.length) ** 2) continue;
+      const d = hit.distanceToSquared(ray.origin);
+      if (d < nearest) { nearest = d; best = w; }
     }
-    return best;
+    if (!best) return false;
+    if (best.state === 'rise' && best.breach) return true;
+    best.requestedJump = true;
+    if (best.state === 'swim') this.rise(best);
+    else best.wantRise = true;
+    return true;
   }
 
   /**
@@ -1012,7 +1021,10 @@ export class Marine {
       this.animateBody(w, dt, 1.04 + effort * 0.18 - 0.81 * coast, -0.09 * coast, 0.21 * coast, 0.12 + 0.12 * coast);
       // Come up once it's out in open water (or give up if it can't find any in time).
       if (w.seek) {
-        if (this.time > w.seek.until) w.seek = null;
+        if (this.time > w.seek.until) {
+          w.seek = null;
+          w.wantRise = !!w.requestedJump;
+        }
         else if (Math.floor(this.time * 3) !== Math.floor((this.time - dt) * 3) && this.canRise(w)) this.startRise(w);
       } else if (w.wantRise) {
         w.wantRise = false;
