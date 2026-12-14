@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { styleGull } from './gullModel';
 import { warmLoads } from '../render/WarmUp';
 
 /**
@@ -51,6 +52,7 @@ export function loadCreature(name: CreatureName): Promise<CreatureAsset> {
   if (!p) {
     const url = typeof document === 'undefined' ? `models/creatures/${name}.glb` : new URL(`models/creatures/${name}.glb`, document.baseURI).href;
     p = loader.loadAsync(url).then((gltf) => {
+      if (name === 'gull') styleGull(gltf.scene);
       gltf.scene.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(gltf.scene);
       const asset: CreatureAsset = { name, scene: gltf.scene, clips: gltf.animations, box, length: Math.max(1e-3, box.max.z - box.min.z) };
