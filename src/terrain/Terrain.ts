@@ -27,7 +27,7 @@ const C = {
   grass: col(COLORS.grass),
   grassBright: col(COLORS.grassBright),
   olive: col(COLORS.grassOlive),
-  jungleFloor: col(0x4d6a2e),
+  jungleFloor: col(0x345d29),
   earth: col(0x9a7a4a),
   rock: col(COLORS.rock),
   rockLight: col(COLORS.rockLight),
@@ -417,12 +417,12 @@ export class Terrain {
     const forest = w.sampleFieldCubic(w.forest, qx, qz);
     const rocky = w.sampleFieldCubic(w.rocky, qx, qz);
     // Grass: lime to yellow-green in the sun, olive in dips and on terrace faces.
-    tmpB.copy(C.grass).lerp(C.grassBright, clamp(0.5 + nz1 * 0.6 + nz2 * 0.2, 0, 1));
+    tmpB.copy(C.grass).lerp(C.grassBright, clamp(0.48 + nz1 * 0.77 + nz2 * 0.29, 0, 1));
     out.copy(tmpB).lerp(C.olive, clamp((1 - flat) * 0.3 + Math.max(0, -nz1) * 0.25, 0, 1));
     // Island types: grass dulled with ash on a volcanic island, deep and lush in the jungle.
     if (w.islandType === 'volcanic') out.lerp(C.ashGrass, 0.6 + Math.max(0, nz1) * 0.25);
     else if (w.islandType === 'jungle') out.lerp(C.jungleFloor, 0.22);
-    out.lerp(C.jungleFloor, clamp(forest * 0.6 * (0.6 + flat * 0.4), 0, 1));
+    out.lerp(C.jungleFloor, clamp(forest * 0.74 * (0.6 + flat * 0.4), 0, 1));
     out.lerp(C.earth, (1 - flat) * 0.28);
     // Sand: wet at the waterline, cream to pale gold above.
     let lowSand = 1 - smoothstep(0.35, 0.9, y);
