@@ -7,7 +7,7 @@ import { World } from '../world/World';
 import type { Dog, Dogs } from './Dogs';
 import { Islander } from './Islander';
 import {
-  JAG_DIMS, JAG_EAR, QuadKeys, QuadMeshes, blankPose, drawQuad, envelope, idleHash, jaguarBodyHalves, jaguarEar, jaguarHead, jaguarJaw, jaguarNeck, jaguarTail, legParts, smooth, stepGait,
+  JAG_DIMS, JAG_EAR, QuadDyn, QuadKeys, QuadMeshes, blankPose, drawQuad, envelope, idleHash, jaguarBodyHalves, jaguarEar, jaguarHead, jaguarJaw, jaguarNeck, jaguarTail, legParts, smooth, stepGait,
 } from './quadRig';
 import { steer, turnTo } from './steer';
 
@@ -550,6 +550,7 @@ export class Jaguars {
   // ---------------- Drawing ----------------
 
   private pose = blankPose();
+  private motion = new WeakMap<Jaguar, { dyn: QuadDyn; x: number; z: number; speed: number }>();
   private keys: QuadKeys = {
     F: 'jag_F', R: 'jag_R', neck: 'jag_neck', head: 'jag_head', jaw: 'jag_jaw', ear: 'jag_ear', earPos: JAG_EAR.pos, earRest: JAG_EAR.rest,
     tail: ['jag_tail0', 'jag_tail1', 'jag_tail2'], legUF: 'jag_legUF', legLF: 'jag_legLF', pawF: 'jag_pawF', legUH: 'jag_legUH', legLH: 'jag_legLH', pawH: 'jag_pawH',
@@ -560,14 +561,35 @@ export class Jaguars {
     m.begin();
     const p = this.pose;
     for (const j of this.list) {
-      if (!View.sees(j.x, j.y + 0.2, j.z, 0.7)) continue;
-      const spd = j.speed;
-      j.gait = stepGait(j.gait, spd, dt, JAG_DIMS, j.scale);
+      let motion = this.motion.get(j);
+      if (!View.sees(j.x, j.y + 0.2, j.z, 0.7)) {
+        if (motion) motion.dyn.ready = false;
+        continue;
+      }
+      if (!motion) {
+        motion = { dyn: new QuadDyn(), x: j.x, z: j.z, speed: j.speed };
+        this.motion.set(j, motion);
+      }
+      if (!motion.dyn.ready) {
+        motion.speed = j.speed;
+        j.prevHeading = j.heading;
+        j.turn = 0;
+      } else if (dt > 0) {
+        // Measure actual travel so blocked paws settle and a retreat matches its path.
+        const travel = Math.hypot(j.x - motion.x, j.z - motion.z);
+        motion.speed = Math.min(travel / dt, Math.max(JAGUARS.chargeSpeed, JAGUARS.retreatSpeed));
+      }
+      motion.x = j.x;
+      motion.z = j.z;
+      const spd = motion.speed;
       let dh = j.heading - j.prevHeading;
       while (dh > Math.PI) dh -= Math.PI * 2;
       while (dh < -Math.PI) dh += Math.PI * 2;
       j.prevHeading = j.heading;
       if (dt > 0) j.turn += (THREE.MathUtils.clamp(dh / dt, -4, 4) - j.turn) * Math.min(1, dt * 6);
+      p.dt = dt;
+      p.yaw = j.turn * (1 - j.lie) * (1 - j.flat);
+      j.gait = stepGait(j.gait, spd, dt, JAG_DIMS, j.scale, p.yaw);
       const t = j.phase;
       const G = j.gait * Math.PI * 2;
       const run = smooth(1.6, 2.6, spd);
@@ -588,7 +610,8 @@ export class Jaguars {
       p.crouch = j.crouch;
       p.lunge = j.lunge;
       p.limp = 0;
-      p.wiggle = 0;
+      const pad = smooth(0.04, 0.5, spd) * (1 - run) * (1 - j.lie) * (1 - j.flat);
+      p.wiggle = 0.035 * pad * Math.sin(G - 0.6);
       p.bob = 0;
       // Snarling: back hunched a little; stalking: long and level.
       p.spine = j.state === 'confront' ? 0.08 : 0;
@@ -647,7 +670,8 @@ export class Jaguars {
       }
       p.neck = neck;
       p.headPitch = hp;
-      p.headYaw = hy;
+      // Look into bends while keeping the stalking gaze steady.
+      p.headYaw = hy + THREE.MathUtils.clamp(p.yaw * 0.09, -0.26, 0.26) * (1 - stalk);
       p.headRoll = j.lie > 0.8 ? Math.sin(t * 0.23 + j.id) * 0.12 : 0;
       p.jaw = Math.min(1, jaw);
       p.earL = ears + this.flick(t, j.id, 0) * -0.6;
@@ -681,7 +705,7 @@ export class Jaguars {
       p.tailY[0] = THREE.MathUtils.lerp(amp * Math.sin(ph), 0.55, lie);
       p.tailY[1] = THREE.MathUtils.lerp(amp * Math.sin(ph - 0.9), 0.45, lie);
       p.tailY[2] = THREE.MathUtils.lerp(amp * Math.sin(ph - 1.8), 0.45 + Math.sin(t * 0.8) * 0.25, lie) + tipYaw;
-      drawQuad(m, this.keys, JAG_DIMS, p, j.color, JAG_HEAD_SCALE, j.color.r < 0.3 ? JAG_MARK_BLACK : JAG_MARK);
+      drawQuad(m, this.keys, JAG_DIMS, p, j.color, JAG_HEAD_SCALE, j.color.r < 0.3 ? JAG_MARK_BLACK : JAG_MARK, motion.dyn);
     }
     m.end();
   }

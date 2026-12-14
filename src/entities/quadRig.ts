@@ -114,6 +114,7 @@ export const JAG_DIMS: QuadDims = {
   neck: [0, 0.03, 0.2], neckLen: 0.1, neckPitch: -0.35, jaw: [-0.022, 0.035], tail: [0, 0.03, -0.27], tailLen: [0.16, 0.15, 0.14],
   segF: [0.42, 0.4, 0.2], segH: [0.44, 0.44, 0.26], r: 0.03, stride: 0.36, gallopK: 2.2, trotV: [1.25, 1.5], gallopV: [1.8, 2.4],
   crouchDrop: 0.42, lieY: 0.5, pawF: -0.2, pawH: -0.08, clear: 0.17,
+  turnR: 0.18, slowStride: 0.72, flexK: 0.32, swayK: 0.045,
 };
 
 /** Gait phase offsets per leg (LF, RF, LH, RH): lateral-sequence walk, diagonal trot, transverse gallop. */
