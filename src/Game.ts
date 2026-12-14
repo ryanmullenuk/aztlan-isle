@@ -3885,7 +3885,7 @@ export class Game {
     this.buildings.camPos.copy(this.rig.camera.position);
     this.buildings.lodDist = RENDER.presets[this.preset].lodDist;
     this.buildings.dayTime = this.time.t;
-    this.buildings.update(dt, t, ls.night, this.time.seasonIndex, this.raining, this.rig.target);
+    this.buildings.update(dt, t, ls.night, this.time.seasonIndex, this.raining, this.rig.target, realDt);
     this.updateSettlers(dt);
     this.updateIntroCamera(realDt);
     this.eco.update(dt);

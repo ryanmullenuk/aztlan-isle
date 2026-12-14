@@ -1,3 +1,5 @@
+import { DetailBlend, DETAIL_SECONDS } from '../render/DetailBlend';
+import { View } from '../render/View';
 import { TRADE_WIND } from '../render/wind';
 import { busyEntrance, withBuildingGround } from './BuildingGround';
 import { buildingOperational, buildingSafe } from './BuildingCondition';
@@ -619,6 +621,9 @@ export class BuildingSystem {
   private spotTimer = 0;
   private cropGeos = new Map<string, THREE.BufferGeometry>();
   private lodTimer = 0;
+  private detail = new DetailBlend();
+  private lodReady = false;
+  private departing = new Map<Building, THREE.Mesh>();
   /** Camera position and the preset's detail distance (set by the game each frame). */
   readonly camPos = new THREE.Vector3(0, 1e4, 0);
   lodDist = 60;
@@ -1662,6 +1667,16 @@ export class BuildingSystem {
       const d = this.camPos.distanceTo(b.group.position);
       const far = phased(b) && !b.complete ? false : b.lodFar ? d > leave : d > enter;
       if (far === b.lodFar) continue;
+      // Keep the previous shell only while it contributes pixels. Window lights,
+      // doors and props stay on the original parent and are drawn just once.
+      if (this.lodReady && b.complete && !b.upgrading && !b.ruined && b.finished.visible &&
+          this.departing.size < 24 && View.sees(b.x, b.y, b.z, Math.max(b.w, b.d))) {
+        const shell = new THREE.Mesh(b.finished.geometry, this.detail.material(buildingMaterial(), 'out'));
+        shell.receiveShadow = true;
+        b.finished.add(shell);
+        b.finished.material = this.detail.material(buildingMaterial(), 'in');
+        this.departing.set(b, shell);
+      }
       b.lodFar = far;
       b.finished.geometry = far ? modelLo(b.finishedHi) : b.finishedHi;
       // Far away a building's pools still shine, but its fountains are too fine to see.
@@ -1965,12 +1980,27 @@ export class BuildingSystem {
     }
   }
 
-  update(dt: number, time: number, night: number, seasonIndex: number, raining: boolean, camTarget: THREE.Vector3): void {
+  update(dt: number, time: number, night: number, seasonIndex: number, raining: boolean, camTarget: THREE.Vector3, realDt = dt): void {
     this.refreshDoorways();
+    this.lodTimer -= realDt;
+    const sweep = this.lodTimer <= 0;
+    for (const [b, shell] of this.departing) {
+      if (!sweep && shell.parent === b.finished && !b.upgrading && !b.ruined &&
+          (b.lodFar ? b.finishedHi === shell.geometry : b.finishedHi === b.finished.geometry)) continue;
+      shell.removeFromParent();
+      b.finished.material = buildingMaterial();
+      this.departing.delete(b);
+    }
+    if (sweep) {
+      this.lodTimer = DETAIL_SECONDS;
+      this.updateLod();
+      this.lodReady = true;
+    }
+    this.detail.advance(this.lodTimer);
     const settled = (b: Building) => b.complete && !b.upgrading && !b.ruined && !b.repairing && b.fire <= 0 && b.scaffoldSink <= 0 && b.drop <= 0 && b.finished.visible && b.group.visible;
     if (this.batching) {
       this.shadows.sync(this.list, settled);
-      this.far.sync(this.list, (b) => b.lodFar && settled(b));
+      this.far.sync(this.list, (b) => b.lodFar && !this.departing.has(b) && settled(b));
     }
     this.demolitions = this.demolitions.filter(effect => !effect.update(dt));
     // Night lights: each building comes on at its own moment as dusk deepens, and goes dark at dawn.
@@ -1997,10 +2027,7 @@ export class BuildingSystem {
         this.onRevealed(b);
       }
     }
-    this.lodTimer -= dt;
-    if (this.lodTimer <= 0) {
-      this.lodTimer = 0.25;
-      this.updateLod();
+    if (sweep) {
       // A building whose condition has changed (damaged, or repaired) is redrawn: one at a time, so a
       // storm that harms a whole street never stalls a frame.
       const worn = this.list.find((b) => b.finished && b.finishedHi && b.complete && wearOf(b) !== b.wear)
