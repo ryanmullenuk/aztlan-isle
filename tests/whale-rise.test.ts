@@ -78,11 +78,14 @@ test('adult breach rolls onto the flank, keeps the approved route and clears the
   for (const L of [MARINE.whaleLength * 0.9, Lmax]) {
     for (const lean of [-8, 14]) {
       const apex = sampleBreach(4, lean, L);
-      assert.ok(apex.y > whaleDrop(apex.pitch), 'whole body clears water');
+      assert.ok(apex.pitch < 18 && apex.y > 0.24, 'steep launch');
+      assert.ok(apex.y < 0.5 * Math.cos(apex.pitch * Math.PI / 180), 'tail stays in the sea');
       assert.ok(apex.fin > 0.9);
       const impact = sampleBreach(BREACH_IMPACT, lean, L);
       assert.ok(Math.abs(impact.pitch - 90) < 3 && impact.roll * Math.sign(lean) > 75);
-      assert.ok(impact.y * L < 1.3 && impact.y > 0);
+      assert.ok(impact.y * L < 1.4 && impact.y > 0);
+      const flick = sampleBreach(BREACH_IMPACT + 0.5, lean, L);
+      assert.ok(flick.y - 0.5 * Math.cos(flick.pitch * Math.PI / 180) > 0.12, 'tail lifts after impact');
       for (let t = 0; t <= RISE_T.end; t += 1 / 60) {
         const k = sampleBreach(t, lean, L);
         assert.equal(k.h, sampleRise(t, lean).h);

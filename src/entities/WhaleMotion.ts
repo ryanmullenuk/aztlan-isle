@@ -93,35 +93,34 @@ export function sampleRise(t: number, lean = 12): RisePose {
   return { y: (value('y') + lift) * sizeScale, h: value('h') * RISE_TRAVEL_SCALE, pitch: 90 + angle * pitchScale, roll: value('roll'), fin: value('fin'), arch: value('arch'), stroke: value('stroke') };
 }
 
-/** Seconds either side of the apex under gravity. The powered ascent and
- * submerged braking each take the same interval, matching velocity at contact. */
-const APEX = 4;
-const AIR = 0.84;
-export const BREACH_IMPACT = APEX + AIR;
+/** The shoulder meets the surface as the body passes through level. */
+export const BREACH_IMPACT = 5;
 
 export function sampleBreach(t: number, lean: number, length: number): RisePose {
   const k = sampleRise(t, lean);
-  // Keep the checked horizontal track and the original entry and exit velocities.
   const smooth = THREE.MathUtils.smoothstep;
-  const mix = smooth(t, 1.2, APEX - 2 * AIR) * (1 - smooth(t, APEX + 2 * AIR, 7.7));
+  // Keep the surveyed track. Rejoin after the normal rise's separate fluke display.
+  const mix = smooth(t, 1.2, 2.45) * (1 - smooth(t, 10.8, 13.2));
   if (!mix) return k;
-  const d = Math.abs(t - APEX);
-  const base = -2.25;
-  const height = d <= AIR
-    ? base + 9.81 * (AIR * AIR - 0.5 * d * d)
-    : base + 4.905 * Math.max(0, 2 * AIR - d) ** 2;
-  const launch = smooth(t, 2.24, 3.38);
-  const turn = smooth(t, 3.18, BREACH_IMPACT);
-  const roll = smooth(t, 3.12, BREACH_IMPACT) * (1 - smooth(t, 5.08, 6.42));
-  const spread = smooth(t, 2.88, 3.78) * (1 - smooth(t, 4.62, 5.41));
-  const drive = smooth(t, 1.64, 2.6) * (1 - smooth(t, 2.9, 3.54));
+
+  // Lift and pitch together so the flukes stay submerged and clear of the bed.
+  // The head starts tipping before the torso drops. Carry that rotation through
+  // contact to lift the tail while the shoulders sink into the foam.
+  const lift = smooth(t, 2.45, 4);
+  const tip = smooth(t, 4, 5.48);
+  const settle = smooth(t, 4.25, 5.77);
+  const recover = smooth(t, 5.49, 7.24);
+  const roll = smooth(t, 3.68, 5.14) * (1 - smooth(t, 6, 7.72));
+  const spread = smooth(t, 3.16, 4.14) * (1 - smooth(t, 4.86, 5.66));
+  const drive = smooth(t, 1.64, 2.6) * (1 - smooth(t, 2.9, 3.72));
   const blend = THREE.MathUtils.lerp;
-  k.y = blend(k.y, height / length, mix);
-  k.pitch = blend(k.pitch, 90 - 49 * launch * (1 - turn), mix);
-  k.roll = blend(k.roll, Math.sign(lean) * 83 * roll, mix);
+  const height = blend(-2.25 / length, 0.265, lift) - 0.33 * settle - 0.185 * recover;
+  k.y = blend(k.y, height, mix);
+  k.pitch = blend(k.pitch, 90 - 76 * lift + 103 * tip - 27 * recover, mix);
+  k.roll = blend(k.roll, Math.sign(lean) * 86 * roll, mix);
   k.fin = blend(k.fin, 0.08 + 0.9 * spread, mix);
-  k.arch = blend(k.arch, 0.19 * drive - 0.46 * turn * spread, mix);
-  k.stroke = blend(k.stroke, 1 + drive - 0.88 * spread, mix);
+  k.arch = blend(k.arch, 0.22 * drive + 0.55 * spread - 0.48 * (tip - recover), mix);
+  k.stroke = blend(k.stroke, 1 + drive - 0.9 * (lift - recover), mix);
   return k;
 }
 
