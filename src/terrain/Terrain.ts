@@ -641,13 +641,12 @@ export class Terrain {
         float vn2(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(th21(i), th21(i + vec2(1.0, 0.0)), f.x), mix(th21(i + vec2(0.0, 1.0)), th21(i + vec2(1.0, 1.0)), f.x), f.y); }
         float caustic(vec2 p, float t){
-          vec2 q = p * 0.75;
-          float c = 0.0;
-          for (int i = 0; i < 3; i++) {
-            q += vec2(sin(q.y * 1.3 + t * 0.8), cos(q.x * 1.2 - t * 0.6)) * 0.55;
-            c += abs(sin(q.x * 1.9) * cos(q.y * 1.7));
-          }
-          return pow(clamp(c / 3.0, 0.0, 1.0), 6.0) * 2.4;
+          // Intersect two refracted wave trains. Narrow ribbons meet at bright knots.
+          vec2 q = p * 2.35;
+          q += sin(q.yx * vec2(0.81, 0.73) + vec2(t * 0.67, -t * 0.51)) * 0.83;
+          vec2 ridge = abs(sin(q + sin(q.yx * 1.42 - t * 0.34) * 0.36));
+          vec2 lines = 1.0 - smoothstep(vec2(0.01), vec2(0.25), ridge);
+          return (lines.x + lines.y + lines.x * lines.y) * 0.64;
         }
         vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
         /** Irregular flagstones: returns distance to the nearest stone edge (xy) and a per-stone id hash (z). */
@@ -930,9 +929,14 @@ export class Terrain {
             tPuddle = pud;
           }
           // Caustics dancing on the shallow seabed.
+          float resolveLight = 1.0 - smoothstep(0.07, 0.23, length(fwidth(vWPos.xz)));
           if (vWPos.y < 0.02) {
             float depth = -vWPos.y;
-            float c = caustic(vWPos.xz, uTime) * exp(-depth * 0.7) * smoothstep(0.0, 0.25, depth) * uCaustic;
+            float c = 0.0;
+            if (resolveLight * uCaustic > 0.01 && depth < 4.0) {
+              c = caustic(vWPos.xz, uTime) * exp(-depth * 0.65) * smoothstep(0.0, 0.25, depth)
+                * resolveLight * uCaustic * (1.0 - 0.85 * uStorm) * (1.0 - smoothstep(2.8, 4.0, depth));
+            }
             diffuseColor.rgb += vec3(0.85, 1.0, 0.95) * c * 0.45;
             // Light is absorbed with depth: the seabed fades to deep navy-teal, so deep water reads as
             // dark open ocean and seabed terraces vanish below a couple of metres.

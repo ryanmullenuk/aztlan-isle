@@ -3801,6 +3801,7 @@ export class Game {
     this.water.update(realDt, t);
     this.coastRocks.update(realDt, t, this.water);
     this.seaStacks.update(realDt, t, this.water);
+    this.terrain.uniforms.uCaustic.value = ls.day * (this.preset === 'low' ? 0.55 : 1);
     this.terrain.update(t);
 
     FX.uTime.value = t;
