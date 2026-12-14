@@ -74,9 +74,11 @@ test('only adults breach, displacing water twice on landing without a foam ring'
   assert.ok(adult.breach);
   const fans: boolean[] = [];
   const launch: number[] = [];
+  let highJets = 0;
   const spray = m.white.spawn.bind(m.white);
   m.white.spawn = (...args: number[]) => {
     if (!fans.length && args[4] > 4 && args[1] < 0.2) launch.push(adult.t);
+    if (!fans.length && args[4] >= 6 && args[1] < 0.2 && args[7] >= 1) highJets++;
     spray(...args);
   };
   const impact = m.impactFan.bind(m);
@@ -85,6 +87,7 @@ test('only adults breach, displacing water twice on landing without a foam ring'
   assert.equal(adult.state, 'swim');
   assert.ok(adult.flags.has('flukeup') && adult.flags.has('flukedown'));
   assert.deepEqual(events, [], 'no radial shader waves during the breach');
+  assert.ok(highJets >= 44, 'broad jets lift clear of the water before landing');
   assert.ok(launch.length >= 44 && launch[0] < 3.4, 'spray at breakout');
   assert.ok(launch[launch.length - 1] - launch[0] > 0.35, 'upwash follows the shoulders');
   assert.deepEqual(fans, [false, true], 'impact followed by wash');

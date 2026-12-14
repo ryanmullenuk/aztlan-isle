@@ -1131,22 +1131,23 @@ export class Marine {
     once('break', headY > -0.02 * L && t > T.breakout - 1, () => {
       this.sfx('splash', hx, hz);
       if (!w.breach) this.water.disturb(hx, hz, 1.1);
-      this.burst(hx, hz, 90, w.breach ? 6.8 : 2.4, w.breach ? L * 0.09 : 0.5);
+      this.burst(hx, hz, 90, w.breach ? 9.2 : 2.4, w.breach ? L * 0.13 : 0.5);
       for (let m = 0; m < 44; m++) {
         const a = this.rng.next() * Math.PI * 2, r = this.rng.next() * 0.14 * L, o = 0.5 + this.rng.next() * 1.4;
         if (w.breach) {
           // Two uneven sheets peel sideways as the head breaks through.
           const side = m % 2 ? 1 : -1;
-          const across = side * (0.035 * L + r * 0.54);
-          const along = Math.sin(a) * 0.08 * L;
+          const across = side * (0.055 * L + r * 0.68);
+          const along = (Math.sin(a) * 0.11 - 0.045) * L;
           this.white.spawn(hx + px * across + fx * along, FOAM_Y, hz + pz * across + fz * along,
-            px * side * o * 1.55 - fx * 0.65, 4.6 + this.rng.next() * 3.2,
-            pz * side * o * 1.55 - fz * 0.65, 1.35 + this.rng.next() * 0.5, (0.9 + this.rng.next() * 0.62) * Ls, 0.55, 0.94, 0.45);
+            px * side * o * 2.15 - fx * 1.6, 6.2 + this.rng.next() * 4.1,
+            pz * side * o * 2.15 - fz * 1.6, 1.8 + this.rng.next() * 0.5,
+            (1.18 + this.rng.next() * 0.76) * Ls, 0.66, 0.94, 0.4);
           // Lower, wider whitewater stays at the base as the finer jets separate.
           if (m % 3 !== 0 && View.dist2(hx, 0, hz) < 65 * 65) {
             this.white.spawn(hx + px * across, FOAM_Y, hz + pz * across,
-              px * side * o - fx * 1.4, 3.4 + o, pz * side * o - fz * 1.4,
-              1.6, 1.45 * Ls, 0.68, 0.82, 0.55);
+              px * side * o * 1.4 - fx * 2.3, 4.2 + o, pz * side * o * 1.4 - fz * 2.3,
+              1.8, 1.95 * Ls, 0.82, 0.86, 0.5);
           }
           continue;
         }
@@ -1176,9 +1177,9 @@ export class Marine {
         const s = wetStart - 0.04 + this.rng.next() * (wetEnd - wetStart + 0.08), side = this.rng.chance(0.5) ? 1 : -1;
         const wx = cx + axis.x * s * L + px * side * halfW(s), wz = cz + axis.z * s * L + pz * side * halfW(s);
         const o = 0.6 + this.rng.next() * 1.6;
-        this.white.spawn(wx, FOAM_Y, wz, px * side * o + vc.x * 0.4, 0.4 + this.rng.next() * 1.3 + 4.6 * surge,
-          pz * side * o + vc.z * 0.4, 0.7 + this.rng.next() * 0.5 + 0.55 * surge,
-          (0.26 + this.rng.next() * 0.34 + 0.68 * surge) * Ls, 0.3 * Ls, 0.8, 1 - 0.55 * surge);
+        this.white.spawn(wx, FOAM_Y, wz, px * side * o + vc.x * 0.4, 0.4 + this.rng.next() * 1.3 + 6.4 * surge,
+          pz * side * o + vc.z * 0.4, 0.7 + this.rng.next() * 0.5 + 0.85 * surge,
+          (0.26 + this.rng.next() * 0.34 + 1.06 * surge) * Ls, 0.3 * Ls, 0.8, 1 - 0.55 * surge);
       }
       // Bow wave: foam thrown forward and out at the front of the exposed stretch.
       const bs = wetEnd + 0.03;
