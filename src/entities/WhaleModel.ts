@@ -179,6 +179,12 @@ const _w = new THREE.Color();
 function skinColor(t: number, a: number, groove: boolean): THREE.Color {
   const s = Math.sin(a);
   const c = _c.copy(C.top).lerp(C.flank, sstep(s, 0.72, 0.02));
+  // Broad weathered patches and smaller flecks wrap across the dorsal seam.
+  const grain = vn(t * 17 + s * 2, Math.cos(a) * 4 + s);
+  const flecks = vn(t * 55 + s * 6, Math.cos(a) * 11 + s * 3);
+  c.multiplyScalar(0.84 + 0.3 * grain);
+  c.lerp(C.mottle, 0.42 * sstep(grain, 0.5, 0.91));
+  c.lerp(C.scar, 0.14 * sstep(flecks, 0.73, 0.97) * grain);
   // Pale scratches and round scars on the back and flanks.
   if (s > -0.2 && s < 0.65) {
     if (Math.abs(vn(t * 9 + 5, a * 3.1) - 0.5) < 0.007 && t > 0.2 && t < 0.62) c.lerp(C.scar, 0.45);

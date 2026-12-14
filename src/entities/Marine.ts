@@ -422,7 +422,7 @@ export class Marine {
     spots.forEach((s, k) => {
       const L = MARINE.whaleLength * (k === 2 ? 0.48 : 0.9 + this.rng.next() * 0.2);
       const root = new THREE.Group();
-      const bodyMat = underwater(patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0 }), 0.3), 'whale-body');
+      const bodyMat = underwater(patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }), 0.13), 'whale-body');
       const rig = createWhale(bodyMat);
       root.add(rig.mesh);
       root.scale.setScalar(L);
@@ -902,7 +902,9 @@ export class Marine {
   private animateBody(w: Whale, dt: number, strength: number, arch = 0, fin = 0, flap = 0, twist = 0): void {
     // Shorter calves beat faster. Keep the same phase through every transition.
     const cadence = w.mother ? 1.22 : 1;
-    w.swimPhase += dt * (1.6 + strength * 0.8) * cadence;
+    const rhythm = Math.sin(this.time * 0.49 + w.wanderSeed);
+    w.swimPhase += dt * (1.18 + strength * 1.15 + 0.23 * rhythm) * cadence;
+    w.flapPhase += dt * (0.85 + 0.18 * rhythm) * cadence;
     w.turnLag += (w.turnRate - w.turnLag) * Math.min(1, dt * 1.2);
     const d = _drive;
     d.phase = w.swimPhase;
@@ -991,16 +993,16 @@ export class Marine {
       w.heading = P.yaw;
       // Gentle rise-and-fall and banking into turns.
       // Springs, so leaving a dive or a rise (where it comes to rest) never jolts into motion.
-      [P.pitch, w.vPitch] = spring(P.pitch, w.vPitch, 90 + Math.sin(this.time * 0.4 + w.wanderSeed) * 6, dt, 1.6);
-      P.roll += (-w.turnRate * 40 - P.roll) * Math.min(1, dt);
+      [P.pitch, w.vPitch] = spring(P.pitch, w.vPitch, 90 - THREE.MathUtils.clamp(w.vy * 55, -6, 6) + 1.4 * Math.sin(w.swimPhase - 0.7), dt, 1.6);
+      P.roll += (-w.turnRate * 40 + 2.4 * Math.sin(w.flapPhase + w.wanderSeed) - P.roll) * Math.min(1, dt);
       [P.y, w.vy] = spring(P.y, w.vy, -MARINE.swimDepth + Math.sin(this.time * 0.3 + w.wanderSeed) * 0.25, dt, 1.3);
       this.applyPose(w, w.x, P.y, w.z);
       // A few driving beats followed by a glide. Spread the pectorals
       // during the glide and work the tail harder when turning or pursuing.
-      const glide = THREE.MathUtils.smoothstep(Math.sin(this.time * 0.73 + w.wanderSeed), -0.25, 0.88);
+      const glide = THREE.MathUtils.smoothstep(Math.sin(this.time * 0.73 + w.wanderSeed + 0.95 * Math.sin(this.time * 0.31 + w.wanderSeed)), -0.25, 0.88);
       const effort = THREE.MathUtils.clamp(Math.abs(w.turnRate) + sp / MARINE.whaleSpeed - 1, 0, 1);
       const coast = glide * (1 - effort);
-      this.animateBody(w, dt, 1.04 + effort * 0.18 - 0.68 * coast, -0.09 * coast, 0.17 * coast);
+      this.animateBody(w, dt, 1.04 + effort * 0.18 - 0.81 * coast, -0.09 * coast, 0.21 * coast, 0.12 + 0.12 * coast);
       // Come up once it's out in open water (or give up if it can't find any in time).
       if (w.seek) {
         if (this.time > w.seek.until) w.seek = null;

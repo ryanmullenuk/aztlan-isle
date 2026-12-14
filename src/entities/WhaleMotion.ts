@@ -163,7 +163,8 @@ const _q = new THREE.Quaternion();
  * nods a little against it. Turns bend the body into a curve, head first, and bank the flippers.
  */
 export function poseWhale(r: WhaleRig, d: WhaleDrive): void {
-  const S = d.stroke, ph = d.phase;
+  // Compress the drive and let the flukes linger through recovery.
+  const S = d.stroke, ph = d.phase + 0.23 * Math.sin(d.phase - 3.35);
   const turn = THREE.MathUtils.clamp(d.turn, -0.7, 0.7), lag = THREE.MathUtils.clamp(d.turnLag, -0.7, 0.7);
   r.neck.rotation.set(-0.014 * S * Math.sin(ph + 0.5) - 0.13 * d.arch, 0.24 * turn, 0);
   r.head.rotation.set(-0.01 * S * Math.sin(ph + 0.3) - 0.07 * d.arch, 0.16 * turn, 0);
