@@ -169,9 +169,25 @@ export function coralBaseGeometry(seed = 61): THREE.BufferGeometry {
     face(tris, mid[i], rim[j], mid[j], inside);
     face(tris, mid[i], mid[j], top, inside);
   }
-  // Loose stones round the foot, half buried.
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * Math.PI * 2 + rng.range(-0.4, 0.4), d = rng.range(0.95, 1.25), r = rng.range(0.1, 0.17);
+  // A crescent of pale sediment piles against the rock on one side.
+  // Sink the outer lip into the bed and share the same instanced draw.
+  const sand: V[] = [], edge: V[] = [];
+  for (const p of rim) {
+    const lee = (1 + p.x) * 0.5;
+    const width = 1.27 + lee * 0.77 + rng.range(-0.08, 0.08);
+    // The rock triangles reference the same rim, so the seam stays closed.
+    p.multiplyScalar(0.8);
+    p.y = 0.13 + lee * 0.14;
+    edge.push(v3(p.x * width, -0.16, p.z * width));
+  }
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    face(sand, rim[i], edge[i], edge[j], inside);
+    face(sand, rim[i], edge[j], rim[j], inside);
+  }
+  // Two stones and the bank replace the four scattered stones.
+  for (let k = 0; k < 2; k++) {
+    const a = (k / 2) * Math.PI * 2 + rng.range(-0.4, 0.4), d = rng.range(0.95, 1.25), r = rng.range(0.1, 0.17);
     const c = v3(Math.cos(a) * d, 0, Math.sin(a) * d);
     const pts = [v3(r, 0, 0), v3(-r, 0, 0), v3(0, r * 1.1, 0), v3(0, -r, 0), v3(0, 0, r), v3(0, 0, -r)].map((p) => p.applyAxisAngle(UP, rng.range(0, 3)).add(c));
     const [px, nx, py, ny, pz, nz] = pts;
@@ -181,6 +197,11 @@ export function coralBaseGeometry(seed = 61): THREE.BufferGeometry {
     }
   }
   const b = new GeoBuilder();
+  // Instance tint is rock-coloured. Lift the sand towards shell white.
+  const grain = new THREE.Color().setRGB(1.95, 1.78, 1.4);
+  b.add(soup(sand), {
+    color: (p) => grain.clone().multiplyScalar(1 - Math.max(0, p.y) * 0.94),
+  });
   const hash = (p: V) => Math.abs(Math.sin(p.x * 91.7 + p.y * 47.3 + p.z * 63.1)) % 1;
   b.add(soup(tris), {
     color: (p, nn) => SHADE.clone().lerp(LIT, 0.3 + 0.5 * Math.max(0, nn.y)).multiplyScalar(0.7 + 0.38 * hash(p)),
