@@ -389,6 +389,29 @@ const AD = {
   leafLight: c(0x7cc04a),
 };
 
+/** Short runs of coping bedded at slightly different heights. Share end
+ * positions along each course so the parapet stays closed at the corners. */
+function coping(b: GeoBuilder, x: number, y: number, z: number, w: number, d: number, t: number, h: number, tint: THREE.Color): void {
+  const rng = new RNG(Math.round(1291 * x + 3191 * z + 853 * y + w * 167 + d * 73));
+  for (const across of [true, false]) for (const side of [-1, 1]) {
+    const length = across ? w : d - 2 * t;
+    const count = Math.max(1, Math.round(length / 0.48));
+    const offset = side * ((across ? d : w) - t) / 2;
+    let left = -length / 2;
+    for (let i = 1; i <= count; i++) {
+      const right = (i === count ? 0.5 : (i + rng.range(-0.2, 0.2)) / count - 0.5) * length;
+      const mid = (left + right) / 2;
+      const rise = h * rng.range(0.79, 1.11);
+      const thickness = t * rng.range(0.94, 1.06);
+      const size = right - left;
+      const block = P.box(across ? size : thickness, rise, across ? thickness : size);
+      b.add(block, { color: tint.clone().multiplyScalar(rng.range(0.83, 1.06)) },
+        M.t(x + (across ? mid : offset), y + rise / 2, z + (across ? offset : mid)));
+      left = right;
+    }
+  }
+}
+
 /** A plastered adobe block, lighter toward the top, with a low parapet around a flat roof. */
 function adobeBlock(b: GeoBuilder, w: number, h: number, d: number, x: number, y: number, z: number, parapet = true): void {
   b.add(P.rbox(w, h, d, 0.035), { color: (p) => AD.wall.clone().lerp(AD.wallLight, Math.min(1, Math.max(0, (p.y - y) / h)) * 0.55) }, M.t(x, y + h / 2, z));
@@ -397,11 +420,8 @@ function adobeBlock(b: GeoBuilder, w: number, h: number, d: number, x: number, y
   if (!parapet) return;
   // Low, substantial coping gives the roof a finished silhouette.
   b.add(P.rbox(w + 0.025, 0.045, d + 0.025, 0.012, 1), { color: AD.wallLight }, M.t(x, y + h - 0.025, z));
-  const t = 0.085, ph = 0.10;
-  b.add(P.box(w, ph, t), { color: AD.wallLight }, M.t(x, y + h + ph / 2, z + d / 2 - t / 2));
-  b.add(P.box(w, ph, t), { color: AD.wallLight }, M.t(x, y + h + ph / 2, z - d / 2 + t / 2));
-  b.add(P.box(t, ph, d), { color: AD.wallLight }, M.t(x + w / 2 - t / 2, y + h + ph / 2, z));
-  b.add(P.box(t, ph, d), { color: AD.wallLight }, M.t(x - w / 2 + t / 2, y + h + ph / 2, z));
+  const t = 0.085;
+  coping(b, x, y + h, z, w, d, t, 0.10, AD.wallLight);
   b.add(P.box(w - t * 2, 0.02, d - t * 2), { color: AD.roof }, M.t(x, y + h + 0.01, z));
 }
 /** Terracotta band around the foot of a wall. */
@@ -472,11 +492,16 @@ export function hutModel(): BuildingModel {
   b.add(P.box(0.5, 0.05, 0.14), { color: FLOOR }, M.t(0, 0.035, hd + 0.08));
   // Walls of vertical planks (front: either side of the doorway; sides: rising into the gables).
   const door = 0.21, wallY = 0.06;
+  const timber = new RNG(3357);
   const planks = (axis: 'x' | 'z', fixed: number, from: number, to: number, top: (u: number) => number) => {
     const n = Math.max(2, Math.round((to - from) / 0.1));
+    let start = from;
     for (let k = 0; k < n; k++) {
-      const u = from + ((k + 0.5) * (to - from)) / n, h = top(u) - wallY, w = (to - from) / n - 0.008;
-      const t = M.t(axis === 'x' ? u : fixed, wallY + h / 2, axis === 'x' ? fixed : u, 0, 0, 0, 1, 1, 1);
+      const end = k === n - 1 ? to : from + (k + 1 + timber.range(-0.18, 0.18)) * (to - from) / n;
+      const u = (start + end) / 2, h = top(u) - wallY, w = end - start - 0.006;
+      start = end;
+      const face = fixed + timber.range(-0.008, 0.008);
+      const t = M.t(axis === 'x' ? u : face, wallY + h / 2, axis === 'x' ? face : u);
       b.add(P.box(axis === 'x' ? w : 0.035, h, axis === 'x' ? 0.035 : w), { color: plank() }, t);
     }
   };
@@ -2587,11 +2612,8 @@ function stoneBlock(b: GeoBuilder, w: number, h: number, d: number, x: number, y
   for (const f of [0.3, 0.62]) b.add(P.box(w + 0.006, 0.012, d + 0.006), { color: CUT.mortar }, M.t(x, y + h * f, z));
   b.add(qbox(w + 0.04, 0.05, d + 0.04, 0.012, 1), { color: CUT.stoneLight }, M.t(x, y + h - 0.02, z));
   if (!parapet) return;
-  const t = 0.08, ph = 0.09;
-  b.add(P.box(w + 0.02, ph, t), { color: CUT.stoneLight }, M.t(x, y + h + ph / 2, z + d / 2 - t / 2 + 0.01));
-  b.add(P.box(w + 0.02, ph, t), { color: CUT.stoneLight }, M.t(x, y + h + ph / 2, z - d / 2 + t / 2 - 0.01));
-  b.add(P.box(t, ph, d), { color: CUT.stoneLight }, M.t(x + w / 2 - t / 2 + 0.01, y + h + ph / 2, z));
-  b.add(P.box(t, ph, d), { color: CUT.stoneLight }, M.t(x - w / 2 + t / 2 - 0.01, y + h + ph / 2, z));
+  const t = 0.08;
+  coping(b, x, y + h, z, w + 0.02, d + 0.02, t, 0.09, CUT.stoneLight);
   b.add(P.box(w - t * 2, 0.02, d - t * 2), { color: CUT.stoneDark }, M.t(x, y + h + 0.01, z));
 }
 
