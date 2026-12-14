@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { DetailBlend, DETAIL_SECONDS } from '../render/DetailBlend';
+import { View } from '../render/View';
 import { shadowProxy } from '../render/ShadowLayer';
 import { RENDER, VEG, PresetName } from '../config';
 import { contactTreeMaterial, fadingMaterial, setFadeFar, stylisedMaterial, stylisedMaterialDouble, treeMaterial, treeMaterialDouble } from '../render/materials';
@@ -154,6 +156,20 @@ export class Vegetation {
   private fineDirty = false;
   private C = VEG.chunks;
   private lodTimer = 0;
+  private blend = new DetailBlend();
+  private previous = new Map<number, 'near' | 'mid' | 'far'>();
+  private readyToBlend = false;
+
+  private level(id: number) {
+    return this.nearIds.has(id) ? 'near' : this.farIds.has(id) ? 'far' : 'mid';
+  }
+
+  private switching(p: Plant): void {
+    if (!this.readyToBlend || this.previous.size >= 96 || this.previous.has(p.id)) return;
+    if (p.kind !== 'broadleaf' && p.kind !== 'palm' && p.kind !== 'banana' && !(p.kind === 'apple' && p.variant === 1)) return;
+    if (!View.sees(p.x, p.y + 2, p.z, 4 * p.scale)) return;
+    this.previous.set(p.id, this.level(p.id));
+  }
   private contact!: THREE.InstancedMesh;
   private contactDirty = false;
   private density: number;
@@ -569,7 +585,7 @@ export class Vegetation {
       if (!def.mid) continue;
       const tall = /^(palm|broadleaf|banana|apple1)/.test(def.key);
       const mat = tall ? contactTreeMaterial(!!def.double) : def.double ? stylisedMaterialDouble() : stylisedMaterial();
-      const mesh = new THREE.InstancedMesh(def.hi, mat, VEG.fineCap * 3);
+      const mesh = new THREE.InstancedMesh(def.hi, tall ? this.blend.material(mat, 'trees') : mat, VEG.fineCap * (tall ? 6 : 3));
       mesh.receiveShadow = true;
       mesh.count = 0;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -604,6 +620,7 @@ export class Vegetation {
     const tall = /^(palm|broadleaf|banana|apple1)/.test(key);
     let mat = tall ? (def.double ? treeMaterialDouble() : treeMaterial()) : def.double ? stylisedMaterialDouble() : stylisedMaterial();
     // Plants hidden with distance shrink away one by one rather than a whole chunk vanishing.
+    if (tall) mat = this.blend.material(mat, 'trees');
     if (def.cull > 0) mat = fadingMaterial(mat, `cull${def.cull}`);
     const mesh = new THREE.InstancedMesh(def.hi, mat, Math.max(1, cap));
     mesh.castShadow = def.shadow && !def.lo;
@@ -1056,16 +1073,23 @@ export class Vegetation {
     const far = cm.far;
     for (let slot = 0; slot < cm.ids.length; slot++) {
       const p = this.plants[cm.ids[slot]];
-      if (cm.def.mid && this.nearIds.has(p.id)) continue;
+      const old = this.previous.get(p.id);
+      const level = cm.def.mid && this.nearIds.has(p.id) ? 'near' : far && this.farIds.has(p.id) ? 'far' : 'mid';
+      if (level === 'near' && !old) continue;
       this.plantMatrix(p, key, _m);
       if (_m.elements[0] === 0 && _m.elements[5] === 0) continue;
-      if (far && this.farIds.has(p.id)) {
+      this.tint(p, key, col);
+      const red = col.r;
+      if (far && (level === 'far' || old === 'far')) {
+        if (old) col.r = red + (old === 'far' ? 2 : 4);
         far.setMatrixAt(nf, _m);
-        far.setColorAt(nf, this.tint(p, key, col));
+        far.setColorAt(nf, col);
         nf++;
-      } else {
+      }
+      if (level === 'mid' || old === 'mid') {
+        if (old) col.r = red + (old === 'mid' ? 2 : 4);
         cm.mesh.setMatrixAt(n, _m);
-        cm.mesh.setColorAt(n, this.tint(p, key, col));
+        cm.mesh.setColorAt(n, col);
         n++;
       }
     }
@@ -1109,6 +1133,7 @@ export class Vegetation {
       const was = this.farIds.has(p.id);
       const now = was ? d2 > in2 : d2 > out2;
       if (now === was) continue;
+      if (!this.nearIds.has(p.id)) this.switching(p);
       if (now) this.farIds.add(p.id);
       else this.farIds.delete(p.id);
       for (const key of Object.keys(p.slots)) {
@@ -1173,8 +1198,8 @@ export class Vegetation {
     for (const [key, f] of this.fine) if (!per.has(key)) f.ids = [];
     // Plants that joined or left the layer: their chunk meshes need rewriting.
     let changed = false;
-    for (const id of next) if (!this.nearIds.has(id)) { this.touchMain(this.plants[id]); changed = true; }
-    for (const id of this.nearIds) if (!next.has(id)) { this.touchMain(this.plants[id]); changed = true; }
+    for (const id of next) if (!this.nearIds.has(id)) { this.switching(this.plants[id]); this.touchMain(this.plants[id]); changed = true; }
+    for (const id of this.nearIds) if (!next.has(id)) { this.switching(this.plants[id]); this.touchMain(this.plants[id]); changed = true; }
     this.nearIds = next;
     if (changed || this.fineDirty) this.fineDirty = true;
   }
@@ -1193,7 +1218,10 @@ export class Vegetation {
         this.plantMatrix(p, key, _m);
         if (_m.elements[0] === 0 && _m.elements[5] === 0) continue;
         f.mesh.setMatrixAt(n, _m);
-        f.mesh.setColorAt(n, this.tint(p, key, col));
+        this.tint(p, key, col);
+        const old = this.previous.get(id);
+        if (old) col.r += old === 'near' ? 2 : 4;
+        f.mesh.setColorAt(n, col);
         n++;
       }
       f.mesh.count = n;
@@ -1487,7 +1515,7 @@ export class Vegetation {
   /**
    * @param growthMul season / rain multiplier on regrowth
    */
-  update(dt: number, camPos: THREE.Vector3, camTarget: THREE.Vector3, lodDist: number, growthMul: number, time = 0, shapeLod = lodDist): void {
+  update(dt: number, camPos: THREE.Vector3, camTarget: THREE.Vector3, lodDist: number, growthMul: number, time = 0, shapeLod = lodDist, realDt = dt): void {
     this.updateMarkers(time);
     // Regrowth timers (spread over frames for cheapness: only every ~0.5 s of game time per plant group).
     this.growAcc += dt;
@@ -1527,9 +1555,14 @@ export class Vegetation {
     }
 
     // LOD: swap to low-detail geometry and hide small plants in distant chunks.
-    this.lodTimer -= dt;
+    this.lodTimer -= realDt;
     if (this.lodTimer <= 0) {
-      this.lodTimer = 0.25;
+      this.lodTimer = DETAIL_SECONDS;
+      for (const [id, old] of this.previous) {
+        this.touchMain(this.plants[id]);
+        if (old === 'near' || this.nearIds.has(id)) this.fineDirty = true;
+      }
+      this.previous.clear();
       const size = this.world.N / this.C;
       for (const def of this.defs.values()) if (def.cull > 0) this.fadeFar(def, lodDist * def.cull);
       for (const cm of this.chunks.values()) {
@@ -1553,7 +1586,13 @@ export class Vegetation {
       }
       this.pickNear(camPos, lodDist * VEG.fineDetail * (this.ultra ? 1.35 : 1));
       this.pickFar(camPos, shapeLod);
+      // Keep departing fine instances for precisely one sweep.
+      for (const [id, old] of this.previous) {
+        if (old === 'near') this.fine.get(this.mainKey(this.plants[id]))?.ids.push(id);
+      }
+      this.readyToBlend = true;
     }
+    this.blend.advance(this.lodTimer);
 
     for (const [k, cm] of this.chunks) {
       if (cm.dirty) this.writeChunk(cm, k.split('|')[0]);

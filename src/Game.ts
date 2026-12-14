@@ -3842,7 +3842,7 @@ export class Game {
 
     const growth = [1.2, 1.0, 0.85, 0.5][this.time.seasonIndex] * (this.raining ? 1.6 : 1);
     const vcfg = RENDER.presets[this.preset];
-    this.veg.update(dt, this.rig.camera.position, this.rig.target, vcfg.lodDist, growth, t, vcfg.vegLod);
+    this.veg.update(dt, this.rig.camera.position, this.rig.target, vcfg.lodDist, growth, t, vcfg.vegLod, realDt);
     this.colony.update(dt);
     this.markFoes(dt);
     // Observatory research: priests on duty this frame study the active tier.
