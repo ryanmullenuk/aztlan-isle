@@ -10,51 +10,106 @@ import type {Building} from './Buildings';
 export function withBuildingGround(model:THREE.BufferGeometry,b:Building,w:World):THREE.BufferGeometry {
   if(!w||typeof b.local!=='function')return model;
   if(['jetty','tradedock','chinampa','torch','campfire','bonfire','firepit','fishhut','ceremony'].includes(b.key)||isDecor(b.key))return model;
-  const [sw,sd]=b.def.size,hw=sw/2,hd=sd/2;
+  // Follow the low courses instead of the plot or roof overhang. Measure the
+  // unsplit model once. Hut props and washing can extend well beyond its floor.
+  const whole = model.userData.whole as THREE.BufferGeometry | undefined;
+  const pos = (whole ?? model).getAttribute('position');
+  const [plotW, plotD] = b.def.size;
+  let hw = 0, hd = 0;
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) > 0.17 || pos.getY(i) < -0.1) continue;
+    hw = Math.max(hw, Math.abs(pos.getX(i)));
+    hd = Math.max(hd, Math.abs(pos.getZ(i)));
+  }
+  hw = b.key === 'hut' ? 0.59 : Math.min(plotW / 2, hw || plotW / 2);
+  hd = b.key === 'hut' ? 0.54 : Math.min(plotD / 2, hd || plotD / 2);
+  const sw = 2 * hw, sd = 2 * hd;
   const rng=new RNG(w.seed+b.cx*7919+b.cz*104729+sw*97+sd*31),phase=rng.range(0,6.28);
-  const valid=(x:number,z:number)=>{
+  const valid=(x:number,z:number,pad=.18)=>{
     // Test the whole small clump, not just its anchor, so leaves never spill onto a path.
-    for(const dx of [-.18,0,.18])for(const dz of [-.18,0,.18]){
+    for(const dx of [-pad,0,pad])for(const dz of [-pad,0,pad]){
       const [wx,wz]=b.local(x+dx,z+dz),i=w.cellIndexAt(wx,wz);
-      if(i<0||!w.isLandCell(i)||w.path[i]||w.blockFixed[i]||(w.occ[i]&&w.occ[i]!==b.id+1)||Math.abs(w.groundY(wx,wz)-b.y)>=.45)return false;
+      if(i<0||!w.isLandCell(i)||w.path[i]||w.bridge[i]||Number.isFinite(w.riverY[i])||Number.isFinite(w.swampWaterY(wx,wz))||w.blockFixed[i]||(w.occ[i]&&w.occ[i]!==b.id+1)||Math.abs(w.groundY(wx,wz)-b.y)>=.45)return false;
     }return true;
   };
   const height=(x:number,z:number)=>{const [wx,wz]=b.local(x,z);return w.groundY(wx,wz)-b.y+.018;};
-  const geometry=new GeoBuilder(),segments=48,soil=new THREE.Color(0x8f7250),grass=new THREE.Color(COLORS.grassOlive);
-  const ring=(k:number,outer:boolean)=>{
-    const a=k/segments*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a);
-    // Rounded superellipse with unequal, wandering margins; no aligned rectangular perimeter.
-    const margin=outer?.36+.16*Math.sin(a*3+phase)+.09*Math.sin(a*7-phase)+.05*Math.sin(a*13+phase*2):-.22;
-    const x=Math.sign(ca)*Math.pow(Math.abs(ca),.22)*(hw+margin),z=Math.sign(sa)*Math.pow(Math.abs(sa),.22)*(hd+margin);
-    return new THREE.Vector3(x,height(x,z),z);
-  };
-  for(let k=0;k<segments;k++){
-    const points=[ring(k,false),ring(k,true),ring(k+1,false),ring(k+1,true)];
-    if(!points.every(p=>valid(p.x,p.z)))continue;
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(points.flatMap(p=>[p.x,p.y,p.z]),3));g.setIndex([0,2,1,1,2,3]);g.computeVertexNormals();
-    geometry.add(g,{color:p=>soil.clone().lerp(grass,Math.min(.85,Math.max(0,(Math.max(Math.abs(p.x)/hw,Math.abs(p.z)/hd)-.86)*3))).multiplyScalar(.94+.08*Math.sin(p.x*5+p.z*3))});g.dispose();
+  const geometry = new GeoBuilder(), grass = new THREE.Color(COLORS.grassOlive);
+  const soil = new THREE.Color(0x956942), dust = new THREE.Color(0xba905e);
+  // Sample evenly along each wall. A worn, raised inner bank breaks into
+  // patches of dry earth, then fades into the surrounding grass.
+  const nx = Math.max(4, Math.ceil(sw / .32)), nz = Math.max(4, Math.ceil(sd / .32));
+  const count = (nx + nz) * 2;
+  const positions: number[] = [], colours: number[] = [], indices: number[] = [];
+  const clear: boolean[] = [];
+  for (let k = 0; k < count; k++) {
+    const a = k / count * Math.PI * 2;
+    const u = k % (nx + nz), sign = k < nx + nz ? 1 : -1;
+    const dx = sign * (u < nx ? 2 * u / nx - 1 : 1);
+    const dz = sign * (u < nx ? -1 : 2 * (u - nx) / nz - 1);
+    const patch = Math.sin(3 * a + phase) * .5 + Math.cos(7 * a - phase) * .3 + rng.range(-.2, .2);
+    const corner = Math.abs(dx * dz) ** 5;
+    const width = .4 + .23 * patch;
+    for (const band of [0, 1, 2]) {
+      const margin = band === 0 ? -Math.min(.19, hw * .4, hd * .4) : width * (band === 1 ? .45 : 1);
+      const round = 1 - .075 * corner;
+      const x = dx * (hw + margin) * round, z = dz * (hd + margin) * round;
+      const open = valid(x, z, .03);
+      clear.push(open);
+      positions.push(x, open ? height(x, z) + (band === 1 ? .012 + .01 * patch : 0) : 0, z);
+      const c = band === 0 ? soil.clone().multiplyScalar(.64) :
+        band === 1 ? soil.clone().lerp(dust, .5 + .4 * patch) : dust.clone().lerp(grass, .68 + .17 * patch);
+      colours.push(c.r, c.g, c.b);
+    }
   }
+  for (let k = 0; k < count; k++) {
+    for (let band = 0; band < 2; band++) {
+      const i = k * 3 + band, j = ((k + 1) % count) * 3 + band;
+      if (clear[i] && clear[i+1] && clear[j] && clear[j+1]) indices.push(i,j,i+1, i+1,j,j+1);
+    }
+  }
+  // Only emit referenced vertices, including on tightly built streets.
+  const earthMesh = new THREE.BufferGeometry();
+  const used = [...new Set(indices)], remap = new Map(used.map((v, i) => [v, i]));
+  for (const [name, values] of [['position', positions], ['color', colours]] as const) {
+    earthMesh.setAttribute(name, new THREE.Float32BufferAttribute(used.flatMap(i => values.slice(i*3, i*3+3)), 3));
+  }
+  earthMesh.setIndex(indices.map(i => remap.get(i)!));
+  earthMesh.computeVertexNormals();
+  earthMesh.setAttribute('aVeg', new THREE.Float32BufferAttribute(new Float32Array(used.length * 2), 2));
+  earthMesh.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(used.length), 1));
   // Along the foot of the walls: trodden earth heaped against the base, pebbles and grass tufts, so
   // no building stands on a ruler-straight edge. The front approach is left clear for the door.
   const edge=(out:number):[number,number]|null=>{
     const per=2*(sw+sd),t=rng.range(0,per);
     let x:number,z:number;
     if(t<sw){x=t-hw;z=hd+out;}else if(t<sw+sd){x=hw+out;z=t-sw-hd;}else if(t<2*sw+sd){x=t-sw-sd-hw;z=-hd-out;}else{x=-hw-out;z=t-2*sw-sd-hd;}
-    if(z>hd-.3&&Math.abs(x)<.75)return null;
+    if(z>hd-.18&&Math.abs(x)<Math.min(.75,hw*.68))return null;
     return valid(x,z)?[x,z]:null;
   };
   const per=2*(sw+sd),earth=[0x7e6446,0x8f7250,0x9a7d58],stones=[0x8d8478,0xa59c8e,0x766c60,0xb5a890],blades=[COLORS.grassOlive,0x6f9440,0x88a64a];
-  for(let k=0;k<Math.round(per*1.1);k++){
-    const at=edge(rng.range(.03,.16));if(!at)continue;
-    const [x,z]=at,r=rng.range(.07,.12);
-    geometry.add(lumpy(P.sphere(r,1),.3,k+1,.42),{color:earth[k%3]},M.t(x,height(x,z)-.01,z,0,rng.range(0,6.28),0,rng.range(1.2,2),1,1));
+  for(let k=0;k<Math.round(per*.85);k++){
+    const at=edge(rng.range(-.04,.08));if(!at)continue;
+    const [x,z]=at,r=rng.range(.09,.15);
+    if(!valid(x,z,r*2))continue;
+    geometry.add(lumpy(P.sphere(r,0),.22,k+1,.44),{color:earth[k%3]},M.t(x,height(x,z)-.01,z,0,rng.range(0,6.28),0,rng.range(1.18,1.6),1,1));
   }
-  for(let k=0;k<Math.round(per*1.4);k++){
-    const at=edge(rng.range(0,.32));if(!at)continue;
-    const [x,z]=at,n=rng.int(1,3);
-    for(let j=0;j<n;j++){
-      const r=rng.range(.03,.07),px=x+rng.range(-.08,.08),pz=z+rng.range(-.08,.08);
-      geometry.add(lumpy(P.sphere(r,0),.3,k*7+j,.55),{color:stones[(k+j)%4]},M.t(px,height(px,pz)+r*.25,pz,0,rng.range(0,6.28),0));
+  // Broken volcanic stone in pockets, with one bedded rock and smaller
+  // fragments scattered downhill. Keep the doorway and path cells clear.
+  for (let k = 0; k < Math.ceil(per * .78); k++) {
+    const at = edge(rng.range(.02, .21));
+    if (!at) continue;
+    const [x, z] = at, size = rng.range(.095, .18), chips = rng.int(1, 3);
+    for (let j = 0; j <= chips; j++) {
+      const angle = rng.range(0, Math.PI * 2);
+      const offset = j ? size * rng.range(1.1, 1.85) : 0;
+      const px = x + Math.cos(angle) * offset, pz = z + Math.sin(angle) * offset;
+      const r = j ? size * rng.range(.22, .52) : size;
+      if (pz > hd - .18 && Math.abs(px) < Math.min(.65, hw * .6) + r) continue;
+      if (!valid(px, pz, r * 1.5)) continue;
+      const rock = lumpy(P.sphere(r, 0), .23, rng.int(1, 100000), rng.range(.48, .78));
+      const colour = new THREE.Color(rng.pick(stones));
+      geometry.add(rock, {facet:true, color:(_, n) => colour.clone().multiplyScalar(.76 + .35 * n.y)},
+        M.t(px, height(px,pz) - .014, pz, 0, angle, 0, 1.16, 1, .86));
     }
   }
   for(let k=0;k<Math.round(per*1.3);k++){
@@ -75,10 +130,20 @@ export function withBuildingGround(model:THREE.BufferGeometry,b:Building,w:World
     }
   }
   const apron=geometry.build();
-  const merged=mergeGeometries([model,apron]);apron.dispose();
+  const merged=mergeGeometries([model,earthMesh,apron]);apron.dispose();
+  // Retain just the low-cost dirt strip at distance. No extra draw calls.
+  if (merged && whole && indices.length) {
+    const distant = mergeGeometries([whole, earthMesh]);
+    if (distant) {
+      distant.userData = { ...whole.userData };
+      merged.userData.whole = distant;
+      whole.dispose();
+    }
+  }
+  earthMesh.dispose();
   if(!merged)return model;
   // Decoration must not discard the monument’s staged construction metadata.
-  merged.userData = { ...model.userData };
+  merged.userData = { ...model.userData, ...merged.userData };
   const phases = merged.userData.constructionPhases as number[] | undefined;
   if (phases) merged.userData.constructionPhases = [...phases.slice(0,-1), merged.index!.count];
   model.dispose();return merged;

@@ -1,9 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {World} from '../src/world/World';
-import {Building} from '../src/buildings/Buildings';
+import {Building,modelLo} from '../src/buildings/Buildings';
 import {withBuildingGround} from '../src/buildings/BuildingGround';
 import {hutModel} from '../src/buildings/models';
+import {finerFaces} from '../src/buildings/handmade';
 function fixture(){const w=new World();w.seed=7;w.layer.fill(1);w.computeSmooth();const b=new Building(1,'hut',99,99,0,1,w);return {w,b};}
 test('irregular building margins are deterministic visual geometry and leave gameplay maps untouched',()=>{
  const {w,b}=fixture(),before={occ:[...w.occ],soil:[...w.soil],path:[...w.path],layer:[...w.layer]};
@@ -28,4 +29,29 @@ test('building margin scenery stays off paths, adjacent occupied cells and water
   assert.equal(w.path[cell],0);assert.notEqual(w.occ[cell],42);assert.equal(w.isLandCell(cell),true);
  }
  g.dispose();
+});
+
+test('soil meets the hut floor at both distances without carrying distant pebble meshes', () => {
+  const {w,b} = fixture();
+  b.rot = 1;
+  const whole = hutModel().finished;
+  const fine = finerFaces(whole);
+  fine.userData = { whole };
+  const near = withBuildingGround(fine, b, w);
+  const far = modelLo(near);
+  for (const [mesh, base] of [[near, fine], [far, whole]]) {
+    const start = base.getAttribute('position').count;
+    const p = mesh.getAttribute('position');
+    const n = mesh.getAttribute('normal');
+    const edge = new Set<number>();
+    for (const i of mesh.index!.array) {
+      if (i < start || n.getY(i) < 0.9) continue;
+      if (Math.abs(p.getX(i)) <= .59 && Math.abs(p.getZ(i)) <= .54) edge.add(i);
+    }
+    assert.ok(edge.size >= 8, 'earth must extend under the floor');
+  }
+  assert.ok(far.getAttribute('position').count - whole.getAttribute('position').count <= 60);
+  assert.ok(near.index!.count - fine.index!.count < 3 * 1200, 'hut ground triangle budget');
+  near.dispose();
+  far.dispose();
 });
