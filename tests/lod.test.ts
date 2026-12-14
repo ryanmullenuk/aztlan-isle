@@ -53,3 +53,57 @@ test('trees change detail one by one with their own distance, not a whole chunk 
   for (const id of veg.farIds) if (!before.has(id)) flipped++;
   assert.ok(flipped < 20, `${flipped} trees changed detail for a half-step of the camera`);
 });
+
+test('tree transitions have complementary copies for one real-time sweep, including when paused', () => {
+  const w = new World();
+  generateIsland(w, WORLD.islandSeed);
+  const veg = new Vegetation(w, 'low') as any;
+  veg.build();
+  const tree = veg.plants.find((p: any) => p.kind === 'broadleaf');
+  const focus = new THREE.Vector3(tree.x, tree.y, tree.z);
+  const cam = focus.clone();
+  const tick = (dt: number) => veg.update(0, cam, focus, 48, 1, 0, 32, dt);
+  const levels = () => {
+    const key = veg.mainKey(tree);
+    const cm = veg.chunks.get(key + '|' + tree.chunk);
+    return [veg.fine.get(key).mesh, cm.mesh, cm.far].map(mesh => {
+      const m = new THREE.Matrix4(), c = new THREE.Color();
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, m);
+        if (Math.hypot(m.elements[12] - tree.x, m.elements[14] - tree.z) > .001) continue;
+        mesh.getColorAt(i, c);
+        return Math.floor(c.r / 2);
+      }
+      return -1;
+    });
+  };
+  cam.y = tree.y + 15;
+  tick(.26);
+  assert.deepEqual(levels(), [0, -1, -1]);
+  cam.y = tree.y + 20;
+  tick(.26);
+  assert.deepEqual(levels(), [1, 2, -1]);
+  tick(.125);
+  assert.equal(veg.blend.progress.value, .5);
+  tick(.125);
+  assert.deepEqual(levels(), [-1, 0, -1]);
+  cam.y = tree.y + 35;
+  tick(.26);
+  assert.deepEqual(levels(), [-1, 1, 2]);
+  tick(.26);
+  assert.deepEqual(levels(), [-1, -1, 0]);
+  cam.y = tree.y + 250;
+  tick(.26); tick(.26);
+  assert.ok(veg.overview.size > 0);
+  for (const [def, batch] of veg.overview) {
+    let count = 0;
+    for (const cm of veg.chunks.values()) if (cm.def === def) {
+      count += cm.far.count;
+      assert.equal(cm.far.visible, false);
+    }
+    assert.equal(batch.count, count);
+  }
+  cam.y = tree.y + 35;
+  tick(.26);
+  for (const batch of veg.overview.values()) assert.equal(batch.visible, false);
+});
