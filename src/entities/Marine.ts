@@ -820,7 +820,9 @@ export class Marine {
       const vx = fz * push + fx * (along * 4 + 0.7);
       const vz = -fx * push + fz * (along * 4 + 0.7);
       const up = rng.range(6, 10) * shoulder * (follow ? 0.62 : 1) * (side * w.lean > 0 ? 1.12 : 0.88);
-      this.white.spawn(x, FOAM_Y, z, vx, up, vz, 1.9, rng.range(0.55, 1.18), 0.68, 0.9, 0.36);
+      this.white.spawn(x, FOAM_Y, z, vx, up, vz, 1.9, rng.range(1.15, 2.15), 0.84, 0.95, 0.36);
+      // A dense lower lip connects the jets at the waterline.
+      if (!follow) this.white.spawn(x, FOAM_Y, z, vx * 0.65, up * 0.54, vz * 0.65, 1.4, 1.8, 1.05, 0.86, 0.55);
       for (let j = 0; j < 2; j++) {
         const v = up * rng.range(0.9, 1.28);
         this.spray.spawn(x, FOAM_Y, z, vx + rng.range(-1.6, 1.6), v, vz + rng.range(-1.6, 1.6),

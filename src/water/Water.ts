@@ -387,11 +387,14 @@ const waterFrag = /* glsl */ `
           continue;
         }
         float front = 0.6 + age * 2.2;
-        float x = r - front;
+        // Large impacts break across the underlying swell. Keep the bright
+        // foam in the churn, leaving a displaced wave without a white rim.
+        float heavy = smoothstep(0.7, 0.93, rp.w);
+        float x = r - front + heavy * clamp(h0 * 3.0, -0.6, 0.6);
         float env = exp(-x * x / (0.8 + age * 0.7)) * rp.w * exp(-age * 0.3) / (1.0 + front * 0.2);
         float ph = x * 2.8;
-        grad += (dv / r) * cos(ph) * env * 0.5;
-        ripFoam += env * smoothstep(0.5, 1.0, sin(ph)) * exp(-age * 0.9) * 0.3;
+        grad += (dv / r) * cos(ph) * env * (0.5 - 0.24 * heavy);
+        ripFoam += (1.0 - heavy) * env * smoothstep(0.5, 1.0, sin(ph)) * exp(-age * 0.9) * 0.3;
         ripFoam += rp.w * exp(-r * r / (1.5 + age * 1.5)) * exp(-age * 0.5) * 0.35;
       }
     }
