@@ -1037,12 +1037,14 @@ export class Vegetation {
     const r = h - Math.floor(h);
     const v = 0.86 + r * 0.24;
     out.setRGB(v * (0.97 + r * 0.05), v, v * (0.95 + (1 - r) * 0.05));
-    // Seeded rotation selects flowering crowns without consuming generation RNG.
+    // A continuous field groups neighbouring blooms across chunk boundaries.
     // Encode in the unused range above normal blue tints (decoded by patchTreeStyle).
     if (p.id < this.baseCount && p.kind === 'broadleaf' && key !== 'stump') {
       const v = p.variant;
-      const share = v === 2 ? 0.30 : v === 0 || v === 1 || v === 4 || v === 6 ? 0.04 : 0;
-      if (p.rot < share * 2 * Math.PI) out.b += 2;
+      const grove = Math.cos(p.x * .33 + p.z * .12) + Math.cos(p.z * .39 - p.x * .08)
+        + .48 * Math.cos(p.x * .17 - p.z * .23);
+      const edge = .27 * Math.sin(p.rot);
+      if (v === 2 ? grove > .48 + edge : (v === 0 || v === 1 || v === 4 || v === 6) && grove > 1.53 + edge) out.b += 2;
     }
     return out;
   }

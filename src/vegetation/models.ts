@@ -180,7 +180,7 @@ export function broadleafGeometry(variant: number, lo: boolean, seed: number): T
     // Hanging vines under the crown and lianas slung between its limbs.
     const vr = new RNG(seed * 59 + 3);
     const nv = tall ? 5 : 2;
-    for (let v = 0; v < nv; v++) hangingVine(b, new THREE.Vector3(cx + vr.range(-0.9, 0.9), cy - 0.3, cz + vr.range(-0.9, 0.9)), vr.range(0.6, tall ? 1.8 : 1.1), vr, TREE.vine, TREE.lime);
+    for (let v = 0; v < nv; v++) hangingVine(b, new THREE.Vector3(cx + vr.range(-0.9, 0.9), cy - 0.3, cz + vr.range(-0.9, 0.9)), vr.range(0.8, tall ? 2.25 : 1.45), vr, TREE.vine, TREE.lime);
     for (let v = 0; v + 1 < tips.length; v += 2) liana(b, tips[v], tips[v + 1], vr.range(0.3, 0.7), vr, TREE.vine, TREE.lime);
   }
   return b.build();
@@ -709,7 +709,7 @@ function trunk(b: GeoBuilder, h: number, r0: number, r1: number, lo: boolean, rn
     sway: (p) => (p.y / h) * 0.06,
     ao: { y0: 0, y1: h * 0.5, min: 0.62 },
   });
-  if (!lo) roots(b, r0 > 0.17 ? 5 : 4, r0, r0 * 3.6, new RNG(Math.round(h * 977 + r0 * 1000)));
+  if (!lo) roots(b, r0 > 0.17 ? 5 : 4, r0, r0 * 4.45, new RNG(Math.round(h * 977 + r0 * 1000)));
   return { h, top: at(1), at, rad };
 }
 
@@ -717,12 +717,19 @@ function trunk(b: GeoBuilder, h: number, r0: number, r1: number, lo: boolean, rn
  * see-through fading without extra plant instances or shadow casters. */
 function trunkFerns(b: GeoBuilder, t: Bole, seed: number, lo: boolean): void {
   if (lo) return;
+  // Trade two fine fronds per rosette for a forked fallen limb in the root litter.
+  if (FINE.on) {
+    const fork = new THREE.Vector3(.12, .053, .39);
+    const log = [new THREE.Vector3(-.43, -.02, .29), fork, new THREE.Vector3(.49, -.03, .33)];
+    b.add(outward(tube(log, u => .055 - .03 * u, 4, 2)), { color: BARK.mid });
+    b.add(outward(tube([fork, new THREE.Vector3(.28, .006, .61)], u => .03 - .018 * u, 3, 1)), { color: BARK.dark });
+  }
   const rng = new RNG(seed * 101 + 37);
   for (let k = 0; k < 2; k++) {
     const u = k ? 0.49 : 0.12;
     const angle = seed * 2.4 + k * 2.8;
     const base = t.at(u).addScaledVector(new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)), t.rad(u) * 0.8);
-    for (let j = 0; j < 9; j++) {
+    for (let j = 0; j < 7; j++) {
       const a = angle + (j * 2.4 % 3.8) - 1.9;
       const length = rng.range(0.5, 0.97) * (k ? 0.79 : 1);
       const lift = rng.range(0.36, 0.94);
@@ -859,6 +866,39 @@ function willowSkirt(): THREE.BufferGeometry {
 }
 
 export function treeGeometry(variant: number, lo: boolean, seed: number): THREE.BufferGeometry {
+  const geo = treeBase(variant, lo, seed);
+  // Shape the entire crown, including the branches and vine anchors, at every LOD.
+  // Dome, windswept, vase, spire, table, two tiers and weeping umbrella.
+  if (variant > 6) return geo;
+  const { position, color, aVeg } = geo.attributes;
+  const { mid, top } = CANOPY[variant];
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const crown = THREE.MathUtils.smoothstep(y, mid * .42, mid);
+    const h = THREE.MathUtils.clamp((y - mid) / (top - mid), -1, 1);
+    let spread = 1, lean = 0, rise = 0;
+    switch (variant) {
+      case 0: spread += .19 - .24 * h * h; break;
+      case 1: lean = .34 * y / top; spread += .14; break;
+      case 2: spread += .11 + .22 * h; break;
+      case 3: spread -= .26 * h; break;
+      case 4: spread += .18; rise = (mid - y) * .22; break;
+      case 5: spread += .08 - .15 * Math.cos(h * 5); break;
+      case 6: spread += .13; rise = -.09 * (x * x + z * z); break;
+    }
+    const scale = 1 + (spread - 1) * crown;
+    position.setXYZ(i, x * scale + lean * crown, y + rise * crown, z * scale);
+    if (aVeg.getY(i) > .5) {
+      const sun = THREE.MathUtils.smoothstep(y, .35, top);
+      color.setXYZ(i, color.getX(i) * (.55 + .57 * sun), color.getY(i) * (.69 + .37 * sun), color.getZ(i) * (.86 + .12 * sun));
+    }
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function treeBase(variant: number, lo: boolean, seed: number): THREE.BufferGeometry {
   if (variant < 2) return broadleafGeometry(variant, lo, seed);
   const rng = new RNG(seed);
   /** Separate stream for fine detail, so leaving it out (mid LOD) never moves the main shapes. */
