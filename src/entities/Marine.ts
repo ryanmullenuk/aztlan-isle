@@ -1077,8 +1077,10 @@ export class Marine {
     // Where the body is: centre, axis, head and tail heights; how fast the skin moves.
     const cx = w.root.position.x, cy = w.root.position.y, cz = w.root.position.z;
     const axis = _ax.set(0, 0, 1).applyQuaternion(q);
-    const headY = cy + axis.y * 0.5 * L, tailY = cy - axis.y * 0.5 * L;
-    const hx = cx + axis.x * 0.5 * L, hz = cz + axis.z * 0.5 * L;
+    // Follow the posed nose and tail rather than projecting a rigid centreline.
+    const nose = _bh.set(0, 0, 0.14).applyMatrix4(w.rig.head.matrixWorld);
+    const headY = nose.y, hx = nose.x, hz = nose.z;
+    const tailY = w.rig.fluke.matrixWorld.elements[13];
     const tr = w.track;
     const vc = _v1.set(cx, cy, cz).sub(tr.c).divideScalar(dt);
     const va = _v2.copy(axis).sub(tr.ax).divideScalar(dt);
@@ -1122,9 +1124,19 @@ export class Marine {
     once('break', headY > -0.02 * L && t > T.breakout - 1, () => {
       this.sfx('splash', hx, hz);
       if (!w.breach) this.water.disturb(hx, hz, 1.1);
-      this.burst(hx, hz, 90, 2.4, 0.5);
+      this.burst(hx, hz, 90, w.breach ? 6.8 : 2.4, w.breach ? L * 0.09 : 0.5);
       for (let m = 0; m < 44; m++) {
         const a = this.rng.next() * Math.PI * 2, r = this.rng.next() * 0.14 * L, o = 0.5 + this.rng.next() * 1.4;
+        if (w.breach) {
+          // Two uneven sheets peel sideways as the head breaks through.
+          const side = m % 2 ? 1 : -1;
+          const across = side * (0.035 * L + r * 0.54);
+          const along = Math.sin(a) * 0.08 * L;
+          this.white.spawn(hx + px * across + fx * along, FOAM_Y, hz + pz * across + fz * along,
+            px * side * o * 1.55 - fx * 0.65, 4.6 + this.rng.next() * 3.2,
+            pz * side * o * 1.55 - fz * 0.65, 1.35 + this.rng.next() * 0.5, (0.48 + this.rng.next() * 0.45) * Ls, 0.48, 0.87, 0.45);
+          continue;
+        }
         this.white.spawn(hx + Math.cos(a) * r, 0.05, hz + Math.sin(a) * r, Math.cos(a) * o + fx * 0.8, (1.8 + this.rng.next() * 2.4) * Ls, Math.sin(a) * o + fz * 0.8, 0.9 + this.rng.next() * 0.6, (0.4 + this.rng.next() * 0.55) * Ls, 0.4 * Ls, 0.9, 0.7);
       }
     });
@@ -1142,14 +1154,18 @@ export class Marine {
     if (out && wetEnd >= wetStart) {
       const sm = (wetStart + wetEnd) / 2;
       this.surfaceWake(t, dt, cx + axis.x * sm * L, cz + axis.z * sm * L, fx, fz, halfW(sm), 1);
+      // Keep the upwash moving with the shoulders until the ascent slows.
+      const surge = w.breach ? THREE.MathUtils.smoothstep(vc.y, 0.5, 4.2) : 0;
       const speed = Math.hypot(vc.x, vc.z);
-      let n = Math.floor(dt * (34 + speed * 20) + this.rng.next());
+      let n = Math.floor(dt * (34 + speed * 20 + surge * 42) + this.rng.next());
       for (let m = 0; m < n; m++) {
         // A point on the waterline down one side of the exposed stretch, water pushed out from it.
         const s = wetStart - 0.04 + this.rng.next() * (wetEnd - wetStart + 0.08), side = this.rng.chance(0.5) ? 1 : -1;
         const wx = cx + axis.x * s * L + px * side * halfW(s), wz = cz + axis.z * s * L + pz * side * halfW(s);
         const o = 0.6 + this.rng.next() * 1.6;
-        this.white.spawn(wx, 0.06, wz, px * side * o + vc.x * 0.4, 0.4 + this.rng.next() * 1.3, pz * side * o + vc.z * 0.4, 0.7 + this.rng.next() * 0.5, (0.26 + this.rng.next() * 0.34) * Ls, 0.3 * Ls, 0.8, 1);
+        this.white.spawn(wx, FOAM_Y, wz, px * side * o + vc.x * 0.4, 0.4 + this.rng.next() * 1.3 + 4.6 * surge,
+          pz * side * o + vc.z * 0.4, 0.7 + this.rng.next() * 0.5 + 0.55 * surge,
+          (0.26 + this.rng.next() * 0.34 + 0.3 * surge) * Ls, 0.3 * Ls, 0.8, 1 - 0.55 * surge);
       }
       // Bow wave: foam thrown forward and out at the front of the exposed stretch.
       const bs = wetEnd + 0.03;
@@ -1215,7 +1231,8 @@ export class Marine {
       for (let m = 0; m < 50; m++) this.spray.spawn(tail.x + (this.rng.next() - 0.5) * L * 0.3, Math.max(0.1, tail.y) + this.rng.next() * 0.4, tail.z + (this.rng.next() - 0.5) * L * 0.3, (this.rng.next() - 0.5) * 0.4, this.rng.next() * 0.5, (this.rng.next() - 0.5) * 0.4, 0.8 + this.rng.next() * 0.6, 0.06 + this.rng.next() * 0.1, 0);
     });
     once('flukedown', w.flags.has('flukeup') && tailY < 0.02, () => {
-      const tx = cx - axis.x * 0.45 * L, tz = cz - axis.z * 0.45 * L;
+      const tail = w.rig.fluke.matrixWorld.elements;
+      const tx = tail[12], tz = tail[14];
       if (w.breach) {
         // A short tail slap in the existing wash, without a separate foam disc.
         this.burst(tx, tz, 52, 2.6, 0.55);

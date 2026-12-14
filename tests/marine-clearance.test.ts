@@ -73,12 +73,20 @@ test('only adults breach, displacing water twice on landing without a foam ring'
   m.rise(adult);
   assert.ok(adult.breach);
   const fans: boolean[] = [];
+  const launch: number[] = [];
+  const spray = m.white.spawn.bind(m.white);
+  m.white.spawn = (...args: number[]) => {
+    if (!fans.length && args[4] > 4 && args[1] < 0.2) launch.push(adult.t);
+    spray(...args);
+  };
   const impact = m.impactFan.bind(m);
   m.impactFan = (...args: any[]) => { fans.push(args[3]); impact(...args); };
   for (let i = 0; i < 150; i++) m.updateWhale(adult, 0.1, new THREE.Vector3());
   assert.equal(adult.state, 'swim');
   assert.ok(adult.flags.has('flukeup') && adult.flags.has('flukedown'));
   assert.deepEqual(events, [], 'no radial shader waves during the breach');
+  assert.ok(launch.length >= 44 && launch[0] < 3.4, 'spray at breakout');
+  assert.ok(launch[launch.length - 1] - launch[0] > 0.35, 'upwash follows the shoulders');
   assert.deepEqual(fans, [false, true], 'impact followed by wash');
   assert.ok(m.rings.every((r: { t: number; life: number }) => r.t >= r.life));
   m.rise(adult);
