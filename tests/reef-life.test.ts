@@ -43,8 +43,10 @@ test('clownfish: two to each big anemone, weaving among its tentacles and never 
       assert.ok(Math.hypot(p.x - h.x, p.z - h.z) <= reach * 0.7 + 1e-6, 'fish left its anemone');
       assert.ok(p.y > bed && p.y < SEA_SURFACE - 0.05, `fish at ${p.y} (bed ${bed})`);
     }
-    // The pair is never in the same place.
-    assert.ok(cf.place(i, 0, 3).distanceTo(cf.place(i, 1, 3)) > 1e-3);
+    // Even when the loops cross the pair stays at separate depths.
+    for (let t = 0; t < 60; t += 0.25) {
+      assert.ok(cf.place(i, 1, t).y - cf.place(i, 0, t).y > 0.025 * h.s * cf.fits[i]);
+    }
   });
   assert.ok(seen >= coral.patches.length * 0.6, `${seen} anemones with room for their fish, of ${coral.patches.length} reefs`);
 });

@@ -77,7 +77,10 @@ export class Clownfish {
     const ang = ph * Math.PI * 2 + (j ? -1 : 1) * travel * 0.68;
     const spread = 0.32 + 0.12 * Math.sin(t * 0.52 + ph * 23);
     const rad = REACH * k * (spread + 0.24 * dart);
-    const y = this.base[i] + this.top * k * (0.62 + 0.19 * dart + 0.08 * Math.sin(t * 1.7 + ph * 31));
+    // When the loops cross, one partner passes among the stems while
+    // the other skims the tips. Both rise and fall with the same swell.
+    const swell = 0.05 * Math.sin(t * 1.2 + h.x + h.z);
+    const y = this.base[i] + this.top * k * (0.51 + 0.25 * j + 0.12 * dart + swell);
     return out.set(h.x + Math.cos(ang) * rad, Math.min(y, SEA_SURFACE - 0.06), h.z + Math.sin(ang) * rad);
   }
 
