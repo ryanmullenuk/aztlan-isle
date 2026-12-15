@@ -179,7 +179,7 @@ export class TubeCoral {
       mesh.name = 'tube coral base';
       mesh.renderOrder = 8;
       this.group.add(mesh);
-      this.instances.add(mesh, bases.map((it) => it.m.clone()), 0.45, 0.4);
+      this.instances.add(mesh, bases.map((it) => it.m.clone()), 0.45, 0.4, {solid:true});
     }
     for (const list of buckets.values()) {
       for (let gi = 0; gi < geos.length; gi++) {
@@ -196,7 +196,7 @@ export class TubeCoral {
         mesh.name = 'tube coral';
         mesh.renderOrder=8;
         this.group.add(mesh);
-        this.instances.add(mesh,items.map(it=>it.m.clone()),.62,.3);
+        this.instances.add(mesh,items.map(it=>it.m.clone()),.62,.3,{solid:true});
       }
     }
   }

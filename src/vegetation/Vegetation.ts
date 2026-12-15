@@ -1,3 +1,4 @@
+import { replaceObstacles, type Footprint } from '../entities/WaterObstacles';
 import * as THREE from 'three';
 import { DetailBlend, DETAIL_SECONDS } from '../render/DetailBlend';
 import { View } from '../render/View';
@@ -208,11 +209,16 @@ export class Vegetation {
    */
   syncRockBlock(): void {
     const w = this.world;
+    const rocks: Footprint[] = [];
     w.blockRock.fill(0);
     for (const p of this.plants) {
-      if (p.kind !== 'rock' || p.state === PlantState.Gone) continue;
+      if (p.state === PlantState.Gone) continue;
+      if (p.kind === 'searock' || p.kind === 'reef') rocks.push({x:p.x,z:p.z,r:.88*p.scale});
+      if (p.kind !== 'rock') continue;
+      rocks.push({x:p.x,z:p.z,r:(.5+p.variant*.2)*p.scale});
       w.blockCircle(p.x, p.z, (0.45 + p.variant * 0.2) * p.scale, w.blockRock);
     }
+    replaceObstacles(w,this,rocks);
     w.navigationVersion++;
   }
 

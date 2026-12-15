@@ -1,3 +1,4 @@
+import { replaceObstacles } from '../entities/WaterObstacles';
 import * as THREE from 'three';
 import { GeoBuilder, M } from './GeoBuilder';
 import { stylisedMaterial } from './materials';
@@ -157,6 +158,7 @@ export class CoastRocks {
       const len = Math.hypot(sx, sz) || 1;
       this.sites.push({ x, z, sx: sx / len, sz: sz / len, r: 0.5, top: SEA_SURFACE + 0.3, prev: 0, rising: false, cool: rng.range(0, 2) });
     }
+    replaceObstacles(w,this,this.rocks);
     if (b.vertexCount) {
       const mesh = new THREE.Mesh(b.build(), stylisedMaterial());
       mesh.castShadow = true;

@@ -568,7 +568,7 @@ export class Seabed {
       mesh.renderOrder = 8;
       mesh.name = `seabed-${kind}`;
       this.group.add(mesh);
-      this.instances.add(mesh, homes, Math.max(0.05, geo.boundingBox!.max.y), def.radius ?? 0.25, { ranks: list.map((c) => c.rank), minFit: def.minFit });
+      this.instances.add(mesh, homes, Math.max(0.05, geo.boundingBox!.max.y), def.radius ?? 0.25, { solid: BASED.has(kind) || kind === 'base', ranks: list.map((c) => c.rank), minFit: def.minFit });
     }
   }
 

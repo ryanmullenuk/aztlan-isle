@@ -1,3 +1,4 @@
+import { replaceObstacles } from '../entities/WaterObstacles';
 import * as THREE from 'three';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { stylisedMaterial } from '../render/materials';
@@ -194,6 +195,10 @@ export class Outcrops {
   }
 
   private build(pieces: Piece[]): void {
+    replaceObstacles(this.world,this,pieces.filter(pc=>pc.kind!==Kind.Scree).map(({matrix})=>{
+      const e=matrix.elements;
+      return {x:e[12],z:e[14],r:Math.max(Math.hypot(e[0],e[2]),Math.hypot(e[8],e[10]))};
+    }));
     const byKey = new Map<string, Piece[]>();
     for (const pc of pieces) {
       const key = `${pc.kind}:${pc.shape}`;

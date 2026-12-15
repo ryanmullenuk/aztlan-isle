@@ -1,3 +1,4 @@
+import { replaceObstacles, type Footprint } from './WaterObstacles';
 import * as THREE from 'three';
 import { World } from '../world/World';
 import { FX } from '../render/materials';
@@ -148,7 +149,7 @@ export class HabitatInstances {
       r.mesh.visible=!!r.mesh.userData.habitatAny&&(!sphere||cam.distanceTo(sphere.center)-sphere.radius<range);
     }
   }
-  readonly records:{mesh:THREE.InstancedMesh;homes:THREE.Matrix4[];top:number;radius:number;ranks?:ArrayLike<number>;minFit?:number;lifts?:ArrayLike<number>}[]=[];
+  readonly records:{mesh:THREE.InstancedMesh;homes:THREE.Matrix4[];top:number;radius:number;ranks?:ArrayLike<number>;minFit?:number;solid?:boolean;lifts?:ArrayLike<number>}[]=[];
   /** Detail level (0..1): instances given a rank at or above it are left out (lower presets draw fewer). */
   density=1;
   constructor(private world: World){}
@@ -157,7 +158,7 @@ export class HabitatInstances {
    * rather than shrinking it below that fraction of its size to stay under the surface; `lifts`
    * (per home) stand an instance that far above the sea floor (a coral perched on a boulder).
    */
-  add(mesh:THREE.InstancedMesh,homes:THREE.Matrix4[],top:number,radius=.3,opts:{ranks?:ArrayLike<number>;minFit?:number;lifts?:ArrayLike<number>}={}):void{mesh.userData.habitatColors=Array.from(mesh.instanceColor?.array??new Float32Array(homes.length*3).fill(1));
+  add(mesh:THREE.InstancedMesh,homes:THREE.Matrix4[],top:number,radius=.3,opts:{ranks?:ArrayLike<number>;minFit?:number;solid?:boolean;lifts?:ArrayLike<number>}={}):void{mesh.userData.habitatColors=Array.from(mesh.instanceColor?.array??new Float32Array(homes.length*3).fill(1));
     const record={mesh,homes,top,radius,...opts};this.records.push(record);this.refresh(0,0,this.world.N-1,this.world.N-1,record);}
   /** Change the detail level, redoing every instance list when it changes. */
   setDensity(d:number):void{if(d===this.density)return;this.density=d;for(const r of this.records)this.refresh(0,0,this.world.N-1,this.world.N-1,r);}
@@ -166,6 +167,10 @@ export class HabitatInstances {
     const minX=x0-this.world.half-2,maxX=x1-this.world.half+3,minZ=z0-this.world.half-2,maxZ=z1-this.world.half+3;
     for(const r of only?[only]:this.records){
       if(!only&&!r.homes.some(m=>m.elements[12]>=minX&&m.elements[12]<=maxX&&m.elements[14]>=minZ&&m.elements[14]<=maxZ))continue;
+      const pieces: Footprint[] = [];
+      const geo = r.mesh.geometry;
+      if (r.solid && !geo.boundingBox) geo.computeBoundingBox();
+      const box = new THREE.Box3();
       let count=0;
       for(let k=0;k<r.homes.length;k++){
         if(r.ranks&&r.ranks[k]>=this.density)continue;
@@ -174,8 +179,15 @@ export class HabitatInstances {
         const fit=habitatFit(this.world,p.x,p.z,r.top*s.y+lift,r.radius*Math.max(s.x,s.z));
         if(fit<=0||fit<(r.minFit??0))continue;
         p.y=this.world.heightAt(p.x,p.z)-.02+lift*fit;s.multiplyScalar(fit);
-        matrix.compose(p,q,s);r.mesh.setMatrixAt(count,matrix);r.mesh.setColorAt(count,color.fromArray(r.mesh.userData.habitatColors,k*3));count++;
+        matrix.compose(p,q,s);
+        if (r.solid) {
+          box.copy(geo.boundingBox!).applyMatrix4(matrix);
+          pieces.push({ x:(box.min.x+box.max.x)/2, z:(box.min.z+box.max.z)/2,
+            r:Math.max(box.max.x-box.min.x,box.max.z-box.min.z)*.5, top:box.max.y });
+        }
+        r.mesh.setMatrixAt(count,matrix);r.mesh.setColorAt(count,color.fromArray(r.mesh.userData.habitatColors,k*3));count++;
       }
+      if (r.solid) replaceObstacles(this.world,r.mesh,pieces);
       r.mesh.count=count;r.mesh.userData.habitatAny=count>0;r.mesh.visible=count>0;r.mesh.instanceMatrix.needsUpdate=true;
       // Whoever moves these instances about (the starfish) starts again from the new list.
       r.mesh.userData.habitatVersion=(r.mesh.userData.habitatVersion??0)+1;

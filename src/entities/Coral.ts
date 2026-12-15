@@ -380,7 +380,7 @@ export class Coral {
       this.group.add(mesh);
       if (kind === 'star') this.stars.add(mesh);
       geo.computeBoundingBox();
-      this.instances.add(mesh,list.map(it=>it.m.clone()),Math.max(.05,geo.boundingBox!.max.y),kind==='rock'?.4:.25,{lifts:list.map(it=>it.lift??0)});
+      this.instances.add(mesh,list.map(it=>it.m.clone()),Math.max(.05,geo.boundingBox!.max.y),kind==='rock'?.4:.25,{solid:kind!=='weed'&&kind!=='star'&&kind!=='anemone',lifts:list.map(it=>it.lift??0)});
     }
   }
 
