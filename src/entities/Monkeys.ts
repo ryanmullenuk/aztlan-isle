@@ -90,6 +90,7 @@ interface Monkey {
   turnLean: number;
   blend: number;
   last: MState | '';
+  seen: boolean;
   /** Smoothed facing, ground gait cycle and last drawn position (for stride-locked steps). */
   dyaw: number;
   gait: number;
@@ -305,7 +306,7 @@ export class Monkeys {
           heading: this.rng.range(0, TAU), state: 'sit', timer: this.rng.range(1, 6), from: new THREE.Vector3(), to: new THREE.Vector3(),
           toTree: tree, toA: 0, toRf: 0, toHf: 0, t: 0, dur: 1, phase: this.rng.range(0, 10), look: 0,
           scale: k === size - 1 && size > 2 && this.rng.chance(0.6) ? 0.65 : this.rng.range(0.92, 1.08), lod: 0,
-          pose: new Float32Array(NP), snap: new Float32Array(NP), velocity: new Float32Array(NP), brach: 0, py: 0, turnLean: 0, blend: 1, last: '', dyaw: 0, gait: 0, px: 0, pz: 0, hangVar: 0,
+          pose: new Float32Array(NP), snap: new Float32Array(NP), velocity: new Float32Array(NP), brach: 0, py: 0, turnLean: 0, blend: 1, last: '', seen:false, dyaw: 0, gait: 0, px: 0, pz: 0, hangVar: 0,
         };
         this.spot(tree, m.a, m.rf, m.hf, _p);
         m.x = _p.x;
@@ -748,7 +749,7 @@ export class Monkeys {
     this.shadows.begin();
     for (const m of this.list) {
       if (m.dead) continue;
-      if (!View.sees(m.x, m.y, m.z, 0.5)) { m.last=''; continue; }
+      if (!View.sees(m.x, m.y, m.z, 0.5)) { m.seen=false; continue; }
       const s = m.scale;
       // A soft shadow below while on (or just off) the ground; none up in the trees.
       const gy = this.world.groundY(m.x, m.z);
@@ -764,7 +765,7 @@ export class Monkeys {
       if (m.state === 'hang' && m.last !== 'hang') m.hangVar = hash(m.id, Math.floor(this.time * 7)) < 0.4 ? 1 : 0;
       this.target(m, t, _tgt);
       const o = m.pose;
-      if (m.last === '') {
+      if (m.last === '' || !m.seen) {
         o.set(_tgt);
         m.snap.set(_tgt);
         m.velocity.fill(0);
@@ -777,6 +778,7 @@ export class Monkeys {
         m.blend = 0;
         m.last = m.state;
       }
+      m.seen=true;
       m.blend = Math.min(1, m.blend + dt / BLEND_T);
       const k = smooth(0, 1, m.blend);
       for (let i = 0; i < NP; i++) {

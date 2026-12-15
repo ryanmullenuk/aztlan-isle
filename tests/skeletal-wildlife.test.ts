@@ -126,3 +126,21 @@ test('a supporting monkey hand stays on the branch while the torso swings past i
     assert.ok(Math.abs(now.z-first.z)<.012,'gripping wrist slides along the branch');
   }
 });
+
+test('camera culling preserves the way a monkey grips the branch when hanging',()=>{
+  const group=monkeys() as any,m=group.list[0];
+  group.list=[m];
+  m.state=m.last='hang';m.hangVar=1;m.seen=true;
+  const sees=View.sees;
+  try {
+    View.sees=()=>false;
+    group.render(1/60);
+    assert.equal(m.last,'hang');
+    View.sees=()=>true;
+    group.time=45;
+    group.render(1/60);
+    assert.equal(m.hangVar,1);
+    assert.equal(m.seen,true);
+    assert.ok(Array.from(m.pose as Float32Array).every(Number.isFinite));
+  } finally { View.sees=sees; }
+});
