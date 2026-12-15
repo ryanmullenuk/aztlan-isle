@@ -23,3 +23,17 @@ test('island movement off: no gusts', () => {
     assert.equal(breeze.strength, 0);
   }
 });
+
+test('low is static even with movement saved on, and explicit ultra restores full visual settings',async()=>{
+  const {decorativeMotion}=await import('../src/render/VisualQuality');
+  const {chooseGraphics}=await import('../src/ui/SettingsPanel');
+  const s={preset:'high',motion:false,shadows:false,dof:false,pixel:true,motionRes:true,batterySaver:true,renderScale:.5,autoQuality:true,weather:false} as any;
+  chooseGraphics(s,'low');
+  assert.equal(decorativeMotion(s.preset,true),false);
+  chooseGraphics(s,'ultra');
+  assert.equal(decorativeMotion(s.preset,s.motion),true);
+  assert.ok(s.shadows&&s.dof&&!s.pixel&&!s.motionRes&&!s.batterySaver);
+  assert.equal(s.renderScale,1);assert.equal(s.autoQuality,false);
+  assert.equal(s.weather,false,'graphics selection must not alter weather simulation');
+  assert.equal(decorativeMotion('ultra',false),false,'manual motion preference is respected');
+});

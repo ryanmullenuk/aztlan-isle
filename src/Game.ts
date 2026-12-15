@@ -63,6 +63,7 @@ import { GodHand } from './entities/GodHand';
 import type { Grave } from './render/Graves';
 import { Cinematics } from './render/Cinematics';
 import { Letterbox } from './ui/Letterbox';
+import { decorativeMotion } from './render/VisualQuality';
 import { FoliageReactions } from './render/FoliageReactions';
 import { setGroundSeason, setTramplers } from './terrain/groundFx';
 import { MorayEels } from './entities/MorayEels';
@@ -1269,7 +1270,7 @@ export class Game {
       FX.uWind.value += this.breeze.strength;
       // Island movement off: nothing sways (the wind still sounds the same).
       const wind = FX.uWind.value;
-      if (!this.settings.motion) FX.uWind.value = 0;
+      if (!decorativeMotion(this.preset,this.settings.motion)) FX.uWind.value = 0;
       const wasRaining = this.raining;
       this.raining = this.powers.raining;
       // A shower clearing in daylight leaves a rainbow out over the sea.
@@ -1481,10 +1482,10 @@ export class Game {
     }
     this.powers.randomWeather = s.weather;
     this.eco.preferPearls = !!s.payPearls;
-    this.breeze.still = !s.motion;
+    this.breeze.still = !decorativeMotion(this.preset,s.motion);
     this.buildings.fireLights.still = !s.motion;
-    this.coastRocks.calm = !s.motion;
-    this.seaStacks.calm = !s.motion;
+    this.coastRocks.calm = !decorativeMotion(this.preset,s.motion);
+    this.seaStacks.calm = !decorativeMotion(this.preset,s.motion);
     if (!s.weather && was.weather) this.powers.clearWeather();
     this.applied = { ...s };
     this.post.dofEnabled = s.dof && !this.explorer?.active;
@@ -3814,8 +3815,9 @@ export class Game {
     // Photo Mode's dawn, day or night light is for the picture only: the island's clock is untouched.
     this.lighting.update(this.photoLight ?? (this.settings.dayNight ? this.time.t : RENDER.fixedTimeOfDay), this.rig.target, this.rig.viewRadius);
     const ls = this.lighting.state;
+    const ambient=decorativeMotion(this.preset,this.settings.motion);
     this.atmosphere.update(realDt, ls, this.settings.motion);
-    const driftLight = this.settings.motion ? ls.day * (1 - this.lighting.overcast) * (1 - this.lighting.eclipse) : 0;
+    const driftLight = ambient ? ls.day * (1 - this.lighting.overcast) * (1 - this.lighting.eclipse) : 0;
     this.canopyDrift.update(realDt, this.preset, this.rig.target, this.rig.viewRadius, driftLight);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(ls.fog);
@@ -3889,7 +3891,8 @@ export class Game {
     const beeCursor = this.input.hover.active && !this.input.navigating && !this.wildlifeView?.active && this.cursorActive ? this.cursorWorld : null;
     this.bees.update(dt, realDt, ls.day, this.raining, beeCursor);
     this.butterflies.update(dt, realDt, ls.day, this.raining, this.input.hover.active && !this.input.navigating && !this.wildlifeView?.active && this.cursorActive ? this.cursorWorld : null);
-    this.fireflies.update(realDt, t, ls.night, this.powers.rainAmt, this.renderer.domElement.height);
+    this.fireflies.points.visible=ambient;
+    if(ambient)this.fireflies.update(realDt, t, ls.night, this.powers.rainAmt, this.renderer.domElement.height);
     this.jumpingFish.update(dt, this.rig.target, this.boats.fishing(), this.powers.state === 'storm');
     this.jellies.update(dt, this.input.hover.active && !this.input.navigating && !this.wildlifeView?.active && this.cursorActive ? this.cursorWorld : null);
     this.turtles.people = this.colony.grid;
@@ -3911,15 +3914,17 @@ export class Game {
     this.sculptor.update(realDt);
     // The ground follows the season, and grass bends under the feet of people and animals near the view.
     setGroundSeason(this.time.day, this.time.t);
-    setTramplers(this.rig.target, [this.colony.list, this.dogs.list, this.wildlife.animals.list, this.wildlife.animals.ambient,this.groundWildlife()]);
-    this.foliageReactions.update(realDt,this.rig.target,this.preset,this.settings.motion);
+    setTramplers(this.rig.target, this.preset==='low'?[]:[this.colony.list, this.dogs.list, this.wildlife.animals.list, this.wildlife.animals.ambient,this.groundWildlife()]);
+    this.foliageReactions.update(realDt,this.rig.target,this.preset,ambient);
     this.tufts.update(realDt, this.rig.camera.position, RENDER.presets[this.preset].lodDist);
     this.outcrops.update(realDt);
     this.flowers.update(realDt);
     this.garden.update(realDt);
-    this.clouds.update(realDt, ls.day, this.rig.cur.dist);
+    this.clouds.group.visible=ambient;
+    if(ambient)this.clouds.update(realDt, ls.day, this.rig.cur.dist);
     this.volcano.daylight = ls.day;
-    this.driftClouds.update(realDt, ls.day, this.rig.cur.dist, this.rig.camera.position);
+    if(ambient)this.driftClouds.update(realDt, ls.day, this.rig.cur.dist, this.rig.camera.position);
+    else this.driftClouds.group.visible=false;
     for (const s of this.systems) s(realDt, dt);
     // After the islanders have moved: those gathered at a whale or a ritual are held in place.
     this.rare.update(realDt, dt);

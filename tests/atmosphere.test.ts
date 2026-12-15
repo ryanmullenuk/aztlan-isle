@@ -86,6 +86,9 @@ test('the atmosphere draws nothing by day, scales with the preset and holds stil
   const A = new Atmosphere(w, 'low') as any;
   assert.equal(A.mist.mesh.count, Math.min(A.mist.spots.length, MIST_COUNT.low));
   assert.ok(A.shafts.spots.length > SHAFT_COUNT.low, 'too few places for shafts');
+  L.update(.21,at,40);A.update(.1,L.state);
+  assert.ok(!A.mist.mesh.visible&&!A.shafts.mesh.visible,'low must skip atmospheric effects');
+  A.setPreset('medium');
   L.update(0.5, at, 40);
   A.update(0.1, L.state);
   assert.ok(!A.mist.mesh.visible && !A.shafts.mesh.visible, 'mist or shafts at midday');

@@ -13,7 +13,7 @@ import { MoodPanel } from './MoodPanel';
 import { TimeLapseView } from './TimeLapseView';
 import { MOOD_LABEL, moodOf } from '../economy/Mood';
 import { rareBlock, rareLeft } from '../economy/RareGoods';
-import { settingsMarkup, wireSettingsTabs } from './SettingsPanel';
+import { settingsMarkup, wireSettingsTabs, chooseGraphics } from './SettingsPanel';
 import { serialize } from '../world/Save';
 import { islandFile, parseIslandFile, downloadIsland, MAX_ISLAND_FILE_BYTES } from '../world/IslandFile';
 import { DEFENCE, DOGS, GOODS, GOOD_KEYS, GoodKey, VOYAGE, FAUNA, PATHS, BUILDINGS, BuildingKey, CAMERA, JETTY, MILESTONES, PresetName, SAVE, SPECIES, WARRIOR, FARM_TYPES, SMOKE, TEST_TOOLS, type FixedTime, STONEMASON, BOAT_WORKSHOP, TRADE, TradeOffer, ResourceKey, FIREWORKS, RARE_GOODS, WONDER_KEYS, WONDERS, isWonder, DECREES, PALACE_RULES, type DecreeKey, RESEARCH, RESEARCH_UPGRADE_LABEL, OBSERVATORY, TIME, DECOR_KEYS, POWERS } from '../config';
@@ -1247,10 +1247,7 @@ export class UI {
     const sel = card.querySelector('select[data-k="preset"]') as HTMLSelectElement;
     sel.value = s.preset;
     sel.onchange = () => {
-      s.preset = sel.value as PresetName;
-      s.autoQuality = false;
-      // Choosing graphics yourself gives back full resolution.
-      s.renderScale = 1;
+      chooseGraphics(s,sel.value as PresetName);
       this.game.applySettings();
       this.syncSettingsControls();
     };
@@ -1599,7 +1596,10 @@ export class UI {
         inp.style.setProperty('--slider-fill', `${percent}%`);
       }
       if (key === 'dofStrength') inp.disabled = !s.dof;
+      if(key==='motion'){inp.disabled=s.preset==='low';inp.checked=s.motion&&s.preset!=='low';}
     });
+    const lowNote=this.settings.querySelector<HTMLElement>('[data-low-motion]');
+    if(lowNote)lowNote.hidden=s.preset!=='low';
     if (this.presetSelect) this.presetSelect.value = s.preset;
   }
 

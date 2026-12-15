@@ -5,7 +5,7 @@ import { Ground, World } from '../world/World';
 import type { LightState } from './Lighting';
 
 /** Most shafts drawn at once, by preset (one instanced draw; phones get fewer). */
-export const SHAFT_COUNT: Record<PresetName, number> = { low: 20, medium: 36, high: 64, ultra: 80 };
+export const SHAFT_COUNT: Record<PresetName, number> = { low: 0, medium: 36, high: 64, ultra: 80 };
 const MAX_SHAFTS = 80;
 const deg = Math.PI / 180;
 

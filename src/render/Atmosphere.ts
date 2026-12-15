@@ -6,7 +6,7 @@ import type { LightState } from './Lighting';
 import { LightShafts } from './LightShafts';
 
 /** Most banks of mist drawn at once, by preset (one instanced draw; phones get fewer). */
-export const MIST_COUNT: Record<PresetName, number> = { low: 36, medium: 60, high: 110, ultra: 140 };
+export const MIST_COUNT: Record<PresetName, number> = { low: 0, medium: 60, high: 110, ultra: 140 };
 const MAX_MIST = 140;
 /** The sea's surface (as the water is drawn). */
 const SEA = 0.07;
@@ -222,8 +222,10 @@ export class Atmosphere {
   readonly shafts: LightShafts;
   /** Its own clock: runs only while things may move (the motion setting). */
   private time = 0;
+  private enabled=true;
 
   constructor(world: World, preset: PresetName) {
+    this.enabled=preset!=='low';
     this.group.name = 'Atmosphere';
     this.mist = new Mist(world, preset);
     this.shafts = new LightShafts(world, preset);
@@ -231,12 +233,16 @@ export class Atmosphere {
   }
 
   setPreset(p: PresetName): void {
+    this.enabled=p!=='low';
     this.mist.setPreset(p);
     this.shafts.setPreset(p);
   }
 
   /** @param motion false holds the mist's drift and the shafts' shimmer still. */
   update(dt: number, ls: LightState, motion = true): void {
+    if(!this.enabled){
+      this.mist.mesh.visible=false;this.shafts.mesh.visible=false;return;
+    }
     if (motion) this.time += dt;
     this.mist.update(this.time, ls);
     this.shafts.update(this.time, ls);

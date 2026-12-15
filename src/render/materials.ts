@@ -223,7 +223,7 @@ export function patchStylised(mat: THREE.MeshStandardMaterial, rim = 0.35, sway 
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vLeaf = aVeg.y;
-        if (${sway ? 'aVeg.x > 0.0' : 'false'}) {
+        if (${sway ? 'aVeg.x > 0.0 && uWind > 0.0' : 'false'}) {
           #ifdef USE_INSTANCING
             vec3 org = instanceMatrix[3].xyz;
           #else
