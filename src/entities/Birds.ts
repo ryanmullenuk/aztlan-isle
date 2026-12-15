@@ -1,3 +1,4 @@
+import { dampFactor } from './SkeletalMotion';
 import * as THREE from 'three';
 import { FAUNA, WILDLIFE } from '../config';
 import { ColorFn, GeoBuilder, M, P, facet } from '../render/GeoBuilder';
@@ -770,7 +771,7 @@ export class Birds {
 
   private draw(dt: number): void {
     this.meshes.begin();
-    const k = Math.min(1, dt * 6);
+    const k = dampFactor(dt, 6);
     const gullA = creatureNow('gull'), parrotA = creatureNow('parrot');
     for (let i = 0; i < this.gulls.length; i++) {
       const g = this.gulls[i];
@@ -817,11 +818,11 @@ export class Birds {
     const onGround = g.state === 'ground';
     const landing = g.state === 'land';
     const dl = landing ? Math.hypot(g.lx - g.x, g.ly - g.y, g.lz - g.z) : Infinity;
-    const kt = Math.min(1, dt * 6);
+    const kt = dampFactor(dt, 6);
     g.flare += ((landing ? smooth(1 - (dl - 0.15) / GULL_FLARE_DIST) : 0) - g.flare) * kt;
     const walking = onGround && g.act === 1;
     const pitchT = onGround ? 0 : THREE.MathUtils.clamp(-g.vy * 0.05, -0.35, 0.35) - g.flare * 0.35;
-    g.pitch += (pitchT - g.pitch) * Math.min(1, dt * 5);
+    g.pitch += (pitchT - g.pitch) * dampFactor(dt, 5);
     const y = onGround ? g.ly : landing || g.state === 'takeoff' ? Math.max(g.y - GULL_HANG, g.ly) : g.y - GULL_HANG;
     const r = this.rig(this.gullRigs, i, asset, GULL_LEN, g.x, y, g.z, seen);
     if (!r) return;
@@ -852,15 +853,15 @@ export class Birds {
       b.prev = b.state;
     }
     b.openT = Math.max(0, b.openT - dt);
-    const kt = Math.min(1, dt * 8);
+    const kt = dampFactor(dt, 8);
     const launch = flying ? clamp01(1 - b.t / 0.14) : 0;
     b.flare += ((flying ? smooth((b.t - 0.8) / 0.2) : 0) - b.flare) * kt;
     const bursting = Math.sin(b.flap * 2.4) > -0.35;
     const ampT = !flying ? 0 : launch > 0 ? 1 : b.flare > 0.2 ? 0.55 : bursting ? 0.85 : 0.04;
-    b.amp += (ampT - b.amp) * Math.min(1, dt * 7);
+    b.amp += (ampT - b.amp) * dampFactor(dt, 7);
     const pitchT = flying ? THREE.MathUtils.clamp(-b.vy * 0.07, -0.35, 0.35) - b.flare * 0.3 : 0;
-    b.pitch += (pitchT - b.pitch) * Math.min(1, dt * 6);
-    b.bodyYaw += ((flying ? 0 : b.look * 0.5) - b.bodyYaw) * Math.min(1, dt * 3);
+    b.pitch += (pitchT - b.pitch) * dampFactor(dt, 6);
+    b.bodyYaw += ((flying ? 0 : b.look * 0.5) - b.bodyYaw) * dampFactor(dt, 3);
     const r = this.rig(this.parrotRigs, i, asset, PARROT_LEN, b.x, b.y, b.z, seen);
     if (!r) return;
     if (hop) r.play('Walk (open wings)', 0.1);
@@ -879,19 +880,19 @@ export class Birds {
     const onGround = g.state === 'ground';
     const landing = g.state === 'land';
     const dl = landing ? Math.hypot(g.lx - g.x, g.ly - g.y, g.lz - g.z) : Infinity;
-    const kt = Math.min(1, dt * 6);
+    const kt = dampFactor(dt, 6);
     // ---- Landing flare, legs and posture ----
     g.flare += ((landing ? smooth(1 - (dl - 0.15) / GULL_FLARE_DIST) : 0) - g.flare) * kt;
     const tuckT = onGround || (landing && dl < GULL_LEGS_DIST) ? 0 : 1;
     g.tuck += (tuckT - g.tuck) * Math.min(1, dt * (tuckT > g.tuck ? 2.2 : 5));
     const walking = onGround && g.act === 1;
-    g.gait += ((walking ? 1 : 0) - g.gait) * Math.min(1, dt * 8);
+    g.gait += ((walking ? 1 : 0) - g.gait) * dampFactor(dt, 8);
     g.peck += ((onGround && g.act === 2 ? 1 : 0) - g.peck) * kt;
-    g.preen += ((onGround && g.act === 3 ? 1 : 0) - g.preen) * Math.min(1, dt * 4);
+    g.preen += ((onGround && g.act === 3 ? 1 : 0) - g.preen) * dampFactor(dt, 4);
     g.stretch += ((onGround && g.act === 4 ? Math.sin(Math.PI * clamp01(1 - g.actT / 1.7)) : 0) - g.stretch) * kt;
-    g.lookS += ((onGround ? g.look : 0) - g.lookS) * Math.min(1, dt * 9);
+    g.lookS += ((onGround ? g.look : 0) - g.lookS) * dampFactor(dt, 9);
     const pitchT = onGround ? 0.05 + g.peck * 0.35 + (walking ? 0.06 : 0) : THREE.MathUtils.clamp(-g.vy * 0.05, -0.35, 0.35) - g.flare * 0.6;
-    g.pitch += (pitchT - g.pitch) * Math.min(1, dt * 5);
+    g.pitch += (pitchT - g.pitch) * dampFactor(dt, 5);
     const bank = onGround ? 0 : g.bank * (1 - g.flare * 0.7);
     // ---- Legs: tucked back under the tail in flight, swung down and forward to land, walking ----
     const ph = g.legPh * Math.PI * 2;
@@ -958,7 +959,7 @@ export class Birds {
   }
 
   private drawToucan(b: Toucan, dt: number): void {
-    const kt = Math.min(1, dt * 8);
+    const kt = dampFactor(dt, 8);
     const flying = b.state === 'fly';
     const hop = b.state === 'hop';
     const t = Math.min(1, b.t);
@@ -981,15 +982,15 @@ export class Birds {
     b.tuck += (tuckT - b.tuck) * Math.min(1, dt * (tuckT > b.tuck ? 3 : 7));
     const bursting = Math.sin(b.flap * 2.4) > -0.35;
     const ampT = !flying ? 0 : launch > 0 ? 1 : b.flare > 0.2 ? 0.55 : bursting ? 0.85 : 0.04;
-    b.amp += (ampT - b.amp) * Math.min(1, dt * 7);
+    b.amp += (ampT - b.amp) * dampFactor(dt, 7);
     b.wph += dt * (launch > 0 ? 19 : b.flare > 0.2 ? 15 : 17);
     const foldT = flying ? 0 : hop ? 1 - 0.65 * Math.sin(t * Math.PI) : 1;
-    b.fold += (foldT - b.fold) * Math.min(1, dt * 10);
+    b.fold += (foldT - b.fold) * dampFactor(dt, 10);
     // ---- Posture ----
     const pitchT = flying ? THREE.MathUtils.clamp(-b.vy * 0.07, -0.35, 0.35) - b.flare * 0.55 : hop ? -0.2 : -0.35;
-    b.pitch += (pitchT - b.pitch) * Math.min(1, dt * 6);
-    b.bodyYaw += ((flying ? 0 : b.look * 0.3) - b.bodyYaw) * Math.min(1, dt * 3);
-    b.headYaw += ((flying ? 0 : b.look * 0.9) - b.headYaw) * Math.min(1, dt * 14);
+    b.pitch += (pitchT - b.pitch) * dampFactor(dt, 6);
+    b.bodyYaw += ((flying ? 0 : b.look * 0.3) - b.bodyYaw) * dampFactor(dt, 3);
+    b.headYaw += ((flying ? 0 : b.look * 0.9) - b.headYaw) * dampFactor(dt, 14);
     // Legs: gripping the perch in a crouch, springing for a hop, tucked in flight, reaching to land.
     const crouch = hop ? 1 - Math.sin(t * Math.PI) * 0.9 : 1;
     let a1 = lerp(-0.1, 0.95, crouch), a2 = lerp(-0.25, -0.75, crouch);

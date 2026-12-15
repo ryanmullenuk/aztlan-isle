@@ -1,3 +1,4 @@
+import { angleDelta, dampFactor, springPose } from './SkeletalMotion';
 import { clearWaterMove, detour } from './WaterObstacles';
 import * as THREE from 'three';
 import { WATERBIRDS } from '../config';
@@ -95,8 +96,17 @@ interface Bird {
   gnd: number;
   feet: [Foot, Foot];
   feetOk: boolean;
+  joints: Float32Array;
+  jointVelocity: Float32Array;
+  posed: boolean;
+  drawYaw: number;
+  lastHeading: number;
+  bank: number;
 }
 
+const _birdTarget = new Float32Array(11);
+const BIRD_RATES = new Float32Array([18,17,16,20,16,26,10,17,11,11,18]);
+const STRIKE_RATES = new Float32Array([75,75,65,75,25,26,10,22,11,11,18]);
 const foot = (): Foot => ({ x: 0, y: 0, z: 0, sx: 0, sy: 0, sz: 0, p: -1, p0: 0, lift: 0 });
 
 // ---------------- Tuning ----------------
@@ -278,7 +288,7 @@ export class WaterBirds {
       timer: r.range(3, 20), tx: x, tz: z, next: 'rest', spot, hunger: r.range(0.4, 1), group, scale: kind === 'pelican' ? r.range(0.95, 1.12) : r.range(0.95, 1.08),
       school: -1, reef: null, preyX: 0, preyZ: 0, caught: false, hold: 0,
       fold: 1, flap: r.range(0, 6), amp: 0, n1: 0, n2: 1, hp: 0, hy: 0, legPh: 0, oneLeg: 0, sit: 0, pitch: 0, phase: r.range(0, 10), react: r.next(), vy: 0,
-      n3: 0, jaw: 0, pouch: 0, flare: 0, dv: 0, stretchE: 0, gnd: 1, feet: [foot(), foot()], feetOk: false,
+      n3: 0, jaw: 0, pouch: 0, flare: 0, dv: 0, stretchE: 0, gnd: 1, feet: [foot(), foot()], feetOk: false, joints:new Float32Array(11), jointVelocity:new Float32Array(11), posed:false, drawYaw:0,lastHeading:0,bank:0,
     };
     this.list.push(b);
   }
@@ -862,12 +872,13 @@ export class WaterBirds {
   private draw(dt: number): void {
     const m = this.meshes;
     m.begin();
-    const k = Math.min(1, dt * 5);
+    const k = dampFactor(dt,5);
     const sea = this.hooks?.seaLevel ?? 0;
     for (const b of this.list) {
       if (!View.sees(b.x, b.y + 0.15, b.z, 0.5)) {
         // Off screen: the feet are re-planted under the body when it comes back into view.
         b.feetOk = false;
+        b.posed = false;
         continue;
       }
       const air = b.state === 'fly' || b.state === 'takeoff' || b.state === 'circle' || b.state === 'dive' || b.state === 'land';
@@ -880,12 +891,12 @@ export class WaterBirds {
       else if (b.state === 'circle') ampT = Math.sin(t * 0.6 + b.id) > 0.6 ? 0.4 : 0.05;
       else if (b.state === 'land') ampT = 0.5;
       else if (b.state === 'dive') foldT = 0;
-      b.fold += (foldT - b.fold) * Math.min(1, dt * (foldT > b.fold ? 5 : 9));
+      b.fold += (foldT - b.fold) * dampFactor(dt, (foldT > b.fold ? 5 : 9));
       b.amp += (ampT - b.amp) * k;
       b.flap += dt * (pel ? 6 : 5.2) * (b.state === 'takeoff' ? 1.6 : b.state === 'land' ? 1.4 : 1);
-      b.flare += ((b.state === 'land' ? 1 : 0) - b.flare) * Math.min(1, dt * 7);
-      b.dv += ((b.state === 'dive' ? 1 : 0) - b.dv) * Math.min(1, dt * 6);
-      b.stretchE += ((b.state === 'stretch' ? Math.sin(Math.PI * THREE.MathUtils.clamp(1 - b.timer / 1.8, 0, 1)) : 0) - b.stretchE) * Math.min(1, dt * 8);
+      b.flare += ((b.state === 'land' ? 1 : 0) - b.flare) * dampFactor(dt, 7);
+      b.dv += ((b.state === 'dive' ? 1 : 0) - b.dv) * dampFactor(dt, 6);
+      b.stretchE += ((b.state === 'stretch' ? Math.sin(Math.PI * THREE.MathUtils.clamp(1 - b.timer / 1.8, 0, 1)) : 0) - b.stretchE) * dampFactor(dt, 8);
       // ---- Neck and head (body frame): n1 base tilt, n2 / n3 bends, hp head pitch, hy head yaw ----
       let n1 = 0, n2 = 0, n3 = 0, hp = 0, hy = 0, pitch = 0, sit = 0, one = 0, jaw = 0, pouch = 0;
       if (pel) {
@@ -937,18 +948,40 @@ export class WaterBirds {
         if (b.state === 'oneleg') one = 1;
         pitch = air ? 0.1 - b.flare * 0.35 : b.state === 'watch' || b.state === 'strike' ? 0.25 : b.state === 'walk' && b.next === 'hunt' ? 0.15 : -0.3;
       }
-      const nk = b.state === 'strike' ? Math.min(1, dt * 40) : b.state === 'recover' ? Math.min(1, dt * 8) : k;
-      b.n1 += (n1 - b.n1) * nk;
-      b.n2 += (n2 - b.n2) * nk;
-      b.n3 += (n3 - b.n3) * nk;
-      b.hp += (hp - b.hp) * nk;
-      b.hy += (hy - b.hy) * k;
-      b.jaw += (jaw - b.jaw) * Math.min(1, dt * (jaw > b.jaw ? 14 : 6));
-      b.pouch += (pouch - b.pouch) * Math.min(1, dt * (pouch > b.pouch ? 10 : 3));
-      b.pitch += (pitch - b.pitch) * Math.min(1, dt * 4);
-      b.sit += (sit - b.sit) * Math.min(1, dt * 2.5);
-      b.oneLeg += (one - b.oneLeg) * Math.min(1, dt * 2);
-      b.gnd += ((air ? 0 : 1) - b.gnd) * Math.min(1, dt * 6);
+      // Unsynchronised breathing and neck settling while the bill tracks its target.
+      const breath = Math.sin(t*1.8+b.id*.7);
+      if (!air && b.state!=='strike' && b.state!=='recover' && b.state!=='swallow') {
+        n1 += breath*.014;
+        n2 -= breath*.019;
+        n3 += breath*.005;
+        if (b.state==='stand' || b.state==='rest' || b.state==='oneleg') {
+          hy += Math.sin(t*.38+b.id*1.9)*.16 + Math.sin(t*.17+b.id)*.11;
+          hp += Math.sin(t*.53+b.id*.8)*.018;
+        }
+      }
+      _birdTarget[0]=n1; _birdTarget[1]=n2; _birdTarget[2]=n3;
+      _birdTarget[3]=hp; _birdTarget[4]=hy; _birdTarget[5]=jaw;
+      _birdTarget[6]=pouch; _birdTarget[7]=pitch; _birdTarget[8]=sit;
+      _birdTarget[9]=one; _birdTarget[10]=air?0:1;
+      if (!b.posed) {
+        b.joints.set(_birdTarget);
+        b.jointVelocity.fill(0);
+        b.drawYaw=b.lastHeading=b.heading;
+        b.bank=0;
+        b.posed=true;
+      }
+      springPose(b.joints,b.jointVelocity,_birdTarget,b.state==='strike'?STRIKE_RATES:BIRD_RATES,dt,0,8);
+      const j=b.joints;
+      b.n1=j[0]; b.n2=j[1]; b.n3=j[2]; b.hp=j[3]; b.hy=j[4];
+      b.jaw=Math.max(0,j[5]); b.pouch=Math.max(0,j[6]); b.pitch=j[7];
+      b.sit=THREE.MathUtils.clamp(j[8],0,1);
+      b.oneLeg=THREE.MathUtils.clamp(j[9],0,1);
+      b.gnd=THREE.MathUtils.clamp(j[10],0,1);
+      const turn=dt>0?angleDelta(b.heading,b.lastHeading)/dt:0;
+      const bankTarget=air?THREE.MathUtils.clamp(-turn*.35,pel?-.45:-.32,pel ? .45 : .32)*(1-b.flare*.8):0;
+      b.bank+=(bankTarget-b.bank)*dampFactor(dt,4.5);
+      b.drawYaw+=angleDelta(b.heading,b.drawYaw)*dampFactor(dt,11);
+      b.lastHeading=b.heading;
       if (pel) this.drawPelican(b, air, sea, dt);
       else this.drawHeron(b, air, sea, dt);
     }
@@ -974,7 +1007,7 @@ export class WaterBirds {
     const glide = (1 - b.fold) * (1 - b.dv) * THREE.MathUtils.clamp(1 - b.amp * 2.5, 0, 1);
     for (let s = 0; s < 2; s++) {
       const side = s === 0 ? 1 : -1;
-      trimPose(_wp, side, 0, b.phase + b.id, glide, _sp);
+      trimPose(_wp, side, b.bank, b.phase + b.id, glide, _sp);
       wingMatrices(_b, side, root, spec, _sp, _wm);
       const ks = keys(prefix);
       for (let q = 0; q < 3; q++) this.meshes.put(ks[s === 0 ? q : q + 3], _wm[q], WHITE);
@@ -986,7 +1019,7 @@ export class WaterBirds {
     _n.multiplyMatrices(_b, compose(_t, base[0], base[1], base[2], b.n1, 0, 0));
     const ks = keys(prefix);
     this.meshes.put(ks[6], _n, WHITE);
-    _n.multiply(compose(_t, 0, lens[0], 0, b.n2, 0, 0));
+    _n.multiply(compose(_t, 0, lens[0], 0, b.n2, b.hy*.18, -b.bank*.12));
     this.meshes.put(ks[7], _n, WHITE);
     let bend = b.n1 + b.n2, top = lens[1];
     if (lens.length > 2) {
@@ -996,7 +1029,7 @@ export class WaterBirds {
       top = lens[2];
     }
     // Head: bill along +z; undo the neck's bend so its pitch is relative to the body.
-    _n.multiply(compose(_t, 0, top, 0, b.hp - bend, b.hy, 0));
+    _n.multiply(compose(_t, 0, top, 0, b.hp - bend - b.pitch*.55, b.hy*.82, -b.bank*.75));
     this.meshes.put(ks[9], _n, WHITE);
     if (b.kind === 'pelican') {
       // Lower jaw and pouch: hinged at the gape, the pouch bulging when full.
@@ -1039,8 +1072,9 @@ export class WaterBirds {
       y = Math.max(b.y, ground + (this.world.heightAt(b.x, b.z) < sea - 0.02 ? 0.035 * s : standOff));
     } else y = b.y + lerp(standOff, (PEL.leg * 0.3 - PEL.hip[1]) * s, b.sit);
     // A side-to-side roll with each waddling step.
-    const roll = b.state === 'walk' ? walk * PELICAN_WADDLE : 0;
-    compose(_b, b.x, y, b.z, b.pitch, b.heading, roll, s);
+    const roll = (b.state === 'walk' ? walk * PELICAN_WADDLE : 0) + b.bank;
+    const lift = air ? Math.sin(b.flap-.7)*b.amp*.005*s : 0;
+    compose(_b, b.x, y+lift, b.z, b.pitch, air?b.drawYaw:b.heading, roll, s);
     this.meshes.put('pBody', _b, WHITE);
     this.neckHead('p', PEL.neckBase, PEL.neck, b);
     this.wings('pW', PEL.wingRoot, PELICAN_WING, b, sea);
@@ -1123,7 +1157,8 @@ export class WaterBirds {
     }
     const airY = b.state === 'land' || b.state === 'takeoff' ? Math.max(b.y, (b.state === 'land' ? this.spotY(b.spot, b.x, b.z) : groundY) + airDrop * s - hyW) : b.y;
     const y = lerp(airY, standY, b.gnd);
-    compose(_b, b.x, y, b.z, b.pitch, b.heading, 0, s);
+    const lift = air ? Math.sin(b.flap-.7)*b.amp*.003*s : 0;
+    compose(_b, b.x, y+lift, b.z, b.pitch, air?b.drawYaw:b.heading, b.bank, s);
     this.meshes.put('hBody', _b, WHITE);
     this.neckHead('h', HER.neckBase, HER.neck, b);
     this.wings('hW', HER.wingRoot, HERON_WING, b, sea);

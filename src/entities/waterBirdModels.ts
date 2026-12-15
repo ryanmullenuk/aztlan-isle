@@ -68,6 +68,18 @@ export const PEL = {
   gape: [0, -0.004, 0.016] as [number, number, number],
 };
 
+/** Gently bowed neck flesh with matching joint radii at either end. */
+function neckTube(length: number, r0: number, r1: number, curve: number): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(r1,r0,length,10,4);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i=0;i<p.count;i++) {
+    const u=p.getY(i)/length+.5, bow=Math.sin(Math.PI*u);
+    p.setXYZ(i,p.getX(i)*(1+bow*.07),p.getY(i)+length*.5,p.getZ(i)+bow*curve);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 /** A brown pelican: silver-streaked grey back, dark grey-brown belly. */
 const PEL_C = { back: 0xaaa497, streak: 0xd8d2c4, belly: 0x76675a, tail: 0x5e564c };
 
@@ -82,7 +94,8 @@ export function pelicanBody(): THREE.BufferGeometry {
   ], 16, true), { color: (p, n) => {
     if (n.y < -0.25) return belly.clone().lerp(back, THREE.MathUtils.smoothstep(n.y, -0.5, -0.25) * 0.4);
     const c = back.clone();
-    return Math.sin(p.x * 220) > 0.55 && n.y > 0.3 ? c.lerp(streak, 0.5) : c;
+    const feather = .5+.5*Math.cos(p.x*92+p.z*36);
+    return c.lerp(streak,feather*THREE.MathUtils.smoothstep(n.y,.1,.65)*.22);
   } });
   // Short, rounded dark tail fan.
   for (let i = -2; i <= 2; i++) b.add(P.sphere(0.02, 1), C(PEL_C.tail), M.t(i * 0.009, 0.01, -0.14, 0, i * 0.13, 0, 0.42, 0.16, 1.7 - Math.abs(i) * 0.15));
@@ -101,7 +114,7 @@ export function pelicanNeck(k: 0 | 1): THREE.BufferGeometry {
   // Thick neck: a chestnut stripe down the back, white in front.
   const neckCol: ColorFn = (p) => new THREE.Color(p.z < -0.007 ? 0x6b4127 : 0xf1ece0);
   b.add(P.uvSphere(k ? 0.02 : 0.026, 12, 8), { color: neckCol });
-  b.add(P.cyl(k ? 0.018 : 0.021, k ? 0.022 : 0.028, L, 12), { color: neckCol }, M.t(0, L / 2, 0));
+  b.add(neckTube(L,k ? .022 : .028,k ? .018 : .021,k ? .003 : -.003),{color:neckCol});
   return b.build();
 }
 
@@ -116,6 +129,7 @@ export function pelicanHead(): THREE.BufferGeometry {
     b.add(P.sphere(0.009, 1), C(0xd6a49a), M.t(x * 0.0205, 0.011, 0.016, 0, 0, 0, 0.5, 0.8, 1.25));
     b.add(P.sphere(0.0048, 1), C(0xf2eed2), M.t(x * 0.0235, 0.0125, 0.017));
     b.add(P.sphere(0.0024, 1), C(0x121212), M.t(x * 0.026, 0.013, 0.0175));
+    b.add(P.sphere(.0009,0),C(0xfaf5e2),M.t(x*.027,.014,.018));
   }
   const up: BillSpec = { z0: 0.014, y0: 0.004, len: 0.2, h0: 0.011, h1: 0.005, w0: 0.03, w1: 0.012, curve: 0.003, hook: 0.011, segs: 8, flat: true };
   b.add(billGeo(up), { color: (p) => new THREE.Color(p.z > 0.2 ? 0xb4321e : p.z > 0.13 ? 0xd9893e : p.z > 0.07 ? 0xc89c74 : 0xb79c90) });
@@ -207,7 +221,7 @@ export function heronNeck(k: 0 | 1 | 2): THREE.BufferGeometry {
   const r0 = [0.016, 0.0125, 0.0105][k], r1 = [0.0125, 0.0105, 0.0095][k];
   const col = new THREE.Color(k === 2 ? 0xe6e8e4 : k === 1 ? 0xd2d6d4 : 0xbcc2c4);
   b.add(P.uvSphere(r0 * 0.98, 10, 8), { color: col });
-  b.add(P.cyl(r1, r0, L, 10), { color: col }, M.t(0, L / 2, 0));
+  b.add(neckTube(L,r0,r1,k===1?-.0035:.0025),{color:col});
   // A fine dark streak down the front of the neck.
   b.add(P.box(0.0022, L * 0.9, 0.002), C(0x50565e), M.t(0, L / 2, (r0 + r1) / 2 - 0.0002));
   return b.build();
@@ -225,6 +239,7 @@ export function heronHead(): THREE.BufferGeometry {
     b.add(P.cone(0.0028, 0.075, 6), C(HER_C.dark), M.t(x * 0.004, 0.01, -0.052, -1.82 - x * 0.06, 0, 0));
     b.add(P.sphere(0.0042, 1), C(0xf0c22c), M.t(x * 0.0146, 0.0045, 0.012));
     b.add(P.sphere(0.0021, 1), C(0x0e0e0e), M.t(x * 0.0172, 0.005, 0.0132));
+    b.add(P.sphere(.0008,0),C(0xfaf5e2),M.t(x*.018,.006,.0138));
   }
   const bill: BillSpec = { z0: 0.016, y0: -0.002, len: 0.115, h0: 0.011, h1: 0.0018, w0: 0.0095, w1: 0.0018, curve: 0, hook: 0, segs: 6 };
   b.add(billGeo(bill), { color: (p) => new THREE.Color(p.y > 0.001 && p.z < 0.09 ? 0x7d6e34 : 0xe6b83c) });

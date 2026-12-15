@@ -164,8 +164,9 @@ export function flapPose(ph: number, amp: number, out: WingPose, droop = 0, base
   const q = ph + STROKE_WARP * Math.sin(ph);
   const s = Math.sin(q), c = Math.cos(q);
   const k = Math.min(1, amp * 1.4);
-  const U = Math.max(0, c) * k; // rising (recovery): flex the wing
-  const D = Math.max(0, -c) * k; // falling (power): spread and pronate
+  const rise = Math.max(0,c), fall = Math.max(0,-c);
+  const U = rise*rise*(2-rise) * k; // rising (recovery): flex the wing
+  const D = fall*fall*(2-fall) * k; // falling (power): spread and pronate
   out.f1 = 0.1 + droop * 0.8 + s * amp;
   out.f2 = -droop * 0.3 + Math.sin(q - 0.6) * amp * 0.42 - U * 0.12;
   out.f3 = -droop * 1.1 + Math.sin(q - 1.2) * amp * 0.6 - U * 0.3;
