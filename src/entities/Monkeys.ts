@@ -123,7 +123,7 @@ const WAIST = 0.08, SHOULDER = 0.07, SH_X = 0.052, HIP_X = 0.035, HIP_Y = 0.03, 
 /** Prehensile tail: pieces, first piece length and the taper from piece to piece. */
 const TAIL_N = 7, TAIL_SEG = 0.058, TAIL_TAPER = 0.9;
 /** Brachiation: distance per hand-over-hand swing, and shoulder-to-wrist reach while hanging. */
-const BR_STEP = 0.28, BR_REACH = 0.16;
+const BR_STEP = 0.28, BR_REACH = 0.16, BR_GRIP = .58;
 /** Trunk climbing: height gained per full cycle of all four limbs. */
 const CLIMB_STEP = 0.2;
 /** Ground bounding gait: distance per stride, and the duty factor. */
@@ -756,7 +756,7 @@ export class Monkeys {
       const t = this.time + m.phase;
       // Ground strides are locked to the distance actually covered.
       const moved = Math.hypot(m.x - m.px, m.z - m.pz);
-      if (m.state === 'walk' && moved < 1) m.brach = (m.brach + Math.hypot(moved, m.y-m.py)/(BR_STEP*2*s)) % 1;
+      if (m.state === 'walk' && moved < 1) m.brach = (m.brach + Math.hypot(moved, m.y-m.py)/(BR_STEP/BR_GRIP*s)) % 1;
       m.px = m.x;
       m.py = m.y;
       m.pz = m.z;
@@ -905,7 +905,7 @@ export class Monkeys {
         o[ROLL] = swing*.085;
         o[ALZ] = o[ARZ] = .1;
         for (let side=1;side>=-1;side-=2) {
-          const ph = (phase+(side>0?0:.5))%1, duty=.58;
+          const ph = (phase+(side>0?0:.5))%1, duty=BR_GRIP;
           let z:number,y=-.03,hand=Math.PI;
           if (ph<duty) z=BR_STEP*(.5-ph/duty);
           else {

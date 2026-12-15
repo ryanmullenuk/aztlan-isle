@@ -84,6 +84,7 @@ test('monkey articulated spine and hands remain connected through repeated chang
 test('pelicans and herons bank into turns, settle their wings and necks, and remain finite',()=>{
   const w=new World(); generateIsland(w,WORLD.islandSeed);
   const birds=new WaterBirds(w,[]) as any;
+  birds.hooks={seaLevel:.07};
   View.ready=false;
   assert.ok(birds.list.some((b:any)=>b.kind==='heron'));
   assert.ok(birds.list.some((b:any)=>b.kind==='pelican'));
@@ -105,5 +106,23 @@ test('pelicans and herons bank into turns, settle their wings and necks, and rem
   for(const mesh of birds.meshes.group.children){
     if(!(mesh instanceof THREE.InstancedMesh))continue;
     for(let i=0;i<mesh.count*16;i++)assert.ok(Number.isFinite(mesh.instanceMatrix.array[i]));
+  }
+});
+
+test('a supporting monkey hand stays on the branch while the torso swings past it',()=>{
+  const group=monkeys() as any,m=group.list[0];
+  group.list=[m]; m.state='walk'; m.heading=m.dyaw=0;
+  View.ready=false;
+  const matrix=new THREE.Matrix4(),first=new THREE.Vector3(),now=new THREE.Vector3();
+  for(let i=0;i<=30;i++){
+    const phase=.1+i*.01;
+    m.brach=phase;
+    m.x=0; m.y=3; m.z=phase*(.28/.58)*m.scale;
+    m.px=m.x;m.py=m.y;m.pz=m.z;m.last='';
+    group.render(0);
+    group.parts.hand.mesh.getMatrixAt(0,matrix);
+    now.setFromMatrixPosition(matrix);
+    if(!i)first.copy(now);
+    assert.ok(Math.abs(now.z-first.z)<.012,'gripping wrist slides along the branch');
   }
 });
