@@ -8,3 +8,6 @@ dist
 art/*.glb
 
 preview-dist
+
+# Xcode archives, DerivedData and exports: rebuilt by npm run ios / mac (several GB).
+output/
