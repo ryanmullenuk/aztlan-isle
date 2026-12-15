@@ -2115,3 +2115,11 @@ body.cinematic #hud { opacity: 0.1; }
 #hud#hud#hud .power-pop .pp-pay button { border: 1px solid rgba(242, 226, 184, .28) !important; border-radius: 999px !important; background: rgba(255, 255, 255, .04) !important; color: #f2e2b8 !important; }
 #hud#hud#hud .power-pop .pp-pay button.on { background: linear-gradient(#e9c46a, #c9952f) !important; color: #2a1b08 !important; border-color: #f3d98b !important; }
 #hud#hud#hud .power-pop .pp-pay button.pp-get { color: #ffe08a !important; }
+
+/* Available, affordable build cards: a quiet green ring without an animated glow. */
+#hud#hud#hud .bm-item.build-ready {
+  border-color: #748963 !important;
+  outline: 2px solid #687e58;
+  outline-offset: 1px;
+}
+#hud#hud#hud .bm-item.build-ready:not(.dim):hover { border-color: #92a67d !important; }

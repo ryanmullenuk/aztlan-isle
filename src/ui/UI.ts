@@ -2026,7 +2026,9 @@ export class UI {
       for (const [key, b] of this.buildItems) {
         const reason = g.buildings.constructionRequirement(key);
         const price = g.buildings.costFor(key);
-        b.classList.toggle('dim', !!reason || !e.canAfford(price));
+        const ready=!reason&&e.canAfford(price);
+        b.classList.toggle('dim', !ready);
+        b.classList.toggle('build-ready',ready);
         // The price rises with each one already built.
         const pc = b.querySelector<HTMLElement>('.bm-cost'), tag = `${price.wood}|${price.stone}|${price.belief}|${price.carvedStone ?? 0}`;
         if (pc && pc.dataset.c !== tag) { pc.dataset.c = tag; pc.innerHTML = costHtml(price); }
