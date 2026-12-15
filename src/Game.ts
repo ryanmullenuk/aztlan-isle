@@ -186,6 +186,8 @@ export interface Settings {
   /** Badges over islanders who are hungry, tired, sick or worried. */
   moodIcons: boolean;
   wildlifeAlerts: boolean;
+  /** Optional explanatory menu hover help and contextual tips. */
+  menuInfo?: boolean;
   fps: boolean;
   showMap: boolean;
   /** Drop the graphics preset automatically if the frame rate is too low. */
@@ -1425,7 +1427,7 @@ export class Game {
 
   private loadSettings(preset: PresetName): Settings {
     // Depth of field (the tilt-shift look) is off unless the player turns it on in Settings.
-    const def: Settings = { preset, dofOptIn: true, dof: true, dofStrength: NEW_GAME_DOF, volume: 0.7, music: 0.5, muted: false, chatter: true, moodIcons: true, wildlifeAlerts: true, fps: false, showMap: false, autoQuality: true, shadows: true, dayNight: true, weather: true, motion: true, cinematics: true, pixel: false, instantBuild: false, testFullIsland: true, renderScale: 1, motionRes: true, haptics: true, batterySaver: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches };
+    const def: Settings = { preset, dofOptIn: true, dof: true, dofStrength: NEW_GAME_DOF, volume: 0.7, music: 0.5, muted: false, chatter: true, moodIcons: true, wildlifeAlerts: true, menuInfo: true, fps: false, showMap: false, autoQuality: true, shadows: true, dayNight: true, weather: true, motion: true, cinematics: true, pixel: false, instantBuild: false, testFullIsland: true, renderScale: 1, motionRes: true, haptics: true, batterySaver: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches };
     try {
       const s = JSON.parse(localStorage.getItem(SAVE.settingsKey) ?? 'null');
       // Settings saved before depth of field became opt-in had it on by default: start those off too.

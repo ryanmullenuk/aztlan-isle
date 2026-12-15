@@ -18,6 +18,7 @@ export function settingsMarkup(): string {
       <p class="settings-note">Progress autosaves. Copy island creates a file you can share or keep.</p>
       <h2>Full Island</h2><div class="settings-full-island" data-full-island></div>
       <h2>Help</h2>${action('help', 'How to play', 'o_help')}${action('tutorial', 'Tutorial', 'o_tutorial')}
+      ${switchRow('menuInfo', 'Menu information popups', 'Explanations and hover help. Village alerts have separate controls.')}
       <div class="godrow hidden"><h2>Testing</h2>
         <label class="settings-row settings-switch-row testrow"><span>God mode<small>Unlimited resources and no dangers on this island</small></span><input type="checkbox" role="switch" data-t="god"></label>
         <label class="settings-row settings-switch-row"><span>Instant building</span><input type="checkbox" role="switch" data-k="instantBuild"></label>

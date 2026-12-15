@@ -1,3 +1,4 @@
+import { MenuInformation } from './MenuInformation';
 import { AZ_CORNERS, AZ_LEAVES } from './aztecKit';
 import { STAGES, TITLES, FULL_ISLAND_LOCK } from '../economy/Progression';
 import { FULL_ISLAND } from '../economy/FullIsland';
@@ -171,6 +172,7 @@ export class UI {
   private placementRotate!: HTMLButtonElement;
   private placementSnap!: HTMLButtonElement;
   private tooltip!: HTMLDivElement;
+  private menuInformation?:MenuInformation;
   private speedBtns: HTMLButtonElement[] = [];
   private pauseBtn!: HTMLButtonElement;
   private settings!: HTMLDivElement;
@@ -246,6 +248,8 @@ export class UI {
     };
     this.tooltip = el('div', 'tooltip hidden');
     this.root.appendChild(this.tooltip);
+    this.menuInformation=new MenuInformation(this.root);
+    this.menuInformation.setEnabled(this.game.settings.menuInfo!==false);
     this.buildMinimap();
     this.buildRotate();
     this.buildSettings();
@@ -1559,7 +1563,7 @@ export class UI {
     const g = this.game, tips = this.firstTips;
     if (!tips || !this.tipCard) return;
     // Photo Mode or a hidden interface puts away a tip on screen.
-    if (tips.open && (this.zen || this.photo?.open)) this.tipCard.hide();
+    if (tips.open && (this.zen || this.photo?.open || g.settings.menuInfo===false)) this.tipCard.hide();
     const built = (key: string) => g.buildings.list.some((b) => b.key === key && b.complete);
     tips.poll({
       islander: g.selectedIslander ?? -1,
@@ -1576,7 +1580,7 @@ export class UI {
     }, {
       tutorial: this.tutorialOpen,
       busy: this.zen || !!this.photo?.open || this.dialog.showing || !!this.dialog.banner?.pending || !this.dialog.canShow(),
-      popups: g.settings.popups ?? 'all',
+      popups: g.settings.menuInfo===false?'off':g.settings.popups ?? 'all',
     }, performance.now() / 1000);
   }
 
@@ -1598,6 +1602,8 @@ export class UI {
       if (key === 'dofStrength') inp.disabled = !s.dof;
       if(key==='motion'){inp.disabled=s.preset==='low';inp.checked=s.motion&&s.preset!=='low';}
     });
+    this.menuInformation?.setEnabled(s.menuInfo!==false);
+    if(s.menuInfo===false){this.tooltip.classList.add('hidden');this.tipCard?.hide();}
     const lowNote=this.settings.querySelector<HTMLElement>('[data-low-motion]');
     if(lowNote)lowNote.hidden=s.preset!=='low';
     if (this.presetSelect) this.presetSelect.value = s.preset;
@@ -1714,7 +1720,7 @@ export class UI {
 
   private addTip(target: HTMLElement, html: string | (() => string)): void {
     target.addEventListener('pointerenter', (e) => {
-      if ((e as PointerEvent).pointerType !== 'mouse') return;
+      if (this.game.settings.menuInfo===false || (e as PointerEvent).pointerType !== 'mouse') return;
       this.tooltip.innerHTML = typeof html === 'function' ? html() : html;
       this.tooltip.classList.remove('hidden');
       const r = target.getBoundingClientRect();
