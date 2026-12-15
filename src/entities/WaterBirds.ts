@@ -103,6 +103,8 @@ interface Bird {
   lastHeading: number;
   bank: number;
   contactSettle?: number;
+  wasAir?:boolean;
+  attention?:{bearing:number;until:number};
 }
 
 const _birdTarget = new Float32Array(11);
@@ -199,6 +201,7 @@ export class WaterBirds {
   list: Bird[] = [];
   private rng: RNG;
   private time = 0;
+  private visualTime=0;
   private restSpots: Spot[] = [];
   private seaSpots: Spot[] = [];
   private wadeSpots: Spot[] = [];
@@ -872,6 +875,18 @@ export class WaterBirds {
   // ---------------- Drawing ----------------
 
   private draw(dt: number): void {
+    this.visualTime+=Math.max(0,dt);
+    // A nearby arrival or departure draws a brief glance, without alarming the flock.
+    for(const b of this.list){
+      const air=['takeoff','fly','circle','dive','land'].includes(b.state);
+      if(dt>0 && b.wasAir!==undefined && b.wasAir!==air){
+        for(const peer of this.list){
+          if(peer===b || !['stand','rest','oneleg'].includes(peer.state) || Math.hypot(peer.x-b.x,peer.z-b.z)>2.5)continue;
+          peer.attention={bearing:Math.atan2(b.x-peer.x,b.z-peer.z),until:this.visualTime+1.8};
+        }
+      }
+      b.wasAir=air;
+    }
     const m = this.meshes;
     m.begin();
     const k = dampFactor(dt,5);
@@ -960,6 +975,10 @@ export class WaterBirds {
           hy += Math.sin(t*.38+b.id*1.9)*.16 + Math.sin(t*.17+b.id)*.11;
           hp += Math.sin(t*.53+b.id*.8)*.018;
         }
+      }
+      if(!air && b.attention && this.visualTime<b.attention.until && ['stand','rest','oneleg'].includes(b.state)) {
+        const fade=Math.min(1,(b.attention.until-this.visualTime)*2);
+        hy=lerp(hy,THREE.MathUtils.clamp(angleDelta(b.attention.bearing,b.heading),-1.05,1.05),fade);
       }
       _birdTarget[0]=n1; _birdTarget[1]=n2; _birdTarget[2]=n3;
       _birdTarget[3]=hp; _birdTarget[4]=hy; _birdTarget[5]=jaw;

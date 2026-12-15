@@ -101,6 +101,7 @@ interface Monkey {
   pz: number;
   /** Which way it hangs this time: by hands and tail, or upside down by the tail alone. */
   hangVar: number;
+  social?: {peer:Monkey;start:number;end:number;role:number};
 }
 
 interface Troop {
@@ -143,6 +144,7 @@ const TP = 28, TY = 29, TC = 30, TCY = 31, TT = 32, TW = 33;
 const NP = 34;
 const _tgt = new Float32Array(NP);
 const _blend = new Float32Array(NP);
+const _socialPose=new Float32Array(NP);
 const JOINT_RATES = Float32Array.from({length:NP}, (_,i)=>i<6?18:i<12?16:i<28?27:11);
 const SPINE = .035;
 const _ik = [0, 0];
@@ -218,6 +220,8 @@ export class Monkeys {
   private partList: Part[] = [];
   private time = 0;
   private frame = 0;
+  private socialTime=0;
+  private nextSocial=12;
   private raidTimer = 0;
 
   /** Where a raiding monkey is now (for notifications that take the camera there). */
@@ -748,6 +752,8 @@ export class Monkeys {
   }
 
   private render(dt: number): void {
+    this.socialTime+=Math.max(0,dt);
+    this.socialMoments();
     const P = this.parts;
     for (const pt of this.partList) pt.n = 0;
     this.shadows.begin();
@@ -1147,6 +1153,60 @@ export class Monkeys {
         o[TT] = 0.4;
         break;
     }
+    this.socialPose(m,o);
+  }
+
+  /** Begin a drawing-only grooming moment. Positions, timers and the raid RNG are untouched. */
+  groomPair(a:Monkey,b:Monkey,duration=6):void {
+    const start=this.socialTime,end=start+duration;
+    a.social={peer:b,start,end,role:0};b.social={peer:a,start,end,role:1};
+  }
+
+  private sociable(m:Monkey):boolean {
+    return !m.dead && !m.raid && !m.chasedBy && (m.state==='sit'||m.state==='watch');
+  }
+
+  private socialMoments():void {
+    if(this.socialTime<this.nextSocial)return;
+    const round=Math.floor(this.socialTime/20);
+    this.nextSocial=this.socialTime+25+hash(round,this.world.seed)*35;
+    for(const a of this.list){
+      if(!this.sociable(a) || !View.sees(a.x,a.y,a.z,.6))continue;
+      let peer:Monkey|undefined,dist=2;
+      for(const b of this.list){
+        if(a===b||a.group!==b.group||!this.sociable(b)||Math.abs(a.y-b.y)>.06)continue;
+        const d=Math.hypot(a.x-b.x,a.z-b.z);
+        if(d<dist){peer=b;dist=d;}
+      }
+      if(!peer)continue;
+      if(dist<.31*Math.min(a.scale,peer.scale) && dist>.14*Math.max(a.scale,peer.scale))this.groomPair(a,peer);
+      else {
+        const start=this.socialTime,end=start+3.6;
+        a.social={peer,start,end,role:2};peer.social={peer:a,start,end,role:2};
+      }
+      break;
+    }
+  }
+
+  private socialPose(m:Monkey,o:Float32Array):void {
+    const social=m.social;
+    if(!social)return;
+    if(this.socialTime>=social.end||!this.sociable(m)||!this.sociable(social.peer)){m.social=undefined;return;}
+    const peer=social.peer,dx=peer.x-m.x,dz=peer.z-m.z,d=Math.hypot(dx,dz);
+    if(d>2.2||Math.abs(m.y-peer.y)>.08){m.social=undefined;return;}
+    const e=env(this.socialTime,social.start,social.end,.7);
+    const bearing=angleDelta(Math.atan2(dx,dz),m.heading);
+    if(social.role===2){mixIn(o,HY,THREE.MathUtils.clamp(bearing,-1.1,1.1),e);return;}
+    mixIn(o,YAW,bearing,e);mixIn(o,HY,0,e);mixIn(o,WY,0,e);
+    if(social.role===0){
+      mixIn(o,WX,.24,e);mixIn(o,HX,.3,e);
+      // Small alternating finger/forearm strokes over the partner's shoulder.
+      const temp=_socialPose;temp.set(o);
+      for(const side of [1,-1]){
+        this.armTo(temp,side,.19+(peer.y-m.y)/m.scale+Math.sin(this.socialTime*7+side)*.009,Math.min(.23,d/m.scale-.045),-.4);
+        for(const channel of side>0?[AL,EL,WRL]:[AR,ER,WRR])mixIn(o,channel,temp[channel],e);
+      }
+    } else {mixIn(o,HX,.28,e);mixIn(o,WX,.10,e);mixIn(o,TW,.025,e);}
   }
 
   /** Sitting, watching and eating, with idle fidgets: scratching, grooming, looking round, holding on above, tail play. */

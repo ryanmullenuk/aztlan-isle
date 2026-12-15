@@ -185,3 +185,18 @@ test('ground-running monkey poses respond to a slope without moving the simulati
   assert.deepEqual([m.x,m.y,m.z],[0,0,0]);
   assert.ok(Array.from(uphill).every(Number.isFinite));
 });
+
+test('paired grooming stops on interruption without changing routes, timers or behaviour RNG',()=>{
+  const group=monkeys() as any,a=group.list[0],b=group.list[1];
+  group.list=[a,b];a.state=b.state='sit';a.raid=b.raid=null;a.chasedBy=b.chasedBy=null;
+  a.x=a.y=a.z=0;b.x=.24;b.y=b.z=0;a.heading=Math.PI/2;b.heading=-Math.PI/2;
+  const before=JSON.stringify([a.timer,b.timer,a.from,b.from,a.to,b.to,group.rng]);
+  group.groomPair(a,b);
+  const idle=new Float32Array(34),groom=new Float32Array(34);
+  group.socialTime=2;group.target(a,2,groom);
+  assert.ok(a.social && b.social);
+  const saved=a.social;a.social=undefined;group.target(a,2,idle);a.social=saved;
+  assert.ok(Math.abs(groom[12]-idle[12])>.1,'grooming does not reach towards the partner');
+  assert.equal(JSON.stringify([a.timer,b.timer,a.from,b.from,a.to,b.to,group.rng]),before);
+  b.state='walk';group.target(a,2,groom);assert.equal(a.social,undefined);
+});

@@ -36,7 +36,7 @@ const sun=new THREE.DirectionalLight(0xffe8bd,3);sun.position.set(-2,5,3);scene.
 const world=new World();generateIsland(world,WORLD.islandSeed);
 const trees=Array.from({length:3},(_,id)=>({id,x:id*2,y:0,z:0,mid:4,top:6,r:3}));
 const monkeys=new Monkeys(world,trees,()=>true),birds=new WaterBirds(world,[]);
-const monkey=monkeys.list[0];monkeys.list=[monkey];
+const monkey=monkeys.list[0],companion=monkeys.list[1];monkeys.list=[monkey];
 const heron=birds.list.find(b=>b.kind==='heron')!,pelican=birds.list.find(b=>b.kind==='pelican')!;
 birds.hooks={seaLevel:.07} as NonNullable<typeof birds.hooks>;
 const mr=monkeys as unknown as {time:number;render(dt:number):void};
@@ -69,9 +69,9 @@ const dots=Array.from({length:4},()=>{const d=new THREE.Mesh(new THREE.SphereGeo
 const mat=new THREE.Matrix4();
 let clock=0,paused=false,last=performance.now(),preset:PresetName='high';
 const meter=new FrameMeter();
-const actions:Record<string,string[]>={monkey:['sit','swing','climb','hang','jump','run','eat'],heron:['stand','walk','strike','preen','fly','land'],pelican:['stand','walk','preen','swim','fly','land']};
-function reset(){clock=0;monkey.brach=monkey.gait=0;monkey.last='';monkey.seen=false;monkey.velocity.fill(0);monkey.px=monkey.x;monkey.py=monkey.y;monkey.pz=monkey.z;for(const b of [heron,pelican]){b.posed=false;b.feetOk=false;b.fold=1;b.amp=b.flap=0;b.legPh=0;b.phase=b.id*.2;}meter.running=false;}
-function changeAnimal(){select('action').replaceChildren(...actions[select('animal').value].map(a=>new Option(a[0].toUpperCase()+a.slice(1),a)));reset();frameCamera('three');}
+const actions:Record<string,string[]>={monkey:['sit','swing','climb','hang','jump','run','eat','groom'],heron:['stand','walk','strike','preen','fly','land','company'],pelican:['stand','walk','preen','swim','fly','land','company']};
+function reset(){clock=0;monkey.social=companion.social=undefined;companion.seen=false;companion.velocity.fill(0);monkey.brach=monkey.gait=0;monkey.last='';monkey.seen=false;monkey.velocity.fill(0);monkey.px=monkey.x;monkey.py=monkey.y;monkey.pz=monkey.z;for(const b of [heron,pelican]){b.posed=false;b.feetOk=false;b.fold=1;b.amp=b.flap=0;b.legPh=0;b.phase=b.id*.2;}meter.running=false;}
+function changeAnimal(){select('action').replaceChildren(...actions[select('animal').value].map(a=>new Option(a==='company'?'Neighbour landing':a==='groom'?'Pair grooming':a[0].toUpperCase()+a.slice(1),a)));reset();frameCamera('three');}
 function frameCamera(view:string){const high=select('animal').value==='monkey'&&['swing','climb','hang','jump'].includes(select('action').value);const y=high?.92:.2;
 controls.target.set(0,y,0);camera.position.set(view==='side'?1.2:view==='front'?0:.9,y+.35,view==='side'?0:1.2);controls.update();}
 function setGround(){const p=groundGeo.getAttribute('position') as THREE.BufferAttribute;for(let i=0;i<p.count;i++)p.setY(i,bed(p.getX(i),p.getZ(i))-.005);p.needsUpdate=true;groundGeo.computeVertexNormals();}
@@ -83,6 +83,12 @@ function poseActors(dt:number){
  trunk.visible=action==='climb';
  if(kind==='monkey'){
   monkey.x=0;monkey.z=0;monkey.y=0;monkey.heading=0;monkey.state=action==='swing'?'walk':action as typeof monkey.state;monkey.timer=1;monkey.phase=0;
+  monkeys.list=action==='groom'?[monkey,companion]:[monkey];
+  if(action==='groom'){
+   monkey.x=-.12;monkey.state='sit';monkey.heading=Math.PI/2;
+   companion.x=.12;companion.z=0;companion.y=bed(.12,0);companion.state='sit';companion.heading=-Math.PI/2;companion.raid=null;
+   if(!monkey.social)monkeys.groomPair(monkey,companion);
+  }
   if(action==='swing'){monkey.y=1.05;monkey.z=Math.sin(t*.65)*.27;monkey.heading=Math.cos(t*.65)>0?0:Math.PI;}
   else if(action==='climb'){monkey.z=-.01;monkey.y=.5+(.5-.5*Math.cos(t*.8))*.6;monkey.from.set(0,.5,0);monkey.to.set(0,1.1,0);}
   else if(action==='hang'){monkey.y=1.05;monkey.hangVar=0;}
@@ -104,6 +110,10 @@ function poseActors(dt:number){
   if(action==='land'){const u=t%3;b.y=Math.max(0,.5-u*.23);b.timer=3-u;}
   if(action==='strike'){const u=t%3;b.state=u<1.3?'watch':u<1.55?'strike':u<1.9?'recover':'stand';}
   if(action==='swim'){b.y=.07;}
+  if(action==='company') {
+   const peer=kind==='heron'?pelican:heron;birds.list=[b,peer];b.x=-.22;b.y=bed(b.x,0);b.state='stand';
+   const u=t%6;peer.x=.28;peer.z=.03;peer.heading=-.5;peer.y=bed(peer.x,peer.z)+Math.max(0,.55-u*.24);peer.state=u<2.3?'land':'stand';peer.phase+=dt;
+  }
   br.draw(dt);
   for(let i=0;i<4;i++){const f=b.feet[i%2];dots[i].position.set(f.x,f.y+f.lift+.004,f.z);}
  }
