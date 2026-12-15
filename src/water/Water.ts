@@ -38,9 +38,22 @@ const SWELL_SET = {
 const waterVert = /* glsl */ `
   #include <common>
   #include <fog_pars_vertex>
+  ${DEEP_SHADOW_GLSL}
+  uniform float uDeepPatchSurface;
+  uniform float uWorld;
+  uniform float uSwash;
+  uniform float uSurface;
+  uniform sampler2D uHeight;
   varying vec3 vW;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
+    if (uDeepPatchSurface > .5 && uSwash > .5) {
+      vec2 uv = (w.xz + uWorld * .5) / uWorld;
+      float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+      float bed = mix(-7.0, texture2D(uHeight, clamp(uv, 0.0, 1.0)).r, inside);
+      float deep = smoothstep(5.5, 7.0, max(uSurface - bed, 0.0));
+      w.y += deepSeaPressure(w.xz).x * deep;
+    }
     vW = w.xyz;
     vec4 mvPosition = viewMatrix * w;
     gl_Position = projectionMatrix * mvPosition;
@@ -52,6 +65,7 @@ const waterFrag = /* glsl */ `
   #include <common>
   #include <fog_pars_fragment>
   ${DEEP_SHADOW_GLSL}
+  uniform float uDeepPatchSurface;
   uniform sampler2D uShore;
   uniform sampler2D uCloudShade;
   uniform float uShadeScale;
@@ -277,6 +291,10 @@ const waterFrag = /* glsl */ `
     float grazing = 1.0 - smoothstep(.025, .14, abs(V.y));
     float cone = camD * length(fwidth(V)) / max(abs(V.y), .002);
     float fw = 1.5 * mix(min(length(fwidth(p)), 42.0), min(cone, 42.0), grazing);
+    // The temporary grid replaces this square of the flat sea while a
+    // pressure swell is active. Derivatives above are taken before discarding.
+    if (uDeepPatchSurface < .5 && uSwash > .5 && uDeepPressure.x > .0001 &&
+        max(abs(p.x - uDeepShadow.x), abs(p.y - uDeepShadow.y)) < 56.0) discard;
     float unresolved = smoothstep(1.0, 6.0, fw) * uSwash;
     // ---- Surf ----
     // Waves roll in over the shallows along the depth contours, arriving at different moments
@@ -331,6 +349,12 @@ const waterFrag = /* glsl */ `
     // Far away the surface settles into a smooth sheen; glassy in very shallow water.
     float gK = mix(1.0, 0.5, smoothstep(0.15, 0.8, fw)) * mix(0.3, 1.0, smoothstep(0.05, 0.9, depth));
     grad *= gK;
+    if (uSwash > .5 && uDeepPressure.x > .0001) {
+      vec3 pressure = deepSeaPressure(p);
+      float deep = smoothstep(5.5, 7.0, max(uSurface - bed, 0.0));
+      h0 += pressure.x * deep;
+      grad += pressure.yz * deep;
+    }
     float spacing = 2.3 * (0.8 + 0.4 * vnoise(p * 0.09 + 5.5));
     float shorePhase = sd * spacing + surfP - TAU * 0.18 + sin(sd * 0.7) * 0.28;
     // Negative phase velocity moves crests down the distance field towards the local shore.
@@ -1090,6 +1114,8 @@ export class Water {
     uRip: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -100, 0)) },
   };
   readonly deepShadow: DeepSeaShadow;
+  private deepPatch!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private deepSegments = 24;
   private ripSlot = 0;
 
   /** A disturbance on the sea (a whale coming up, a big splash): rings of waves spread out from it. */
@@ -1134,6 +1160,8 @@ export class Water {
           ...this.shared,
           uDeepShadow: this.deepShadow.pose,
           uDeepShadowShape: this.deepShadow.shape,
+          uDeepPressure: this.deepShadow.pressure,
+          uDeepPatchSurface: { value: 0 },
           ...colorUniforms(),
           uHeight: { value: this.heightTex },
           uShore: { value: this.shoreTex },
@@ -1179,6 +1207,20 @@ export class Water {
     ocean.renderOrder = 10;
     this.group.add(ocean);
     this.ocean = ocean;
+    // A small grid only draws during a passing pressure wave. Its outer edge
+    // remains flat and replaces the matching part of the main ocean.
+    const pressureMat = new THREE.ShaderMaterial({
+      uniforms: { ...this.oceanMat.uniforms, uDeepPatchSurface: { value: 1 } },
+      vertexShader: waterVert, fragmentShader: waterFrag, transparent: true, fog: true, depthWrite: true,
+    });
+    const pressureGrid = new THREE.PlaneGeometry(112, 112, this.deepSegments, this.deepSegments).rotateX(-Math.PI / 2);
+    pressureGrid.computeBoundingSphere();
+    pressureGrid.boundingSphere!.radius += 2;
+    this.deepPatch = new THREE.Mesh(pressureGrid, pressureMat);
+    this.deepPatch.name = 'deepSeaPressure';
+    this.deepPatch.renderOrder = ocean.renderOrder;
+    this.deepPatch.visible = false;
+    this.group.add(this.deepPatch);
     // Ocean floor under everything beyond the map, so looking through the water never shows the sky
     // colour behind. Coloured and lit like the island's own deep seabed (the terrain's fully absorbed
     // tint), so the sea looks the same over both and the map's square edge never shows.
@@ -1192,7 +1234,7 @@ export class Water {
     // The island mirrored in the sea: drawn just before the sea itself, from inside the frame's own
     // render (as three's Reflector does), so nothing in the frame loop has to call it.
     const ou = this.oceanMat.uniforms;
-    this.reflection = new IslandReflection({ uReflect: ou.uReflect, uReflectMat: ou.uReflectMat, uReflectK: ou.uReflectK }, SEA_SURFACE, [ocean, floor]);
+    this.reflection = new IslandReflection({ uReflect: ou.uReflect, uReflectMat: ou.uReflectMat, uReflectK: ou.uReflectK }, SEA_SURFACE, [ocean, floor, this.deepPatch]);
     ocean.onBeforeRender = (renderer, scene, camera) => {
       if (this.reflectionMode() === 'planar') this.reflection.render(renderer, scene as THREE.Scene, camera, this.frameNo);
       else this.reflection.off();
@@ -1217,6 +1259,14 @@ export class Water {
    */
   setReflections(preset: string): void {
     this.deepShadow.setPreset(preset);
+    const segments = preset === 'low' ? 24 : preset === 'medium' ? 36 : 48;
+    if (segments !== this.deepSegments) {
+      this.deepSegments = segments;
+      this.deepPatch.geometry.dispose();
+      this.deepPatch.geometry = new THREE.PlaneGeometry(112, 112, segments, segments).rotateX(-Math.PI / 2);
+      this.deepPatch.geometry.computeBoundingSphere();
+      this.deepPatch.geometry.boundingSphere!.radius += 2;
+    }
     this.mirror = reflectionModeFor(preset);
     this.reflection.every = preset === 'ultra' ? 1 : 2;
     this.oceanMat.uniforms.uMirror.value = this.mirror === 'cheap' ? 1 : 0;
@@ -1716,7 +1766,10 @@ export class Water {
         h += u0.z * this.setFade(x, z) * Math.exp(-e * e) * Math.sin(s * u1.x - (S.w * t + S.phi));
       }
     }
-    return h;
+    const i = Math.floor((x + this.world.half) * 2), j = Math.floor((z + this.world.half) * 2);
+    const bed = i < 0 || j < 0 || i >= this.res || j >= this.res ? -7 : this.heightF[j * this.res + i];
+    const f = THREE.MathUtils.smoothstep(Math.max(SEA_SURFACE - bed, 0), 5.5, 7);
+    return h + this.deepShadow.waveHeight(x, z) * f;
   }
 
   /** Same shallow-water fade as the shader's gSetFade (depth from the seabed grid). */
@@ -1769,6 +1822,9 @@ export class Water {
 
   update(dt: number, time: number): void {
     this.deepShadow.update(dt);
+    const deepPose = this.deepShadow.pose.value;
+    this.deepPatch.visible = this.deepShadow.pressure.value.x > .0001;
+    this.deepPatch.position.set(deepPose.x, SEA_SURFACE, deepPose.y);
     this.shared.uTime.value = time;
     this.frameNo++;
     this.updateSwellSet(Math.max(0, dt), time);
