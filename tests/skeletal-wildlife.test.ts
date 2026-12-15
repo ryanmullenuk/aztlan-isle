@@ -1,0 +1,109 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { springPose, angleDelta, eyeOpen } from '../src/entities/SkeletalMotion';
+import { Monkeys } from '../src/entities/Monkeys';
+import { WaterBirds } from '../src/entities/WaterBirds';
+import { World } from '../src/world/World';
+import { generateIsland } from '../src/world/generator';
+import { WORLD } from '../src/config';
+import { View } from '../src/render/View';
+
+test('joint damping gives the same response at 30 and 60 Hz and crosses the angle wrap without a spin',()=>{
+  const run=(hz:number)=>{
+    const p=new Float32Array([0,0,0,3.12]),v=new Float32Array(4);
+    const goal=new Float32Array([1,.5,-.4,-3.12]),rates=new Float32Array(4).fill(16);
+    for(let i=0;i<hz;i++) springPose(p,v,goal,rates,1/hz);
+    assert.ok(Math.abs(p[3]-3.12)<.05);
+    const before=p.slice();
+    springPose(p,v,goal,rates,0);
+    assert.deepEqual(p,before);
+    return p;
+  };
+  const a=run(30),b=run(60);
+  a.forEach((v,i)=>assert.ok(Math.abs(v-b[i])<.00002));
+});
+
+function monkeys(): Monkeys {
+  const w=new World();
+  const trees=Array.from({length:3},(_,id)=>({id,x:id*2,y:0,z:0,mid:4,top:6,r:3}));
+  return new Monkeys(w,trees,()=>true);
+}
+
+test('monkey support transfers have continuous torso and limb targets throughout the swing cycle',()=>{
+  const group=monkeys() as any,m=group.list[0];
+  assert.ok(m);
+  m.state='walk';
+  const a=new Float32Array(34),b=new Float32Array(34);
+  for(const phase of [0,.25,.5,.58,.75,1]){
+    m.brach=(phase-.00001+1)%1;
+    group.target(m,1,a);
+    m.brach=(phase+.00001)%1;
+    group.target(m,1,b);
+    a.forEach((v:number,i:number)=>{
+      const d=i<3?Math.abs(v-b[i]):Math.abs(angleDelta(v,b[i]));
+      assert.ok(d<.025,'joint '+i+' jumps at phase '+phase+': '+d);
+    });
+  }
+});
+
+test('monkey articulated spine and hands remain connected through repeated changes in activity',()=>{
+  const group=monkeys() as any,m=group.list[0];
+  group.list=[m];
+  View.ready=false;
+  m.last='';
+  m.px=m.x; m.py=m.y; m.pz=m.z;
+  const end=new THREE.Vector3(),origin=new THREE.Vector3();
+  const a=new THREE.Matrix4(),b=new THREE.Matrix4();
+  for(let frame=0;frame<600;frame++){
+    const states=['sit','walk','climb','hang','jump','land','run','eat'];
+    m.state=states[Math.floor(frame/75)];
+    m.x+=m.state==='walk'?.002:0;
+    m.t=(frame%75)/75;
+    m.timer=.35*(1-m.t);
+    group.time=frame/60;
+    group.render(1/60);
+    for(const part of group.partList){
+      for(let i=0;i<part.n*16;i++) assert.ok(Number.isFinite(part.mesh.instanceMatrix.array[i]));
+    }
+    for(let side=0;side<2;side++){
+      group.parts.uarm.mesh.getMatrixAt(side,a);
+      group.parts.farm.mesh.getMatrixAt(side,b);
+      end.set(0,-.088,0).applyMatrix4(a);
+      origin.setFromMatrixPosition(b);
+      assert.ok(end.distanceTo(origin)<.000001,'elbow separates from shoulder chain');
+    }
+  }
+  assert.ok(group.parts.abdomen.mesh.geometry.getAttribute('position').count>0);
+  const count=group.partList.reduce((sum:number,part:any)=>sum+(part.mesh.geometry.index?part.mesh.geometry.index.count:part.mesh.geometry.getAttribute('position').count)/3*part.n,0);
+  console.log('Close monkey rendered triangles',count);
+  assert.ok(count<20000,'small wildlife has excessive tessellation');
+  assert.ok(eyeOpen(.1,0)<.1 && eyeOpen(1,0)>.99);
+});
+
+test('pelicans and herons bank into turns, settle their wings and necks, and remain finite',()=>{
+  const w=new World(); generateIsland(w,WORLD.islandSeed);
+  const birds=new WaterBirds(w,[]) as any;
+  View.ready=false;
+  assert.ok(birds.list.some((b:any)=>b.kind==='heron'));
+  assert.ok(birds.list.some((b:any)=>b.kind==='pelican'));
+  for(const b of birds.list){ b.state='fly'; b.y=8; b.heading=0; }
+  birds.draw(0);
+  for(let frame=0;frame<90;frame++){
+    for(const b of birds.list){b.heading+=.9/60;b.phase+=1/60;}
+    birds.draw(1/60);
+  }
+  for(const b of birds.list)assert.ok(b.bank<-.15&&b.bank>-.46);
+  for(let frame=0;frame<120;frame++)birds.draw(1/60);
+  for(const b of birds.list){
+    assert.ok(Math.abs(b.bank)<.001);
+    b.state='preen';
+    const neck=b.n2;
+    birds.draw(1/60);
+    assert.ok(Math.abs(b.n2-neck)<.15,'neck snaps into preening pose');
+  }
+  for(const mesh of birds.meshes.group.children){
+    if(!(mesh instanceof THREE.InstancedMesh))continue;
+    for(let i=0;i<mesh.count*16;i++)assert.ok(Number.isFinite(mesh.instanceMatrix.array[i]));
+  }
+});
