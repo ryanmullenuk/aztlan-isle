@@ -1,3 +1,4 @@
+import { clearWaterMove, detour } from './WaterObstacles';
 import * as THREE from 'three';
 import { animalForm } from './animalForm';
 import { ALLIGATORS, DEFENCE } from '../config';
@@ -367,8 +368,12 @@ export class Alligators {
     if (d < 0.1) return true;
     g.heading = turn(g.heading, Math.atan2(dx, dz), dt * 1.8);
     const step = Math.min(d, speed * dt);
-    g.x += Math.sin(g.heading) * step;
-    g.z += Math.cos(g.heading) * step;
+    const h = detour(g,g.heading,step,.8,(x,z)=>clearWaterMove(this.world,g.x,g.z,x,z,.36*g.scale));
+    if (h !== undefined) {
+      g.x += Math.sin(h)*step;
+      g.z += Math.cos(h)*step;
+      g.heading=turn(g.heading,h,dt*3);
+    }
     return false;
   }
 

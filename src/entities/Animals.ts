@@ -1,3 +1,4 @@
+import { clearWaterMove, detour } from './WaterObstacles';
 import { buildingOperational } from '../buildings/BuildingCondition';
 import * as THREE from 'three';
 import { View } from '../render/View';
@@ -537,7 +538,7 @@ export class Animals {
       const a = this.rng.next() * Math.PI * 2, d = Math.sqrt(this.rng.next()) * r;
       const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
       const s = this.habitat(sp, px, pz) + this.rng.next() * 0.8;
-      if (s > bs) {
+      if (s > bs && clearWaterMove(this.world,px,pz,px,pz,(BODY_R[sp] ?? .2)*1.15)) {
         bs = s;
         best = [px, pz];
       }
@@ -978,8 +979,12 @@ export class Animals {
     if (!best) return false;
     a.tx = best[0]; a.tz = best[1];
     const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz), s = Math.min(d, SPECIES[a.sp].fleeSpeed * dt);
-    a.x += dx / (d || 1) * s; a.z += dz / (d || 1) * s;
-    a.heading = Math.atan2(dx, dz);
+    const h = detour(a, Math.atan2(dx,dz), s, .4, (x,z)=>clearWaterMove(w,a.x,a.z,x,z,bodyR(a)));
+    if (h !== undefined) {
+      a.heading=h;
+      a.x+=Math.sin(h)*s;
+      a.z+=Math.cos(h)*s;
+    }
     a.y = w.groundY(a.x, a.z);
     a.state = 'idle';
     return true;
@@ -987,6 +992,7 @@ export class Animals {
 
   /** Can this animal stand at (x, z)? Penned ones within their pen's open yard, others where they may walk. */
   private canStand(a: Animal, x: number, z: number): boolean {
+    if (!clearWaterMove(this.world,a.x,a.z,x,z,bodyR(a))) return false;
     if (a.pen >= 0) return this.pens.get(a.pen)?.free(x, z, bodyR(a)) ?? true;
     return this.walkable(a, x, z);
   }
@@ -1029,24 +1035,14 @@ export class Animals {
     const target = speed * (1 - Math.min(0.7, Math.abs(dh) * 0.4));
     a.speed += (target - a.speed) * Math.min(1, dt * 4);
     const travel = a.heldMode === 'lead' ? Math.min(d, a.speed * dt, 0.22) : a.speed * dt;
-    const nx = a.x + Math.sin(a.heading) * travel, nz = a.z + Math.cos(a.heading) * travel;
-    // Standing somewhere it shouldn't be (e.g. a building went up around it): always let it walk out.
-    if (this.walkable(a, nx, nz) || !this.walkable(a, a.x, a.z)) {
-      a.x = nx;
-      a.z = nz;
+    const stuck = !this.walkable(a,a.x,a.z);
+    const h = detour(a,a.heading,travel,Math.min(d,.45+bodyR(a)),(x,z)=>
+      (stuck || this.walkable(a,x,z)) && clearWaterMove(this.world,a.x,a.z,x,z,bodyR(a)));
+    if (h !== undefined) {
+      a.x += Math.sin(h)*travel;
+      a.z += Math.cos(h)*travel;
+      a.heading += (h-a.heading)*Math.min(1,dt*6);
     } else {
-      // Blocked (a building, water, a steep step): sidestep around it, keeping the goal.
-      const step = Math.max(0.02, a.speed * dt);
-      for (const off of [0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
-        const h = a.heading + off;
-        const sx = a.x + Math.sin(h) * step, sz = a.z + Math.cos(h) * step;
-        if (this.walkable(a, sx, sz)) {
-          a.x = sx;
-          a.z = sz;
-          a.heading += off * Math.min(1, dt * 6);
-          return false;
-        }
-      }
       // Boxed in: back off and pick somewhere else next time.
       a.tx = a.x - Math.sin(a.heading) * 2;
       a.tz = a.z - Math.cos(a.heading) * 2;
@@ -1122,7 +1118,7 @@ export class Animals {
           for (const off of [0, 0.6, -0.6, 1.2, -1.2]) {
             const h = a.heading + off, nx = a.x + Math.sin(h) * st, nz = a.z + Math.cos(h) * st;
             // Something in the way: step round it; and always let one that's somewhere it shouldn't be walk out.
-            if (pc.free(nx, nz, R) || !inside) {
+            if ((pc.free(nx, nz, R) || !inside) && clearWaterMove(this.world,a.x,a.z,nx,nz,R)) {
               a.x = nx; a.z = nz;
               if (off) a.heading += off * Math.min(1, dt * 5);
               moved = true;
@@ -1993,10 +1989,13 @@ export class Animals {
     const turn = b.sp === 'ox' ? 1.6 : 4;
     b.heading += Math.max(-turn * dt, Math.min(turn * dt, dh));
     b.speed += (want * b.tempo * (1 - Math.min(0.7, Math.abs(dh) * 0.4)) - b.speed) * Math.min(1, dt * (b.sp === 'ox' ? 1.5 : 4));
-    const st = Math.min(d, b.speed * dt), nx2 = b.x + Math.sin(b.heading) * st, nz2 = b.z + Math.cos(b.heading) * st;
-    if (this.ambientOk(nx2, nz2, b.y)) {
-      b.x = nx2;
-      b.z = nz2;
+    const st = Math.min(d, b.speed * dt), radius=b.sp==='ox'?.45:.15;
+    const h=detour(b,b.heading,st,Math.min(d,radius+.3),(x,z)=>
+      this.ambientOk(x,z,b.y) && clearWaterMove(this.world,b.x,b.z,x,z,radius));
+    if (h!==undefined) {
+      b.x+=Math.sin(h)*st;
+      b.z+=Math.cos(h)*st;
+      b.heading+=(h-b.heading)*Math.min(1,dt*turn);
       b.y = this.world.groundY(b.x, b.z);
     } else { b.state = 'idle'; b.timer = 0.5 + R.next(); b.speed = 0; }
   }

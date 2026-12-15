@@ -1,3 +1,4 @@
+import { clearWaterMove } from './WaterObstacles';
 import { buildingOperational } from '../buildings/BuildingCondition';
 import { kennelDogs, upgraded } from '../buildings/SafetyUpgrades';
 import * as THREE from 'three';
@@ -418,8 +419,10 @@ export class Dogs {
     h.sfx('yelp', d.x, d.z);
     // Thrown back from the jaguar.
     const a = Math.atan2(d.x - j.x, d.z - j.z);
-    d.x += Math.sin(a) * 0.5;
-    d.z += Math.cos(a) * 0.5;
+    for (const distance of [.5,.3,.1]) {
+      const x=d.x+Math.sin(a)*distance,z=d.z+Math.cos(a)*distance;
+      if (clearWaterMove(this.world,d.x,d.z,x,z,.26)) { d.x=x; d.z=z; break; }
+    }
     if (out === 'killed') {
       d.state = 'dead';
       d.timer = 8;

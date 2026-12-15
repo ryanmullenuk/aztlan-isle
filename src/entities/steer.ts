@@ -1,3 +1,4 @@
+import { clearWaterMove, detour } from './WaterObstacles';
 import { World } from '../world/World';
 
 export interface Mover {
@@ -27,16 +28,13 @@ export function steer(w: World, o: Mover, tx: number, tz: number, speed: number,
   if (d < arrive) return true;
   const want = Math.atan2(dx, dz);
   const step = Math.min(d, speed * dt);
-  const look = Math.max(step, 0.4);
   const stuck = !walkable(w, o.x, o.z, swim);
-  for (const off of [0, 0.45, -0.45, 0.95, -0.95, 1.5, -1.5, 2.2, -2.2]) {
-    const a = want + off;
-    const sx = Math.sin(a), sz = Math.cos(a);
-    if (!stuck && !walkable(w, o.x + sx * look, o.z + sz * look, swim)) continue;
-    o.x += sx * step;
-    o.z += sz * step;
-    turnTo(o, a, dt, 9);
-    return false;
+  const a = detour(o, want, step, Math.min(d,.55), (x,z) =>
+    (stuck || walkable(w,x,z,swim)) && clearWaterMove(w,o.x,o.z,x,z,.26));
+  if (a !== undefined) {
+    o.x += Math.sin(a)*step;
+    o.z += Math.cos(a)*step;
+    turnTo(o,a,dt,9);
   }
   return false;
 }
