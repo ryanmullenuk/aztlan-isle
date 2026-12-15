@@ -7,7 +7,7 @@ import { World } from '../world/World';
 import { View } from '../render/View';
 import { FishType as ModelType, fishGeometry } from './animalModels';
 import { CreatureName, swapToFish } from './creatureAssets';
-import { clearWaterMove } from './WaterObstacles';
+import { clearWaterMove, detour } from './WaterObstacles';
 import { SEA_SURFACE } from '../water/Water';
 
 /** Beyond this distance (squared) reef fish use the lighter model (they're small: it kicks in early). */
@@ -140,7 +140,7 @@ export class ReefFish {
 
   private shallow(x: number, z: number): boolean {
     const bed = this.world.heightAt(x, z);
-    return bed < -0.55 && bed > -2.8 && this.clearPoint(x,z) && clearWaterMove(this.world,x,z,x,z,.12);
+    return bed < -0.55 && bed > -2.8 && this.clearPoint(x,z) && clearWaterMove(this.world,x,z,x,z,.15);
   }
 
   /** Where schools may roam: reef depths and the shallower lagoon margins (where herons fish). */
@@ -173,21 +173,22 @@ export class ReefFish {
     }
   }
 
-  /** Rescue only stranded decorative fish when the player raises their seabed. */
+  /** Newly fitted coral can occupy an existing school after loading, sculpting or changing preset. */
   refreshTerrain(x0:number,z0:number,x1:number,z1:number):void{
     const affected=(x:number,z:number)=>{const [cx,cz]=this.world.cellOf(x,z);return cx>=x0-2&&cx<=x1+2&&cz>=z0-2&&cz<=z1+2;};
+    const open=(x:number,z:number)=>this.roam(x,z) && this.clearSwim(x,z,x,z,.15);
     const refuge=(x:number,z:number)=>{
-      if(this.roam(x,z))return {x,z};
-      for(let radius=1;radius<=12;radius++)for(let k=0;k<16;k++){
+      if(open(x,z))return {x,z};
+      for(let radius=.25;radius<=12;radius+=radius<1?.25:1)for(let k=0;k<16;k++){
         const a=k*Math.PI/8,px=x+Math.sin(a)*radius,pz=z+Math.cos(a)*radius;
-        if(this.roam(px,pz))return {x:px,z:pz};
+        if(open(px,pz))return {x:px,z:pz};
       }
-      return this.reefs.find(r=>this.roam(r.x,r.z))??null;
+      return this.reefs.find(r=>open(r.x,r.z))??null;
     };
-    for(const s of this.schools)if(affected(s.x,s.z)&&!this.roam(s.x,s.z)){
+    for(const s of this.schools)if(affected(s.x,s.z)&&!open(s.x,s.z)){
       const p=refuge(s.x,s.z);if(p){s.x=s.tx=p.x;s.z=s.tz=p.z;s.timer=0;}
     }
-    for(const f of this.fish)if(affected(f.x,f.z)&&!this.roam(f.x,f.z)){
+    for(const f of this.fish)if(affected(f.x,f.z)&&!open(f.x,f.z)){
       const p=refuge(f.x,f.z);if(p){f.x=p.x;f.z=p.z;f.y=Math.min(-.12,this.world.heightAt(p.x,p.z)+.2);f.speed=0;}
     }
   }
@@ -295,7 +296,7 @@ export class ReefFish {
           for (let k = 0; k < (margin ? 16 : 8); k++) {
             const a = k<3 ? (s.orbit=(s.orbit??s.heading)+this.rng.range(.5,1.2)) : this.rng.range(0,6.28), d = (k<3?this.rng.range(.45,.85):Math.sqrt(this.rng.next())) * rr;
             const x = R.x + Math.cos(a) * d, z = R.z + Math.sin(a) * d;
-            if (!this.roam(x, z)) continue;
+            if (!this.roam(x, z) || !clearWaterMove(this.world,x,z,x,z,.15)) continue;
             if (margin && this.world.heightAt(x, z) < -0.55) continue;
             s.tx = x;
             s.tz = z;
@@ -309,12 +310,13 @@ export class ReefFish {
         while (dh < -Math.PI) dh += Math.PI * 2;
         s.heading += Math.max(-0.7 * dt, Math.min(0.7 * dt, dh));
         const sp = s.speed * (0.6 + 0.4 * Math.cos(dh));
-        const nx = s.x + Math.sin(s.heading) * sp * dt, nz = s.z + Math.cos(s.heading) * sp * dt;
         s.vis = View.sees(s.x, -0.4, s.z, 3.5) && View.dist2(s.x, -0.4, s.z) < FAR2;
-        if (this.roam(nx, nz) && this.clearSwim(s.x,s.z,nx,nz,.15)) {
-          s.x = nx;
-          s.z = nz;
-        } else s.timer = 0;
+        const course=detour(s,s.heading,sp*dt,.45,(x,z)=>this.roam(x,z) && this.clearSwim(s.x,s.z,x,z,.15));
+        if (course !== undefined) {
+          s.x+=Math.sin(course)*sp*dt;
+          s.z+=Math.cos(course)*sp*dt;
+          s.heading+=(course-s.heading)*Math.min(1,dt*5);
+        } else s.timer=0;
       }
       const w = this.world;
       for (const f of this.fish) {
@@ -370,21 +372,14 @@ export class ReefFish {
           const turn = f.dart > 0 ? 9 : 2.2;
           f.heading += Math.max(-turn * dt, Math.min(turn * dt, dh));
         }
-        const nx = f.x + Math.sin(f.heading) * f.speed * dt, nz = f.z + Math.cos(f.heading) * f.speed * dt;
-        const bed = w.heightAt(nx, nz);
-        const R = this.reefs[s.reef];
-        if (bed < -0.24 && this.clearSwim(f.x,f.z,nx,nz,.12)) {
-          f.x = nx;
-          f.z = nz;
-        } else {
-          // Too shallow ahead: turn back toward the middle of the reef (and swim, don't spin in place).
-          const back = Math.atan2(R.x - f.x, R.z - f.z);
-          let dh2 = back - f.heading;
-          while (dh2 > Math.PI) dh2 -= Math.PI * 2;
-          while (dh2 < -Math.PI) dh2 += Math.PI * 2;
-          f.heading += dh2 * Math.min(1, dt * 6);
-          s.timer = Math.min(s.timer, 0.5);
-        }
+        const course=detour(f,f.heading,f.speed*dt,.18+f.speed*.18,
+          (x,z)=>this.clearSwim(f.x,f.z,x,z,.12));
+        if (course !== undefined) {
+          f.x+=Math.sin(course)*f.speed*dt;
+          f.z+=Math.cos(course)*f.speed*dt;
+          f.heading+=(course-f.heading)*Math.min(1,dt*7);
+        } else s.timer=Math.min(s.timer,.5);
+        const bed=w.heightAt(f.x,f.z);
         // Hover above the bed, a little deeper on excursions.
         const wantY = Math.min(-0.12, Math.max(bed + 0.12, (s.excursion ? -0.8 : -0.38) + f.oy + Math.sin(this.time * 0.7 + f.phase) * 0.04));
         f.y += (wantY - f.y) * Math.min(1, dt * 1.5);

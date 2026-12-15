@@ -1,3 +1,4 @@
+import { clearWaterMove } from './WaterObstacles';
 import * as THREE from 'three';
 import { GeoBuilder, M, P } from '../render/GeoBuilder';
 import { patchStylised, underwater } from '../render/materials';
@@ -273,7 +274,7 @@ export class Sharks {
 
   /** Conservative footprint includes the hammer, tail swing and rounded fins. */
   private clearWater(x: number, z: number, radius: number): boolean {
-    if (!this.deep(x, z)) return false;
+    if (!this.deep(x, z) || !clearWaterMove(this.world,x,z,x,z,radius)) return false;
     const w = this.world, [cx, cz] = w.cellOf(x, z), reach = Math.ceil(radius + 0.71);
     for (let dz = -reach; dz <= reach; dz++) for (let dx = -reach; dx <= reach; dx++) {
       const xx = cx + dx, zz = cz + dz;

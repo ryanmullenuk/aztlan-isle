@@ -1,3 +1,4 @@
+import { clearWaterMove } from './WaterObstacles';
 import { marinePathClear } from './MarineClearance';
 import * as THREE from 'three';
 import { MARINE } from '../config';
@@ -513,6 +514,8 @@ export class Marine {
 
   /** Room to come up from here along a heading: deep water under the whole run, clear of any shallows. */
   private canRise(w: Whale, x = w.x, z = w.z, yaw = w.pose.yaw): boolean {
+    const dx=Math.sin(yaw)*w.length, dz=Math.cos(yaw)*w.length;
+    if (!clearWaterMove(this.world,x-dx*.5,z-dz*.5,x+dx*(RISE_REACH+.5),z+dz*(RISE_REACH+.5),w.length*.23)) return false;
     return riseSiteOk((bx, bz) => this.bedAt(bx, bz), x, z, yaw, w.length, MARINE.riseBed, MARINE.riseClear);
   }
 
@@ -938,6 +941,7 @@ export class Marine {
     const yaw = w.pose.yaw, L = Math.max(w.length, 8);
     const depthAt = (a: number) => {
       const dx = Math.sin(yaw + a) * L, dz = Math.cos(yaw + a) * L;
+      if (!clearWaterMove(this.world,w.x,w.z,w.x+dx*1.4,w.z+dz*1.4,w.length*.24)) return 0;
       return Math.max(this.bedAt(w.x + dx * 0.8, w.z + dz * 0.8), this.bedAt(w.x + dx * 1.4, w.z + dz * 1.4));
     };
     if (depthAt(0) < cruiseBed) return null;

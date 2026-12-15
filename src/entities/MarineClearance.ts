@@ -1,7 +1,9 @@
+import { clearWaterMove } from './WaterObstacles';
 import type { World } from '../world/World';
 
 /** Sweep a body-width corridor, not just its centre, through terrain and fixed rocks (open sea only, never an inland lake). */
 export function marinePathClear(world: World, ax: number, az: number, bx: number, bz: number, radius = 1.3): boolean {
+  if (!clearWaterMove(world,ax,az,bx,bz,radius)) return false;
   const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.4));
   const reach = Math.ceil(radius + 0.71);
   for (let step = 0; step <= steps; step++) {

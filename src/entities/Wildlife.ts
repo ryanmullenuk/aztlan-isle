@@ -1,3 +1,4 @@
+import { clearWaterMove, detour } from './WaterObstacles';
 import { SEA_SURFACE } from '../water/Water';
 import { FishPose } from './FishPose';
 import * as THREE from 'three';
@@ -115,10 +116,10 @@ export class Wildlife {
     this.birds = new Birds(world, veg.canopyPoints(260, this.rng), landing);
     const alive = (id: number) => veg.plants[id]?.state === PlantState.Alive;
     this.monkeys = new Monkeys(world, veg.canopyTrees(), alive);
-    this.critters = new Critters(world);
     // Coral reefs first: the reef fish gather over them.
     this.coral = new Coral(world,veg.plants.filter(p=>p.kind==='reef'||p.kind==='searock').map(p=>({x:p.x,z:p.z})));
     this.seabed = new Seabed(world, this.coral.clownfish.hosts.map((h) => ({ x: h.x, z: h.z, r: 0.22 * h.s })));
+    this.critters = new Critters(world);
     // Open sea only: an inland lake never gets reef fish.
     const reefPts = [...this.reefHotspots(), ...veg.plants.filter((p) => (p.kind === 'reef' || p.kind === 'searock') && world.isSeaAt(p.x, p.z)).map((p) => ({ x: p.x, z: p.z }))];
     this.reef = new ReefFish(world, reefPts);
@@ -186,7 +187,7 @@ export class Wildlife {
       for (let k = 0; k < 200 && !pos; k++) {
         const a = this.rng.range(0, Math.PI * 2), d = this.rng.range(w.half * 0.5, w.half * 0.9);
         const x = Math.cos(a) * d, z = Math.sin(a) * d;
-        if (this.deepSea(x, z)) pos = { x, z };
+        if (this.deepSea(x, z) && clearWaterMove(w,x,z,x,z,.15)) pos = { x, z };
       }
       if (!pos) continue;
       this.schools.push({ x: pos.x, z: pos.z, tx: pos.x, tz: pos.z, stock: WILDLIFE.fishPerSchool, max: WILDLIFE.fishPerSchool, deep: true });
@@ -194,6 +195,8 @@ export class Wildlife {
       for (let k = 0; k < WILDLIFE.schoolFishShown; k++) {
         const len = this.rng.range(SCHOOL_FISH_LEN[0], SCHOOL_FISH_LEN[1]);
         this.fish.push({ x: pos.x + this.rng.range(-2, 2), y: -0.5 - this.rng.next() * 0.5, z: pos.z + this.rng.range(-2, 2), vx: 0, vz: 0, heading: 0, school: this.schools.length - 1, phase: this.rng.range(0, 10), scale: len / this.fishModelLen });
+        const f=this.fish[this.fish.length-1];
+        if (!clearWaterMove(w,f.x,f.z,f.x,f.z,len/2)) { f.x=pos.x; f.z=pos.z; }
       }
     }
   }
@@ -229,11 +232,12 @@ export class Wildlife {
       const d = Math.hypot(s.tx - s.x, s.tz - s.z) || 1;
       const nx = s.x + ((s.tx - s.x) / d) * 0.9 * dt, nz = s.z + ((s.tz - s.z) / d) * 0.9 * dt;
       s.vis = View.sees(s.x, -0.6, s.z, 6) && View.dist2(s.x, -0.6, s.z) < FISH_FAR2;
-      if (this.deepSea(nx, nz)) {
+      if (this.deepSea(nx, nz) && clearWaterMove(w,s.x,s.z,nx,nz,.15)) {
         // Off-screen: the fish simply travel with their school (flocking resumes on screen).
         if (!s.vis) for (const f of this.fish) if (this.schools[f.school] === s) {
-          f.x += nx - s.x;
-          f.z += nz - s.z;
+          const x=f.x+nx-s.x,z=f.z+nz-s.z;
+          if (clearWaterMove(w,f.x,f.z,x,z,.08)) { f.x=x; f.z=z; }
+          else { f.x=nx; f.z=nz; }
         }
         s.x = nx;
         s.z = nz;
@@ -297,19 +301,17 @@ export class Wildlife {
         f.vx *= maxS / sp;
         f.vz *= maxS / sp;
       }
-      const nx = f.x + f.vx * dt, nz = f.z + f.vz * dt;
-      if (w.heightAt(nx, nz) < -0.3) {
-        f.x = nx;
-        f.z = nz;
+      const speed=Math.min(sp,maxS);
+      const h=detour(f,Math.atan2(f.vx,f.vz),speed*dt,.18+speed*.16,(x,z)=>
+        (w.heightAt(x,z)<-.3 || w.heightAt(x,z)<w.heightAt(f.x,f.z)) &&
+        clearWaterMove(w,f.x,f.z,x,z,.08));
+      if (h !== undefined) {
+        f.vx=Math.sin(h)*speed;
+        f.vz=Math.cos(h)*speed;
+        f.x+=f.vx*dt;
+        f.z+=f.vz*dt;
       } else {
-        // Blocked by the shore: swim back toward the school rather than bouncing in place.
-        const bx = s.x - f.x, bz = s.z - f.z, bl = Math.hypot(bx, bz) || 1;
-        f.vx = (bx / bl) * 1.2;
-        f.vz = (bz / bl) * 1.2;
-        if (w.heightAt(f.x, f.z) >= -0.3) {
-          f.x += (bx / bl) * dt * 1.5;
-          f.z += (bz / bl) * dt * 1.5;
-        }
+        f.vx=f.vz=0;
       }
       const wy = -0.18 - (f.phase % 1) * 0.55 + Math.sin(this.time * 0.9 + f.phase) * 0.06;
       f.y += (wy - f.y) * Math.min(1, dt * 2);

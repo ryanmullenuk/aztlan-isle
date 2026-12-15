@@ -1454,6 +1454,8 @@ export class Game {
     this.veg.ultra = ultra;
     this.tufts.setUltra(ultra);
     this.outcrops?.setUltra(ultra);
+    if (this.applied.preset !== s.preset)
+      this.wildlife?.reef.refreshTerrain(0,0,this.world.N-1,this.world.N-1);
     this.terrain.uniforms.uUltra.value = Number(ultra);
     this.water.shared.uUltra.value = Number(ultra);
     this.water.setReflections(this.preset);
