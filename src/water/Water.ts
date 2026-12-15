@@ -1,3 +1,4 @@
+import { DeepSeaShadow, DEEP_SHADOW_GLSL } from './DeepSeaShadow';
 import * as THREE from 'three';
 import { buildShoreField, SHORE_SURF_GLSL } from './Shoreline';
 import { IslandReflection, reflectionModeFor, type ReflectionMode } from './Reflection';
@@ -50,6 +51,7 @@ const waterVert = /* glsl */ `
 const waterFrag = /* glsl */ `
   #include <common>
   #include <fog_pars_fragment>
+  ${DEEP_SHADOW_GLSL}
   uniform sampler2D uShore;
   uniform sampler2D uCloudShade;
   uniform float uShadeScale;
@@ -468,6 +470,16 @@ const waterFrag = /* glsl */ `
     // Ruffled wind patches read slightly darker and bluer than the glassy calms.
     col *= mix(1.04, 0.93, gWind * smoothstep(1.5, 4.0, cdepth));
 
+    // Deep water transmits only a dim suggestion. Reflections, foam and sun
+    // glitter are added afterwards, keeping the silhouette under the surface.
+    if (uDeepShadow.w > .001 && uSwash > .5 && cdepth > 5.5 &&
+        distance(p, uDeepShadow.xy) < 48.0) {
+      vec2 silhouette = deepSeaShape(p, fw);
+      float deep = smoothstep(5.5, 7.0, cdepth);
+      float view = smoothstep(.12, .58, abs(V.y));
+      float visibility = uDeepShadow.w * deep * view * mix(.55, 1.0, uDay);
+      col *= 1.0 - visibility * (silhouette.x * .27 + silhouette.y * .025);
+    }
     float dayK = mix(0.3, 1.0, uDay);
     float ndl = max(dot(n, L), 0.0);
     vec3 lit = col * (0.78 + 0.22 * ndl) * mix(vec3(1.0), uSunCol, 0.15) * dayK;
@@ -1077,6 +1089,7 @@ export class Water {
     uSet1: { value: new THREE.Vector4(0.25, 30, 0, 0) },
     uRip: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -100, 0)) },
   };
+  readonly deepShadow: DeepSeaShadow;
   private ripSlot = 0;
 
   /** A disturbance on the sea (a whale coming up, a big splash): rings of waves spread out from it. */
@@ -1093,6 +1106,7 @@ export class Water {
   private set = { wait: SWELL_SET.firstAfter, t: 0, dur: 1, amp: 0, k: 0.25, w: 0.8, width: 30, dx: 1, dz: 0, speed: 1, phi: 0, active: false };
 
   constructor(private world: World) {
+    this.deepShadow = new DeepSeaShadow(world);
     this.res = world.N * 2;
     this.heightData = new Uint16Array(this.res * this.res * 4);
     this.shoreData = new Uint8Array(this.res * this.res * 4);
@@ -1118,6 +1132,8 @@ export class Water {
         uniforms: {
           ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
           ...this.shared,
+          uDeepShadow: this.deepShadow.pose,
+          uDeepShadowShape: this.deepShadow.shape,
           ...colorUniforms(),
           uHeight: { value: this.heightTex },
           uShore: { value: this.shoreTex },
@@ -1200,6 +1216,7 @@ export class Water {
    * on medium, nothing on low.
    */
   setReflections(preset: string): void {
+    this.deepShadow.setPreset(preset);
     this.mirror = reflectionModeFor(preset);
     this.reflection.every = preset === 'ultra' ? 1 : 2;
     this.oceanMat.uniforms.uMirror.value = this.mirror === 'cheap' ? 1 : 0;
@@ -1751,6 +1768,7 @@ export class Water {
   }
 
   update(dt: number, time: number): void {
+    this.deepShadow.update(dt);
     this.shared.uTime.value = time;
     this.frameNo++;
     this.updateSwellSet(Math.max(0, dt), time);

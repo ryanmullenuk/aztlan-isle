@@ -3837,6 +3837,7 @@ export class Game {
     ws.uDay.value = 0.25 + 0.75 * ls.day;
     ws.uSkyCol.value.copy(this.lighting.hemi.color);
     this.water.oceanMat.uniforms.uShadeStrength.value = driftLight * (this.preset === 'low' ? .6 : 1);
+    this.water.deepShadow.enabled = this.settings.motion;
     this.water.update(realDt, t);
     this.flotsam.update(this.settings.motion ? t : 0, this.rig.camera.position, this.water, this.preset);
     this.coastRocks.update(realDt, t, this.water);
