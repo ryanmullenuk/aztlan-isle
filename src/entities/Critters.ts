@@ -1,3 +1,4 @@
+import { clearWaterMove, detour } from './WaterObstacles';
 import { SEA_SURFACE } from '../water/Water';
 import * as THREE from 'three';
 import { CRITTERS } from '../config';
@@ -335,6 +336,7 @@ export class Critters {
       const i = w.idx(cx, cz);
       if (w.layer[i] < 1 || w.layer[i] > 2 || w.sandy[i] < 0.5 || w.distWater[i] > 3 || w.occ[i]) continue;
       const x = w.centerX(cx) + this.rng.range(-0.4, 0.4), z = w.centerZ(cz) + this.rng.range(-0.4, 0.4);
+      if (!clearWaterMove(w,x,z,x,z,.09)) continue;
       this.crabs.push({
         species: crabSpecies(w.seed, cx, cz, w.distWater[i]), rig: null,
         x, z, y: w.heightAt(x, z), hx: x, hz: z, heading: this.rng.range(0, 6.28), dir: 1, state: 'rest', timer: this.rng.range(0, 3), phase: this.rng.range(0, 10), sink: 0,
@@ -347,6 +349,7 @@ export class Critters {
       const bed = w.heightAt(x, z);
       // Sea shallows only (not the glade's freshwater lake).
       if (bed > -0.45 || bed < -2.2 || !w.isSeaAt(x, z)) continue;
+      if (!clearWaterMove(w,x,z,x,z,.62)) continue;
       if (this.rays.some((r) => Math.hypot(r.x - x, r.z - z) < 6)) continue;
       this.rays.push({ x, z, y: bed + 0.25, heading: this.rng.range(0, 6.28), speed: this.rng.range(0.35, 0.6), turn: 0, phase: this.rng.range(0, 10), size: this.rng.range(0.8, 1.4), cx: x, cz: z, wave: this.rays.length * 1.3 });
     }
@@ -431,11 +434,13 @@ export class Critters {
     }
     const sp = (c.state === 'flee' ? 1.4 : 0.45) * SPECIES[c.species].pace;
     const sx = Math.cos(c.heading) * c.dir, sz = -Math.sin(c.heading) * c.dir;
-    const nx = c.x + sx * sp * dt, nz = c.z + sz * sp * dt;
-    if (this.sandAt(nx, nz)) {
-      c.x = nx;
-      c.z = nz;
-      c.y = this.world.heightAt(nx, nz);
+    const h = detour(c,Math.atan2(sx,sz),sp*dt,.25,(x,z)=>
+      this.sandAt(x,z) && clearWaterMove(this.world,c.x,c.z,x,z,.09));
+    if (h !== undefined) {
+      c.heading=h-c.dir*Math.PI/2;
+      c.x += Math.sin(h)*sp*dt;
+      c.z += Math.cos(h)*sp*dt;
+      c.y = this.world.heightAt(c.x, c.z);
     } else c.dir *= -1;
     if (c.timer <= 0) {
       c.state = 'rest';
@@ -461,8 +466,13 @@ export class Critters {
     } else r.speed += (0.45 - r.speed) * dt * 0.5;
     r.turn += (want - r.turn) * Math.min(1, dt * 1.5);
     r.heading += r.turn * dt;
-    r.x += Math.sin(r.heading) * r.speed * dt;
-    r.z += Math.cos(r.heading) * r.speed * dt;
+    const h = detour(r,r.heading,r.speed*dt,1,(x,z)=>
+      w.isSeaAt(x,z) && w.heightAt(x,z)<-.35 && clearWaterMove(w,r.x,r.z,x,z,.44*r.size));
+    if (h !== undefined) {
+      r.x += Math.sin(h)*r.speed*dt;
+      r.z += Math.cos(h)*r.speed*dt;
+      r.heading += (h-r.heading)*Math.min(1,dt*4);
+    }
     const b = w.heightAt(r.x, r.z);
     r.y += (Math.min(b + 0.28, -0.22) - r.y) * Math.min(1, dt * 2);
   }

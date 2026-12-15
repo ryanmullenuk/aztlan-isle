@@ -1,3 +1,4 @@
+import { clearWaterMove, detour } from './WaterObstacles';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -193,7 +194,7 @@ export class Octopuses {
     const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     for (let tries = 0; tries < 4000 && spots.length < OCTOPUS.count; tries++) {
       const x = (rnd() * 2 - 1) * (w.half - 4), z = (rnd() * 2 - 1) * (w.half - 4);
-      if (!this.shallows(x, z)) continue;
+      if (!this.shallows(x, z) || !clearWaterMove(this.world,x,z,x,z,.22)) continue;
       if (spots.some((s) => Math.hypot(s.x - x, s.z - z) < 14)) continue;
       spots.push({ x, z });
     }
@@ -258,7 +259,7 @@ export class Octopuses {
         const r = 1 + Math.random() * OCTOPUS.roam;
         x = o.home.x + Math.cos(a) * r; z = o.home.z + Math.sin(a) * r;
       }
-      if (this.shallows(x, z)) { o.target = { x, z }; return; }
+      if (this.shallows(x, z) && clearWaterMove(this.world,x,z,x,z,.22)) { o.target = { x, z }; return; }
     }
     o.target = { ...o.home };
   }
@@ -373,13 +374,18 @@ export class Octopuses {
       else if (state === 'back') o.course = o.heading + Math.PI;
       else if (state !== 'rest') o.course = o.heading;
       if (o.vel > 1e-4) {
-        const nx = o.x + Math.sin(o.course) * o.vel * dt, nz = o.z + Math.cos(o.course) * o.vel * dt;
-        // Never out of the shallows: it checks its way and turns back towards home instead.
-        if (this.shallows(nx, nz)) { o.x = nx; o.z = nz; }
-        else {
-          // (Sliding along the edge if it can, and losing way.)
-          if (this.shallows(nx, o.z)) o.x = nx;
-          else if (this.shallows(o.x, nz)) o.z = nz;
+        const h=detour(o,o.course,o.vel*dt,.28+o.vel*.2,(x,z)=>
+          this.shallows(x,z) && clearWaterMove(this.world,o.x,o.z,x,z,.22));
+        if (h !== undefined) {
+          o.x+=Math.sin(h)*o.vel*dt;
+          o.z+=Math.cos(h)*o.vel*dt;
+          if (state==='dash') o.flee=h;
+          else if (h!==o.course) {
+            const desired=THREE.MathUtils.clamp((h-o.course)*3,-turnMax,turnMax);
+            o.turn+=(desired-o.turn)*Math.min(1,dt*8);
+          }
+          o.course=h;
+        } else {
           o.speed *= Math.max(0, 1 - dt * 3);
           const back = Math.atan2(o.home.x - o.x, o.home.z - o.z);
           if (state === 'swim' || state === 'crawl') { o.target = { ...o.home }; o.legs = 1; }

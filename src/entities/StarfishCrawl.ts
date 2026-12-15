@@ -1,3 +1,4 @@
+import { clearWaterMove } from './WaterObstacles';
 import * as THREE from 'three';
 import type { World } from '../world/World';
 import { STARFISH, habitatFit } from './Habitat';
@@ -123,6 +124,7 @@ export class StarfishCrawl {
         if (Math.hypot(tx - hx, tz - hz) > STARFISH.roam) continue;
       }
       // Only over sand it could have been put down on: open sea floor, gently sloping, well under the surface.
+      if (!clearWaterMove(this.world,x,z,tx,tz,STARFISH.reach*wide)) continue;
       if (this.blocked?.(tx, tz) || habitatFit(this.world, tx, tz, 0.05 * tall, STARFISH.reach * wide) < 0.999) continue;
       C[c] = tx - x;
       C[c + 1] = this.world.heightAt(tx, tz) - 0.02 - y;

@@ -1,3 +1,4 @@
+import { clearWaterMove, detour } from './WaterObstacles';
 import * as THREE from 'three';
 import { TURTLES, WORLD } from '../config';
 import { ColorFn, GeoBuilder, M, P, facet } from '../render/GeoBuilder';
@@ -352,8 +353,20 @@ export class SeaTurtles {
   }
 
   /** Sweep the whole turtle through submerged ground and fixed rocks (open sea only). No route searches are needed. */
+  private advance(t: (typeof this.list)[number], step:number,dt:number,swimming=false):boolean {
+    const h=detour(t,t.heading,step,.45*t.scale,(x,z)=>
+      (!swimming || this.world.heightAt(x,z)<this.sea-.1) &&
+      clearWaterMove(this.world,t.x,t.z,x,z,.32*t.scale));
+    if (h===undefined) return false;
+    t.x+=Math.sin(h)*step;
+    t.z+=Math.cos(h)*step;
+    t.heading+=(h-t.heading)*Math.min(1,dt*4);
+    return true;
+  }
+
   private waterClear(ax: number, az: number, bx: number, bz: number, scale: number): boolean {
     const radius = .32 * scale, distance = Math.hypot(bx - ax, bz - az);
+    if (!clearWaterMove(this.world,ax,az,bx,bz,radius)) return false;
     const steps = Math.max(1, Math.ceil(distance / .18));
     for (let k = 0; k <= steps; k++) {
       const x = lerp(ax, bx, k / steps), z = lerp(az, bz, k / steps);
@@ -436,11 +449,12 @@ export class SeaTurtles {
     const desiredSpeed = lagging ? 0 : Math.min(d * (mother ? 3 : 1), TURTLES.swimSpeed * (mother ? 1.3 : .8) * (t.state === 'breathe' ? .7 : 1));
     const easedSpeed = lerp(t.speed, desiredSpeed, 1 - Math.exp(-dt * 3));
     const sp = lagging ? 0 : Math.min(easedSpeed, d / Math.max(dt, .001));
-    let moved = false;
-    // Try shallow steering around a newly blocked section; every candidate is swept before moving.
-    for (const offset of [0, dt * 1.5, -dt * 1.5, dt * 3, -dt * 3]) {
-      const h = t.heading + offset, x = t.x + Math.sin(h) * sp * dt, z = t.z + Math.cos(h) * sp * dt;
-      if (this.waterClear(t.x, t.z, x, z, t.scale)) { t.x = x; t.z = z; t.heading = h; moved = true; break; }
+    const h=detour(t,t.heading,sp*dt,.45*t.scale,(x,z)=>this.waterClear(t.x,t.z,x,z,t.scale));
+    const moved=h!==undefined;
+    if (moved) {
+      t.x+=Math.sin(h)*sp*dt;
+      t.z+=Math.cos(h)*sp*dt;
+      t.heading+=(h-t.heading)*Math.min(1,dt*4);
     }
     t.speed = moved ? sp : 0;
     if (!moved && !mother) t.wanderTimer = Math.min(t.wanderTimer ?? 0, 1);
@@ -536,8 +550,7 @@ export class SeaTurtles {
         const d = Math.hypot(dx, dz);
         t.heading = turn(t.heading, Math.atan2(dx, dz), dt * 0.8);
         const s = crawlStep();
-        t.x += Math.sin(t.heading) * s * dt;
-        t.z += Math.cos(t.heading) * s * dt;
+        this.advance(t,s*dt,dt);
         t.y = Math.max(w.heightAt(t.x, t.z), t.state === 'crawl' ? -1 : -1);
         t.speed = s;
         t.timer -= dt;
@@ -553,8 +566,7 @@ export class SeaTurtles {
       }
       case 'enter':
         t.timer -= dt;
-        t.x += Math.sin(t.heading) * 0.18 * dt;
-        t.z += Math.cos(t.heading) * 0.18 * dt;
+        this.advance(t,0.18*dt,dt);
         t.y += (Math.max(w.heightAt(t.x, t.z) + 0.06, this.sea - 0.12) - t.y) * Math.min(1, dt * 1.5);
         if (t.timer <= 0) this.newSwim(t);
         break;
@@ -565,12 +577,7 @@ export class SeaTurtles {
         const d = Math.hypot(dx, dz);
         t.heading = turn(t.heading, Math.atan2(dx, dz), dt * 0.6);
         const sp = TURTLES.swimSpeed * (t.state === 'breathe' ? 0.5 : 1);
-        const nx = t.x + Math.sin(t.heading) * sp * dt, nz = t.z + Math.cos(t.heading) * sp * dt;
-        const nh = w.heightAt(nx, nz);
-        if (nh < this.sea - 0.1 || t.state === 'approach') {
-          t.x = nx;
-          t.z = nz;
-        } else t.heading += dt * 1.5;
+        if (!this.advance(t,sp*dt,dt,t.state!=='approach')) t.heading+=dt*1.5;
         const bed = w.heightAt(t.x, t.z);
         t.breath -= dt;
         if (t.state === 'swim' && t.breath <= 0) {

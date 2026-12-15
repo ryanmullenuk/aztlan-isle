@@ -1,3 +1,4 @@
+import { clearWaterMove, detour } from './WaterObstacles';
 import * as THREE from 'three';
 import { WATERBIRDS } from '../config';
 import { View } from '../render/View';
@@ -649,8 +650,12 @@ export class WaterBirds {
         const sw = Math.sin(b.legPh * Math.PI * 2);
         const step = b.kind === 'heron' ? sw * sw * (4 / Math.PI) : Math.abs(sw);
         b.legPh += dt * (b.kind === 'heron' ? 0.7 : 1.4);
-        b.x += Math.sin(b.heading) * sp * step * dt;
-        b.z += Math.cos(b.heading) * sp * step * dt;
+        const h=detour(b,b.heading,sp*step*dt,.35,(x,z)=>clearWaterMove(w,b.x,b.z,x,z,.15));
+        if (h!==undefined) {
+          b.x+=Math.sin(h)*sp*step*dt;
+          b.z+=Math.cos(h)*sp*step*dt;
+          b.heading=turn(b.heading,h,dt*3);
+        }
         b.y = this.spotY(null, b.x, b.z);
         break;
       }
@@ -658,10 +663,13 @@ export class WaterBirds {
         // Floating: a slow paddle and drift.
         b.timer -= dt;
         b.heading += Math.sin(b.phase * 0.3 + b.id) * dt * 0.3;
-        if (w.heightAt(b.x + Math.sin(b.heading) * 0.5, b.z + Math.cos(b.heading) * 0.5) < -0.2) {
-          b.x += Math.sin(b.heading) * 0.12 * dt;
-          b.z += Math.cos(b.heading) * 0.12 * dt;
-        } else b.heading += dt * 1.5;
+        const h=detour(b,b.heading,.12*dt,.5,(x,z)=>
+          w.heightAt(x,z)<-.2 && clearWaterMove(w,b.x,b.z,x,z,.22,sea-.15));
+        if (h!==undefined) {
+          b.x+=Math.sin(h)*.12*dt;
+          b.z+=Math.cos(h)*.12*dt;
+          b.heading=turn(b.heading,h,dt*3);
+        } else b.heading+=dt*1.5;
         b.y = sea;
         if (b.timer <= 0) this.idle(b);
         break;
