@@ -102,6 +102,7 @@ interface Bird {
   drawYaw: number;
   lastHeading: number;
   bank: number;
+  contactSettle?: number;
 }
 
 const _birdTarget = new Float32Array(11);
@@ -153,6 +154,7 @@ const _wm = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
 const _fp = pose(), _wp = pose(), _sp = pose();
 const _sc = new THREE.Matrix4();
 const _legA = [0, 0];
+const _hip = new THREE.Vector3(), _down = new THREE.Vector3(0,-1,0), _legDir = new THREE.Vector3();
 const WHITE = new THREE.Color(1, 1, 1);
 
 function compose(out: THREE.Matrix4, x: number, y: number, z: number, rx: number, ry: number, rz: number, s = 1): THREE.Matrix4 {
@@ -1059,6 +1061,9 @@ export class WaterBirds {
       else a = lerp(walk * side * 0.45, 1.25, b.sit);
       _legA[q] = a;
     }
+    // Short webbed feet hold their world positions during the loaded half of each step.
+    if (!air && !swim) this.plantPelicanFeet(b, dt);
+    else b.feetOk = false;
     // Standing height: the more upright leg reaches the ground (the body rises and falls as it waddles).
     const hy = PEL.hip[1] * Math.cos(b.pitch) - PEL.hip[2] * Math.sin(b.pitch);
     const reach = Math.max(PEL.leg * Math.cos(_legA[0]), PEL.leg * Math.cos(_legA[1]));
@@ -1071,6 +1076,12 @@ export class WaterBirds {
       const ground = b.state === 'land' ? this.spotY(b.spot, b.x, b.z) : b.state === 'takeoff' ? Math.max(this.world.heightAt(b.x, b.z), sea) : -Infinity;
       y = Math.max(b.y, ground + (this.world.heightAt(b.x, b.z) < sea - 0.02 ? 0.035 * s : standOff));
     } else y = b.y + lerp(standOff, (PEL.leg * 0.3 - PEL.hip[1]) * s, b.sit);
+    if (!air && !swim) {
+      const base = (b.feet[0].y+b.feet[1].y)*.5;
+      y += base-b.y;
+      b.contactSettle = Math.max(0,(b.contactSettle ?? 0)*Math.exp(-dt*13));
+      y -= b.contactSettle*s;
+    }
     // A side-to-side roll with each waddling step.
     const roll = (b.state === 'walk' ? walk * PELICAN_WADDLE : 0) + b.bank;
     const lift = air ? Math.sin(b.flap-.7)*b.amp*.005*s : 0;
@@ -1078,8 +1089,20 @@ export class WaterBirds {
     this.meshes.put('pBody', _b, WHITE);
     this.neckHead('p', PEL.neckBase, PEL.neck, b);
     this.wings('pW', PEL.wingRoot, PELICAN_WING, b, sea);
-    void dt;
     for (let q = 0; q < 2; q++) {
+      if (!air && !swim) {
+        const f=b.feet[q],side=q===0?1:-1;
+        _hip.set(side*.025,PEL.hip[1],PEL.hip[2]).applyMatrix4(_b);
+        _legDir.set(f.x-_hip.x,f.y+f.lift-_hip.y,f.z-_hip.z);
+        const length=_legDir.length();
+        _q.setFromUnitVectors(_down,_legDir.normalize());
+        _m.compose(_hip,_q,_s.set(s,length/PEL.leg,s));
+        this.meshes.put('pLeg',_m,WHITE);
+        const toe=f.p>=0?Math.sin(Math.PI*f.p)*.35:0;
+        compose(_m,f.x,f.y+f.lift,f.z,toe,b.heading,0,s);
+        this.meshes.put('pFoot',_m,WHITE);
+        continue;
+      }
       const side = q === 0 ? 1 : -1;
       const a = _legA[q];
       _m.multiplyMatrices(_b, compose(_t, side * 0.025, PEL.hip[1], PEL.hip[2], a - b.pitch, 0, -roll * 0.8));
@@ -1091,6 +1114,33 @@ export class WaterBirds {
       _m.multiply(compose(_t, 0, -PEL.leg, 0, f, 0, 0));
       this.meshes.put('pFoot', _m, WHITE);
     }
+  }
+
+  private plantPelicanFeet(b: Bird, dt: number): void {
+    const s=b.scale,ch=Math.cos(b.heading),sh=Math.sin(b.heading),walking=b.state==='walk';
+    if (!b.feetOk) b.contactSettle=.008;
+    for(let q=0;q<2;q++) {
+      const f=b.feet[q],side=q===0?1:-1;
+      const lat=side*.028*s,fwd=PEL.hip[2]*s;
+      const nx=b.x+ch*lat+sh*fwd,nz=b.z-sh*lat+ch*fwd;
+      const reach=walking?.018*s:0,tx=nx+sh*reach,tz=nz+ch*reach;
+      if (!b.feetOk || Math.hypot(f.x-nx,f.z-nz)>.13*s) {
+        f.x=nx;f.z=nz;f.y=this.world.heightAt(nx,nz);f.p=-1;f.lift=0;
+      }
+      const phase=(b.legPh+q*.5)%1;
+      if (walking) {
+        if (phase<.5) {if(f.p<0)this.lift(f,phase*2);f.p=Math.max(f.p,phase*2);}
+        else if(f.p>=0) f.p=1;
+      } else if(f.p>=0) f.p+=dt/.24;
+      else if(b.feet[1-q].p<0 && Math.hypot(f.x-tx,f.z-tz)>.024*s)this.lift(f,0);
+      if(f.p>=0) {
+        const u=THREE.MathUtils.smoothstep((f.p-f.p0)/Math.max(.001,1-f.p0),0,1);
+        f.x=lerp(f.sx,tx,u);f.z=lerp(f.sz,tz,u);f.y=lerp(f.sy,this.world.heightAt(tx,tz),u);
+        f.lift=Math.sin(Math.PI*Math.min(1,f.p))*.017*s;
+        if(f.p>=1){f.p=-1;f.lift=0;}
+      }
+    }
+    b.feetOk=true;
   }
 
   private drawHeron(b: Bird, air: boolean, sea: number, dt: number): void {

@@ -144,3 +144,44 @@ test('camera culling preserves the way a monkey grips the branch when hanging',(
     assert.ok(Array.from(m.pose as Float32Array).every(Number.isFinite));
   } finally { View.sees=sees; }
 });
+
+test('a loaded pelican foot stays fixed while its body passes over it, and rests on uneven ground',()=>{
+  const w=new World();generateIsland(w,WORLD.islandSeed);
+  w.heightAt=(x,z)=>.08*x+.03*z;
+  const birds=new WaterBirds(w,[]) as any;
+  birds.hooks={seaLevel:-10};
+  const b=birds.list.find((b:any)=>b.kind==='pelican');birds.list=[b];
+  b.x=b.z=0;b.y=0;b.scale=1;b.heading=0;b.state='walk';b.feetOk=false;
+  View.ready=false;
+  let held:THREE.Vector3|undefined;
+  for(let i=0;i<=20;i++){
+    b.legPh=.55+i*.015;b.z=i*.001;b.y=w.heightAt(0,b.z);b.phase+=1/60;
+    birds.draw(1/60);
+    const f=b.feet[0],point=new THREE.Vector3(f.x,f.y,f.z);
+    assert.equal(f.p,-1);
+    if(!held)held=point;
+    assert.ok(point.distanceTo(held)<1e-8,'loaded foot slides');
+  }
+  b.state='stand';
+  for(let i=0;i<120;i++)birds.draw(1/60);
+  for(const f of b.feet){
+    assert.equal(f.lift,0);
+    assert.ok(Math.abs(f.y-w.heightAt(f.x,f.z))<1e-7);
+  }
+  for(const mesh of birds.meshes.group.children){
+    if(!(mesh instanceof THREE.InstancedMesh))continue;
+    for(let i=0;i<mesh.count*16;i++)assert.ok(Number.isFinite(mesh.instanceMatrix.array[i]));
+  }
+});
+
+test('ground-running monkey poses respond to a slope without moving the simulation position',()=>{
+  const group=monkeys() as any,m=group.list[0];
+  m.state='run';m.x=m.y=m.z=0;m.heading=0;m.gait=.1;
+  const level=new Float32Array(34),uphill=new Float32Array(34);
+  group.world.groundY=()=>0;group.target(m,1,level);
+  group.world.groundY=(_x:number,z:number)=>z*.16;group.target(m,1,uphill);
+  assert.ok(uphill[3]<level[3]-.1,'body does not pitch into the slope');
+  assert.ok(Math.abs(uphill[12]-level[12])>.01,'arm support ignores ground slope');
+  assert.deepEqual([m.x,m.y,m.z],[0,0,0]);
+  assert.ok(Array.from(uphill).every(Number.isFinite));
+});

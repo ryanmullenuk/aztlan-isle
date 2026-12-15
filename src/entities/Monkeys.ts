@@ -88,6 +88,8 @@ interface Monkey {
   brach: number;
   py: number;
   turnLean: number;
+  drawSpeed: number;
+  weightShift: number;
   blend: number;
   last: MState | '';
   seen: boolean;
@@ -306,7 +308,7 @@ export class Monkeys {
           heading: this.rng.range(0, TAU), state: 'sit', timer: this.rng.range(1, 6), from: new THREE.Vector3(), to: new THREE.Vector3(),
           toTree: tree, toA: 0, toRf: 0, toHf: 0, t: 0, dur: 1, phase: this.rng.range(0, 10), look: 0,
           scale: k === size - 1 && size > 2 && this.rng.chance(0.6) ? 0.65 : this.rng.range(0.92, 1.08), lod: 0,
-          pose: new Float32Array(NP), snap: new Float32Array(NP), velocity: new Float32Array(NP), brach: 0, py: 0, turnLean: 0, blend: 1, last: '', seen:false, dyaw: 0, gait: 0, px: 0, pz: 0, hangVar: 0,
+          pose: new Float32Array(NP), snap: new Float32Array(NP), velocity: new Float32Array(NP), brach: 0, py: 0, turnLean: 0, drawSpeed: 0, weightShift: 0, blend: 1, last: '', seen:false, dyaw: 0, gait: 0, px: 0, pz: 0, hangVar: 0,
         };
         this.spot(tree, m.a, m.rf, m.hf, _p);
         m.x = _p.x;
@@ -763,6 +765,12 @@ export class Monkeys {
       m.pz = m.z;
       if (moved < 1) m.gait = (m.gait + moved / (RUN_STRIDE * s)) % 1;
       if (m.state === 'hang' && m.last !== 'hang') m.hangVar = hash(m.id, Math.floor(this.time * 7)) < 0.4 ? 1 : 0;
+      if (dt > 0) {
+        const speed = moved < .5 ? moved / dt : 0;
+        const acceleration = (speed - m.drawSpeed) / dt;
+        m.weightShift += (THREE.MathUtils.clamp(-acceleration * .018, -.12, .12) - m.weightShift) * dampFactor(dt, 9);
+        m.drawSpeed += (speed - m.drawSpeed) * dampFactor(dt, 12);
+      }
       this.target(m, t, _tgt);
       const o = m.pose;
       if (m.last === '' || !m.seen) {
@@ -1069,7 +1077,10 @@ export class Monkeys {
       case 'run': {
         // On the ground: a bounding four-footed run, long arms reaching, tail up in an arc.
         const g = m.gait, G = g * TAU;
-        const p = 1.05 + 0.06 * Math.cos(G - TAU * 0.35);
+        const ch = Math.cos(m.heading), sh = Math.sin(m.heading);
+        const terrain = (x: number, z: number) => THREE.MathUtils.clamp((this.world.groundY(m.x + (ch*x + sh*z)*s, m.z + (-sh*x + ch*z)*s) - m.y) / s, -.055, .055);
+        const slope = Math.atan2(terrain(0,.1)-terrain(0,-.1),.2);
+        const p = 1.05 + 0.06 * Math.cos(G - TAU * 0.35) - THREE.MathUtils.clamp(slope,-.18,.18) + m.weightShift;
         o[PITCH] = p;
         o[WX] = 0.14 * Math.cos(G - TAU * 0.1) - 0.05;
         o[WY] = 0.1 * Math.sin(G);
@@ -1092,7 +1103,7 @@ export class Monkeys {
             ang += (arm ? 1.9 : 1.6) * Math.sin(Math.PI * u);
           }
           const len = arm ? HAND : FOOT;
-          const wy = y + len * 0.8 * Math.cos(ang), wz = z + len * 0.8 * Math.sin(ang);
+          const wy = y + terrain(side*(arm?SH_X:HIP_X),z) + len * 0.8 * Math.cos(ang), wz = z + len * 0.8 * Math.sin(ang);
           if (arm) this.armTo(o, side, wy, wz, ang);
           else this.legTo(o, side, wy, wz, ang);
         }
