@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "build:preview": "tsc --noEmit -p tsconfig.preview.json && vite build --mode preview --outDir preview-dist",
     "typecheck": "tsc --noEmit",
     "ios": "npm run build && cap sync ios && cap open ios",
     "ios:sync": "npm run build && cap sync ios",

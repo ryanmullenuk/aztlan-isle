@@ -6,3 +6,5 @@ dist
 
 # The artist's full-detail character files (prepared into public/models by npm run islander:prepare).
 art/*.glb
+
+preview-dist
