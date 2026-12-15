@@ -1,6 +1,7 @@
 import { angleDelta, dampFactor, eyeOpen, springPose } from './SkeletalMotion';
 import * as THREE from 'three';
 import type { Where } from '../ui/where';
+import type { FoliageContact } from '../render/FoliageReactions';
 import { View } from '../render/View';
 import { FAUNA } from '../config';
 import { peopleMaterial } from '../render/materials';
@@ -204,6 +205,7 @@ function local(out: THREE.Matrix4, x: number, y: number, z: number, rx: number, 
  */
 export class Monkeys {
   readonly group = new THREE.Group();
+  onContact: ((contact:FoliageContact)=>void)|null=null;
   /** A soft shadow under each monkey on the ground, in place of a sun shadow. */
   private shadows = new SoftShadows(32);
   list: Monkey[] = [];
@@ -752,6 +754,7 @@ export class Monkeys {
     for (const m of this.list) {
       if (m.dead) continue;
       if (!View.sees(m.x, m.y, m.z, 0.5)) { m.seen=false; continue; }
+      const previousState=m.last, previousGrip=Math.floor(m.brach*2);
       const s = m.scale;
       // A soft shadow below while on (or just off) the ground; none up in the trees.
       const gy = this.world.groundY(m.x, m.z);
@@ -785,6 +788,10 @@ export class Monkeys {
         m.snap.set(o);
         m.blend = 0;
         m.last = m.state;
+      }
+      if(dt>0 && previousState!=='' && this.onContact) {
+        if(m.state==='land' && previousState!=='land')this.onContact({owner:m.id,x:m.x,y:m.y,z:m.z,strength:.9});
+        else if(m.state==='walk' && previousGrip!==Math.floor(m.brach*2))this.onContact({owner:m.id,x:m.x,y:m.y,z:m.z,strength:.4});
       }
       m.seen=true;
       m.blend = Math.min(1, m.blend + dt / BLEND_T);

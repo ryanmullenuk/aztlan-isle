@@ -5,7 +5,8 @@ import { WaterBirds } from '../src/entities/WaterBirds';
 import { World } from '../src/world/World';
 import { generateIsland } from '../src/world/generator';
 import { WORLD, type PresetName } from '../src/config';
-import { FX } from '../src/render/materials';
+import { FoliageReactions } from '../src/render/FoliageReactions';
+import { FX,contactTreeMaterial } from '../src/render/materials';
 import { View } from '../src/render/View';
 import { FrameMeter } from './FrameMeter';
 import './gallery.css';
@@ -48,6 +49,17 @@ const groundGeo=new THREE.PlaneGeometry(8,8,32,32).rotateX(-Math.PI/2);
 const ground=new THREE.Mesh(groundGeo,new THREE.MeshStandardMaterial({color:0x9b9b5b,roughness:1,flatShading:true}));scene.add(ground);
 const pool=new THREE.Mesh(new THREE.PlaneGeometry(7,7).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x168e9b,roughness:.3,transparent:true,opacity:.75}));pool.position.y=.07;scene.add(pool);
 const branch=new THREE.Group();scene.add(branch);
+const foliageReactions=new FoliageReactions();
+monkeys.onContact=contact=>foliageReactions.pulse({...contact,radius:.45});
+// A few procedural leaves demonstrate the same local branch-load shader used on fine trees.
+const leaves=new THREE.IcosahedronGeometry(.10,0);
+const count=leaves.getAttribute('position').count;
+leaves.setAttribute('color',new THREE.Float32BufferAttribute(Array.from({length:count},()=>[.16,.34,.06]).flat(),3));
+leaves.setAttribute('aVeg',new THREE.Float32BufferAttribute(Array.from({length:count},()=>[.7,1]).flat(),2));
+const leafMesh=new THREE.InstancedMesh(leaves,contactTreeMaterial(false),6);
+const leafMatrix=new THREE.Matrix4();
+for(let i=0;i<6;i++)leafMesh.setMatrixAt(i,leafMatrix.makeTranslation(i%2===0?-.10:.10,1.10,Math.floor(i/2)*.26-.26));
+leafMesh.instanceMatrix.needsUpdate=true;branch.add(leafMesh);
 const wood=new THREE.MeshStandardMaterial({color:0x69432b,roughness:1});
 for(const z of [-.45,.45]){const twig=new THREE.Mesh(new THREE.CylinderGeometry(.014,.023,.52,7),wood);twig.rotation.x=Math.PI/2;twig.position.set(0,1.02,z);branch.add(twig);}
 const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.04,.06,1.6,8),wood);trunk.position.set(0,.8,.07);branch.add(trunk);
@@ -95,6 +107,7 @@ function poseActors(dt:number){
   br.draw(dt);
   for(let i=0;i<4;i++){const f=b.feet[i%2];dots[i].position.set(f.x,f.y+f.lift+.004,f.z);}
  }
+ foliageReactions.update(dt,{x:0,z:0},preset);
  supports.visible=(document.getElementById('contacts') as HTMLInputElement).checked;
 }
 select('animal').onchange=changeAnimal;

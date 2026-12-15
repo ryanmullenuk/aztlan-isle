@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FOLIAGE_FX } from './FoliageReactions';
 import { GROUND_FX, TRAMPLERS } from '../terrain/groundFx';
 
 /** Uniforms shared by every patched material, updated once per frame. */
@@ -139,15 +140,31 @@ export function contactTreeMaterial(double: boolean): THREE.MeshStandardMaterial
   if (cached) return cached;
   const base = double ? treeMaterialDouble() : treeMaterial();
   const mat = base.clone();
-  mat.customProgramCacheKey = () => base.customProgramCacheKey() + '-contact';
+  mat.customProgramCacheKey = () => base.customProgramCacheKey() + '-contact-canopy-v1';
   mat.onBeforeCompile = (shader, renderer) => {
     base.onBeforeCompile(shader, renderer);
     shader.uniforms.uTramplers = GROUND_FX.uTramplers;
+    Object.assign(shader.uniforms,FOLIAGE_FX);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        uniform vec4 uTramplers[${TRAMPLERS}];`)
+        uniform vec4 uTramplers[${TRAMPLERS}];
+        uniform int uCanopyCount;
+        uniform vec4 uCanopyContacts[6];
+        uniform vec3 uCanopyOffsets[6];`)
       .replace('#include <project_vertex>', `
         #ifdef USE_INSTANCING
+          if (uCanopyCount > 0 && aVeg.x > 0.01) {
+            vec3 at = (instanceMatrix * vec4(transformed,1.0)).xyz;
+            vec3 displacement = vec3(0.0);
+            for (int i=0;i<6;++i) {
+              if (i>=uCanopyCount) break;
+              vec4 contact = uCanopyContacts[i];
+              float influence = max(0.0,1.0-distance(at,contact.xyz)/contact.w);
+              displacement += uCanopyOffsets[i] * influence * influence;
+            }
+            mat3 frame = mat3(instanceMatrix);
+            transformed += (displacement * frame) * min(1.0,aVeg.x*2.5) / max(0.2,dot(frame[0],frame[0]));
+          }
           if (aVeg.y > 0.5 && position.y < 1.25) {
             vec3 here = (instanceMatrix * vec4(transformed, 1.0)).xyz;
             vec2 push = vec2(0.0);

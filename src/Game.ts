@@ -63,6 +63,7 @@ import { GodHand } from './entities/GodHand';
 import type { Grave } from './render/Graves';
 import { Cinematics } from './render/Cinematics';
 import { Letterbox } from './ui/Letterbox';
+import { FoliageReactions } from './render/FoliageReactions';
 import { setGroundSeason, setTramplers } from './terrain/groundFx';
 import { MorayEels } from './entities/MorayEels';
 import { SeaStacks } from './water/SeaStacks';
@@ -373,6 +374,7 @@ export class Game {
   gators!: Alligators;
   swampView!: SwampView;
   jaguars!: Jaguars;
+  private foliageReactions=new FoliageReactions();
   defence!: Defence;
   private lastDanger = -999;
   /** The Great Hall bell has called the village to sanctuary; seconds the coast has been clear. */
@@ -961,6 +963,7 @@ export class Game {
     this.colony.hooks.finishSlaughter=(id,i)=>A.finishSlaughter(id,i);
     this.colony.hooks.cancelSlaughter=(id,i)=>A.cancelSlaughter(id,i);
     const MK = this.wildlife.monkeys;
+    MK.onContact=contact=>this.foliageReactions.pulse(contact);
     this.colony.hooks.animalInfo = (id) => {
       if (id >= MONKEY_BASE) return MK.get(id) ? { name: 'Spider monkey', food: true, needsPen: false, mode: 'hunt', meat: FAUNA.monkeyMeat } : null;
       const a = A.get(id);
@@ -3908,7 +3911,8 @@ export class Game {
     this.sculptor.update(realDt);
     // The ground follows the season, and grass bends under the feet of people and animals near the view.
     setGroundSeason(this.time.day, this.time.t);
-    setTramplers(this.rig.target, [this.colony.list, this.dogs.list, this.wildlife.animals.list, this.wildlife.animals.ambient]);
+    setTramplers(this.rig.target, [this.colony.list, this.dogs.list, this.wildlife.animals.list, this.wildlife.animals.ambient,this.groundWildlife()]);
+    this.foliageReactions.update(realDt,this.rig.target,this.preset,this.settings.motion);
     this.tufts.update(realDt, this.rig.camera.position, RENDER.presets[this.preset].lodDist);
     this.outcrops.update(realDt);
     this.flowers.update(realDt);
@@ -4123,6 +4127,13 @@ export class Game {
         this.offerCelebration('this milestone');
       }
     }
+  }
+
+  /** Additional grounded wildlife uses the same eight nearby grass-contact slots. */
+  private *groundWildlife():IterableIterator<{x:number;y:number;z:number}> {
+    for(const j of this.jaguars.list)if(j.state!=='dead')yield j;
+    for(const m of this.wildlife.monkeys.list)if(!m.dead && (m.state==='run'||m.state==='steal'))yield m;
+    for(const b of this.waterBirds.list)if(b.feetOk && b.state!=='swim')yield b;
   }
 
   /** Drawing at the lower moving resolution, and how long the camera has been still. */
