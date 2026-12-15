@@ -28,9 +28,14 @@ export function setupShadows(renderer: THREE.WebGLRenderer): void {
   };
 }
 
-/** Ask for the shadow map to be drawn (once) with this frame's first scene render. */
-export function frameShadows(renderer: THREE.WebGLRenderer): void {
-  renderer.shadowMap.needsUpdate = true;
+const shadowClocks=new WeakMap<THREE.WebGLRenderer,number>();
+/** Lower presets refresh soft sun shadows at 30 Hz while the view is still.
+ * Navigation and lightning force a fresh map. Colour, wildlife and water still draw every frame. */
+export function frameShadows(renderer: THREE.WebGLRenderer,dt=0,interval=0,force=false): void {
+  const elapsed=(shadowClocks.get(renderer)??interval)+Math.max(0,dt);
+  const refresh=force || interval<=0 || renderer.shadowMap.needsUpdate || elapsed+1e-6>=interval;
+  shadowClocks.set(renderer,refresh?(interval>0?elapsed%interval:0):elapsed);
+  renderer.shadowMap.needsUpdate=refresh;
 }
 
 /**

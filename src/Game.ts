@@ -4200,7 +4200,7 @@ export class Game {
   private render(realDt: number): void {
     this.motionResolution(realDt);
     this.lensFlare(realDt);
-    frameShadows(this.renderer);
+    frameShadows(this.renderer,realDt,this.preset==='low'||this.preset==='medium'?1/30:0,this.input.navigating||this.lighting.flash>.01||!this.playing);
     if (this.lapsePending) this.captureLapse();
     const focus = this.rig.camera.position.distanceTo(this.rig.target);
     this.post.render(realDt, focus, this.lighting.state.night);
