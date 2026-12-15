@@ -86,9 +86,7 @@ These are listed under "Known limitations" and "Ideas for phase 2" in the README
 
 - `main` is the released line and is the default branch.
 - `visual-polish` is a development line (it matches main on GitHub).
-- `backup/*`, `local-history` and `backup-before-sync-*` are older snapshots, kept for history. Don't merge them.
-- `backup/stash-2026-build31-wip` and `backup/stash-old-local-roundup` hold two old stashes, saved as branches.
-- `worktree-agent-*` branches hold small experiments made by agents: a healing centre and health system, boat spreading with visiting traders, and a humpback breach rework with sea stacks. Review them before merging anything.
+- On GitHub, `archive/*` branches hold older local snapshots, two old stashes and three agent experiments. They are history only, so don't merge them. The agent experiments are a healing centre and health system (`archive/worktree-agent-a11848bb…`), boat spreading with visiting traders (`…a539b20c…`), and a humpback breach rework with sea stacks (`…a77a858f…`). Review them before reusing anything.
 - **Not in Git:**
   - `output/` holds Xcode archives and DerivedData. It's several GB and can be rebuilt.
   - `art/*.glb` holds the artist's source character files, about 108 MB. They are needed only to re-run `npm run islander:prepare`. This repository is public, so keep them in private storage (or a private repository) rather than here.
