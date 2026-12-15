@@ -1,3 +1,4 @@
+import { angleDelta, dampFactor, eyeOpen, springPose } from './SkeletalMotion';
 import * as THREE from 'three';
 import type { Where } from '../ui/where';
 import { View } from '../render/View';
@@ -83,6 +84,10 @@ interface Monkey {
   /** Current joint pose, the pose captured at the last state change, and the blend between them. */
   pose: Float32Array;
   snap: Float32Array;
+  velocity: Float32Array;
+  brach: number;
+  py: number;
+  turnLean: number;
   blend: number;
   last: MState | '';
   /** Smoothed facing, ground gait cycle and last drawn position (for stride-locked steps). */
@@ -133,6 +138,9 @@ const LL = 20, LLZ = 21, KL = 22, ANL = 23, LR = 24, LRZ = 25, KR = 26, ANR = 27
 const TP = 28, TY = 29, TC = 30, TCY = 31, TT = 32, TW = 33;
 const NP = 34;
 const _tgt = new Float32Array(NP);
+const _blend = new Float32Array(NP);
+const JOINT_RATES = Float32Array.from({length:NP}, (_,i)=>i<6?18:i<12?16:i<28?27:11);
+const SPINE = .035;
 const _ik = [0, 0];
 
 /** Two-bone IK in the sagittal plane (0 = hanging down, + swings back); sign +1 elbow back, -1 knee forward. */
@@ -237,8 +245,10 @@ export class Monkeys {
     // Jointed: pot-bellied pelvis + chest (waist joint), long upper arm / forearm / hooked hand,
     // thigh / shin / foot, and a prehensile tail of TAIL_N tapering pieces ending in a bare grip pad.
     mk('pelvis', pelvisGeometry(), n);
-    mk('chest', chestGeometry(), n);
+    mk('abdomen', abdomenGeometry(), n);
+    mk('chest', chestGeometry().translate(0, -SPINE, 0), n);
     mk('head', headGeometry(), n);
+    mk('eyes', eyesGeometry(), n);
     mk('uarm', models.monkeySeg(ARM[0], 0.013, 0.01), n * 2);
     mk('farm', models.monkeySeg(ARM[1], 0.0105, 0.008, models.MONKEY.black), n * 2);
     mk('hand', models.monkeyHand(HAND), n * 2);
@@ -295,12 +305,13 @@ export class Monkeys {
           heading: this.rng.range(0, TAU), state: 'sit', timer: this.rng.range(1, 6), from: new THREE.Vector3(), to: new THREE.Vector3(),
           toTree: tree, toA: 0, toRf: 0, toHf: 0, t: 0, dur: 1, phase: this.rng.range(0, 10), look: 0,
           scale: k === size - 1 && size > 2 && this.rng.chance(0.6) ? 0.65 : this.rng.range(0.92, 1.08), lod: 0,
-          pose: new Float32Array(NP), snap: new Float32Array(NP), blend: 1, last: '', dyaw: 0, gait: 0, px: 0, pz: 0, hangVar: 0,
+          pose: new Float32Array(NP), snap: new Float32Array(NP), velocity: new Float32Array(NP), brach: 0, py: 0, turnLean: 0, blend: 1, last: '', dyaw: 0, gait: 0, px: 0, pz: 0, hangVar: 0,
         };
         this.spot(tree, m.a, m.rf, m.hf, _p);
         m.x = _p.x;
         m.y = _p.y;
         m.z = _p.z;
+        m.px = m.x; m.py = m.y; m.pz = m.z;
         this.list.push(m);
       }
     }
@@ -737,7 +748,7 @@ export class Monkeys {
     this.shadows.begin();
     for (const m of this.list) {
       if (m.dead) continue;
-      if (!View.sees(m.x, m.y, m.z, 0.5)) continue;
+      if (!View.sees(m.x, m.y, m.z, 0.5)) { m.last=''; continue; }
       const s = m.scale;
       // A soft shadow below while on (or just off) the ground; none up in the trees.
       const gy = this.world.groundY(m.x, m.z);
@@ -745,7 +756,9 @@ export class Monkeys {
       const t = this.time + m.phase;
       // Ground strides are locked to the distance actually covered.
       const moved = Math.hypot(m.x - m.px, m.z - m.pz);
+      if (m.state === 'walk' && moved < 1) m.brach = (m.brach + Math.hypot(moved, m.y-m.py)/(BR_STEP*2*s)) % 1;
       m.px = m.x;
+      m.py = m.y;
       m.pz = m.z;
       if (moved < 1) m.gait = (m.gait + moved / (RUN_STRIDE * s)) % 1;
       if (m.state === 'hang' && m.last !== 'hang') m.hangVar = hash(m.id, Math.floor(this.time * 7)) < 0.4 ? 1 : 0;
@@ -754,6 +767,7 @@ export class Monkeys {
       if (m.last === '') {
         o.set(_tgt);
         m.snap.set(_tgt);
+        m.velocity.fill(0);
         m.blend = 1;
         m.last = m.state;
         m.dyaw = m.heading;
@@ -765,22 +779,35 @@ export class Monkeys {
       }
       m.blend = Math.min(1, m.blend + dt / BLEND_T);
       const k = smooth(0, 1, m.blend);
-      for (let i = 0; i < NP; i++) o[i] = m.snap[i] + (_tgt[i] - m.snap[i]) * k;
+      for (let i = 0; i < NP; i++) {
+        const delta = i>=PITCH && i<=TT ? angleDelta(_tgt[i],m.snap[i]) : _tgt[i]-m.snap[i];
+        _blend[i] = m.snap[i] + delta*k;
+      }
+      springPose(o,m.velocity,_blend,JOINT_RATES,dt,PITCH,TT+1);
       let dh = m.heading - m.dyaw;
       while (dh > Math.PI) dh -= TAU;
       while (dh < -Math.PI) dh += TAU;
-      m.dyaw += dh * Math.min(1, dt * 10);
+      m.dyaw += dh * dampFactor(dt,10);
+      m.turnLean += (Math.max(-.22,Math.min(.22,dh*.4))-m.turnLean)*dampFactor(dt,5);
       const yaw = m.dyaw + o[YAW];
       const cy = Math.cos(yaw), sy = Math.sin(yaw);
-      local(_b, m.x + (o[OX] * cy + o[OZ] * sy) * s, m.y + o[OY] * s, m.z + (-o[OX] * sy + o[OZ] * cy) * s, o[PITCH], yaw, o[ROLL], s);
+      local(_b, m.x + (o[OX] * cy + o[OZ] * sy) * s, m.y + o[OY] * s, m.z + (-o[OX] * sy + o[OZ] * cy) * s, o[PITCH], yaw, o[ROLL] + m.turnLean*.4, s);
       this.put(P.pelvis, _b);
-      _C.multiplyMatrices(_b, local(_T, 0, WAIST, 0, o[WX], o[WY], o[WZ]));
+      _C.multiplyMatrices(_b, local(_T, 0, WAIST, 0, o[WX]*.4, o[WY]*.4, o[WZ]*.4));
+      this.put(P.abdomen,_C);
+      _C.multiply(local(_T,0,SPINE,0,o[WX]*.6,o[WY]*.6,o[WZ]*.6));
       this.put(P.chest, _C);
-      this.put(P.head, _J.multiplyMatrices(_C, local(_T, 0, 0.1, 0.008, o[HX] - o[WX], o[HY] - o[WY], o[HZ])));
+      _J.multiplyMatrices(_C, local(_T, 0, .1-SPINE, .008, o[HX]-o[WX], o[HY]-o[WY], o[HZ]-o[WZ]*.65));
+      this.put(P.head,_J);
+      if (View.dist2(m.x,m.y,m.z)<48*48) {
+        _J.multiply(local(_T,0,.041,0,0,0,0));
+        _J.multiply(_T.makeScale(1,eyeOpen(t,m.id),1));
+        this.put(P.eyes,_J);
+      }
       // Arms: shoulder → elbow → wrist (angles relative to the pelvis, so the waist is taken back out).
       for (let side = 1; side >= -1; side -= 2) {
         const l = side > 0;
-        _J.multiplyMatrices(_C, local(_T, side * SH_X, SHOULDER, 0, o[l ? AL : AR] - o[WX], 0, side * o[l ? ALZ : ARZ]));
+        _J.multiplyMatrices(_C, local(_T, side * SH_X, SHOULDER-SPINE, 0, o[l ? AL : AR] - o[WX], 0, side * o[l ? ALZ : ARZ]));
         this.put(P.uarm, _J);
         _J.multiply(local(_T, 0, -ARM[0], 0, o[l ? EL : ER], 0, 0));
         this.put(P.farm, _J);
@@ -799,7 +826,7 @@ export class Monkeys {
       this.put(P.tail, _J);
       for (let i = 1; i < TAIL_N; i++) {
         const wave = o[TW] * Math.sin(t * 2.2 - i * 0.7);
-        _J.multiply(local(_T, 0, 0, -TAIL_SEG, o[TC] + (i >= TAIL_N - 3 ? o[TT] : 0) + wave * 0.3, o[TCY] + wave, 0, TAIL_TAPER));
+        _J.multiply(local(_T, 0, 0, -TAIL_SEG, o[TC] + (i >= TAIL_N - 3 ? o[TT] : 0) + wave * 0.3, o[TCY] + wave + m.turnLean*(i/TAIL_N), 0, TAIL_TAPER));
         this.put(i === TAIL_N - 1 ? P.tailtip : P.tail, _J);
       }
       // Stolen food clutched to the chest.
@@ -818,7 +845,7 @@ export class Monkeys {
     const p = o[PITCH], c = Math.cos(p), sn = Math.sin(p);
     const y = ty - o[OY], z = tz - o[OZ];
     const wx = o[WX];
-    ik2(WAIST + SHOULDER * Math.cos(wx), SHOULDER * Math.sin(wx), y * c + z * sn, -y * sn + z * c, ARM[0], ARM[1], 1);
+    ik2(WAIST + SPINE*Math.cos(wx*.4) + (SHOULDER-SPINE)*Math.cos(wx), SPINE*Math.sin(wx*.4) + (SHOULDER-SPINE)*Math.sin(wx), y * c + z * sn, -y * sn + z * c, ARM[0], ARM[1], 1);
     const l = side > 0;
     o[l ? AL : AR] = _ik[0];
     o[l ? EL : ER] = _ik[1] - _ik[0];
@@ -867,35 +894,41 @@ export class Monkeys {
         this.sitIdle(m, t, o);
         break;
       case 'walk': {
-        // Brachiating: hanging under the branch, swinging hand over hand, tail hooked up behind.
-        const dist = Math.hypot(m.x - m.from.x, m.y - m.from.y, m.z - m.from.z) / s;
-        const kk = Math.round(dist / BR_STEP), off = dist - kk * BR_STEP;
-        const side = kk % 2 === 0 ? 1 : -1;
-        const u = off / BR_STEP + 0.5, e = (1 - Math.cos(Math.PI * u)) / 2;
-        const shY = -0.03 - Math.sqrt(Math.max(0, BR_REACH * BR_REACH - off * off));
-        const p = (-0.8 * off) / BR_REACH;
-        o[PITCH] = p;
-        o[WX] = 0;
-        o[OY] = shY - (WAIST + SHOULDER) * Math.cos(p);
-        o[OZ] = -(WAIST + SHOULDER) * Math.sin(p);
-        o[ROLL] = side * 0.1;
-        o[WY] = side * 0.12;
-        o[ALZ] = o[ARZ] = 0.1;
-        this.armTo(o, side, -0.03, -off, Math.PI);
-        this.armTo(o, -side, -0.03 - 0.07 * Math.sin(Math.PI * u), -off + BR_STEP * (2 * e - 1), Math.PI + 0.4 * Math.sin(Math.PI * u));
-        const sw = Math.sin(Math.PI * u);
-        o[LL] = -0.25 - 0.6 * p + side * 0.12 * sw;
-        o[LR] = -0.25 - 0.6 * p - side * 0.12 * sw;
-        o[KL] = o[KR] = 0.45 + 0.35 * sw;
-        o[ANL] = o[ANR] = -0.5;
-        o[LLZ] = o[LRZ] = 0.2;
-        o[HX] = -0.3 + p * 0.5;
+        // Continuous alternating grips. Both hands share the branch briefly
+        // during each transfer, with the free wrist reaching ahead of the body.
+        const phase = m.brach, swing = Math.sin(phase*TAU);
+        o[PITCH] = swing*.34;
+        o[WX] = -.04 + Math.sin(phase*TAU-.4)*.075;
+        o[WY] = swing*.13;
+        o[OY] = -.285 + Math.cos(phase*TAU*2)*.013;
+        o[OZ] = -.15*Math.sin(o[PITCH]);
+        o[ROLL] = swing*.085;
+        o[ALZ] = o[ARZ] = .1;
+        for (let side=1;side>=-1;side-=2) {
+          const ph = (phase+(side>0?0:.5))%1, duty=.58;
+          let z:number,y=-.03,hand=Math.PI;
+          if (ph<duty) z=BR_STEP*(.5-ph/duty);
+          else {
+            const u=(ph-duty)/(1-duty), lift=Math.sin(Math.PI*u);
+            z=BR_STEP*(u-Math.sin(TAU*u)/TAU-.5);
+            y-=.065*lift;
+            hand+=.35*lift;
+          }
+          this.armTo(o,side,y,z,hand);
+        }
+        o[LL] = -.3 - o[PITCH]*.55 + Math.sin(phase*TAU-.5)*.16;
+        o[LR] = -.3 - o[PITCH]*.55 - Math.sin(phase*TAU-.5)*.16;
+        o[KL] = .55 + Math.sin(phase*TAU-.8)*.16;
+        o[KR] = .55 - Math.sin(phase*TAU-.8)*.16;
+        o[ANL] = o[ANR] = -.5;
+        o[LLZ] = o[LRZ] = .2;
+        o[HX] = -.28 + o[PITCH]*.35;
         o[HY] = 0;
-        o[TP] = 1.2 - p;
-        o[TY] = 0;
-        o[TC] = 0.12;
-        o[TT] = 0.45;
-        o[TW] = 0.08;
+        o[TP] = 1.2-o[PITCH];
+        o[TY] = -.1*swing;
+        o[TC] = .12;
+        o[TT] = .45;
+        o[TW] = .08;
         break;
       }
       case 'climb': {
@@ -1215,7 +1248,7 @@ function lootGeometry(): THREE.BufferGeometry {
 const GOLD = new THREE.Color(0x96592c), BACK = new THREE.Color(0x5e3018), CREAM = new THREE.Color(0xcfa66c);
 const CAP = new THREE.Color(0x1d1714), FACE = 0x3b2b25, PALE = 0xd8b48e, IRIS = 0x5a3218, DARK = 0x120d0b;
 const C = (c: number) => ({ color: c });
-const ball = (r: number) => P.uvSphere(r, 18, 12);
+const ball = (r: number) => P.uvSphere(r, 12, 8);
 const ss = (e0: number, e1: number, x: number) => {
   const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1);
   return t * t * (3 - 2 * t);
@@ -1233,18 +1266,24 @@ const grain = (p: THREE.Vector3) => 0.93 + 0.07 * Math.sin(p.x * 410 + p.y * 170
 /** Hips and the spider monkey's round pot belly; the waist joint is at y = WAIST. */
 function pelvisGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.add(new THREE.CapsuleGeometry(0.043, 0.035, 8, 18), coat(0.09), M.t(0, 0.045, 0));
+  b.add(new THREE.CapsuleGeometry(0.043, 0.035, 5, 12), coat(0.09), M.t(0, 0.045, 0));
   b.add(ball(0.047), coat(0.09), M.t(0, 0.03, -0.006, 0, 0, 0, 1.1, 0.72, 1));
   b.add(ball(0.044), coat(0.09), M.t(0, 0.055, 0.014, 0, 0, 0, 0.92, 1.02, 0.95));
   return b.build();
 }
 
 /** Narrow chest under broad, long-armed shoulders, with a short neck to the head joint. */
+function abdomenGeometry(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  b.add(ball(.04),coat(.04),M.t(0,.018,0,0,0,0,1,.8,.9));
+  return b.build();
+}
+
 function chestGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.add(new THREE.CapsuleGeometry(0.04, 0.04, 8, 18), coat(0.055), M.t(0, 0.035, 0));
-  b.add(ball(0.048), coat(0.04), M.t(0, SHOULDER - 0.004, 0, 0, 0, 0, 1.22, 0.7, 0.85));
-  b.add(P.cyl(0.018, 0.024, 0.035, 16), coat(0.0), M.t(0, 0.09, 0.004));
+  b.add(new THREE.CapsuleGeometry(.037,.018,5,12),coat(.055),M.t(0,.051,0));
+  b.add(ball(.048),coat(.04),M.t(0,SHOULDER-.004,0,0,0,0,1.22,.7,.85));
+  b.add(P.cyl(.018,.024,.035,10),coat(0),M.t(0,.09,.004));
   return b.build();
 }
 
@@ -1264,9 +1303,6 @@ function headGeometry(): THREE.BufferGeometry {
   b.add(ball(0.009), C(DARK), M.t(0, 0.013, 0.055, 0, 0, 0, 1.15, 0.2, 0.4));
   for (const x of [-1, 1]) {
     b.add(ball(0.0108), C(PALE), M.t(x * 0.0128, 0.041, 0.042, 0, 0, 0, 1, 0.92, 0.45));
-    b.add(ball(0.0062), C(IRIS), M.t(x * 0.0128, 0.041, 0.0465, 0, 0, 0, 1, 1, 0.5));
-    b.add(ball(0.0034), C(DARK), M.t(x * 0.0128, 0.041, 0.0494, 0, 0, 0, 1, 1, 0.5));
-    b.add(ball(0.0013), C(0xfff4e4), M.t(x * 0.0128 + 0.002, 0.0432, 0.0508));
     b.add(ball(0.0026), C(DARK), M.t(x * 0.0042, 0.027, 0.059, 0, 0, 0, 1, 0.7, 0.6));
     b.add(ball(0.0105), C(0x4a3830), M.t(x * 0.038, 0.04, 0.002, 0, 0, 0, 0.32, 1, 0.82));
   }
@@ -1284,6 +1320,17 @@ function tailGeometry(tip: boolean): THREE.BufferGeometry {
     b.add(P.cyl(0.0094, 0.0055, len * 0.7, 14), fur, M.t(0, 0.012, -len * 1.2, Math.PI / 2 + 0.7, 0, 0));
     b.add(ball(0.0058), fur, M.t(0, 0.024, -len * 1.45));
     b.add(ball(0.5), C(0x3a2c26), M.t(0, -0.008, -len * 0.6, 0, 0, 0, 0.009, 0.005, len * 0.9));
+  }
+  return b.build();
+}
+
+/** Eye pair from a pivot at eye height, so closing lids never squashes the face. */
+function eyesGeometry(): THREE.BufferGeometry {
+  const b=new GeoBuilder();
+  for (const x of [-1,1]) {
+    b.add(P.uvSphere(.0062,8,6),C(IRIS),M.t(x*.0128,0,.0465,0,0,0,1,1,.5));
+    b.add(P.uvSphere(.0034,8,6),C(DARK),M.t(x*.0128,0,.0494,0,0,0,1,1,.5));
+    b.add(P.sphere(.0013,0),C(0xfff4e4),M.t(x*.0128+.002,.0022,.0508));
   }
   return b.build();
 }

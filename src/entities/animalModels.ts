@@ -686,11 +686,13 @@ export function footSegment(len: number, r: number, hoof: number, kind: 'split' 
 export const MONKEY = { gold: 0x96592c, black: 0x1d1714, palm: 0x2c2420 };
 
 /** One limb segment (upper arm, forearm, thigh or shin) hanging from its joint: a smooth taper. */
+const monkeyJoint = (radius: number) => P.uvSphere(radius,10,7);
+
 export function monkeySeg(len: number, r0: number, r1: number, color: number = MONKEY.gold): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.add(ball(r0 * 1.05), C(color), M.t(0, 0, 0));
-  b.add(P.cyl(r1, r0, len, 14), C(color), M.t(0, -len / 2, 0));
-  b.add(ball(r1), C(color), M.t(0, -len, 0));
+  b.add(monkeyJoint(r0 * 1.05), C(color), M.t(0, 0, 0));
+  b.add(P.cyl(r1, r0, len, 10), C(color), M.t(0, -len / 2, 0));
+  b.add(monkeyJoint(r1), C(color), M.t(0, -len, 0));
   return soft(b);
 }
 
@@ -701,9 +703,9 @@ export function monkeySeg(len: number, r0: number, r1: number, color: number = M
  */
 export function monkeyHand(len: number, foot = false): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.add(ball(0.0105), C(MONKEY.black), M.t(0, 0, 0));
-  b.add(ball(0.5), C(MONKEY.black), M.t(0, -len * 0.42, 0.002, 0, 0, 0, 0.021, len * 0.95, 0.011));
-  b.add(ball(0.5), C(MONKEY.palm), M.t(0, -len * 0.45, 0.006, 0, 0, 0, 0.016, len * 0.75, 0.006));
+  b.add(monkeyJoint(0.0105), C(MONKEY.black), M.t(0, 0, 0));
+  b.add(monkeyJoint(0.5), C(MONKEY.black), M.t(0, -len * 0.42, 0.002, 0, 0, 0, 0.021, len * 0.95, 0.011));
+  b.add(monkeyJoint(0.5), C(MONKEY.palm), M.t(0, -len * 0.45, 0.006, 0, 0, 0, 0.016, len * 0.75, 0.006));
   for (let k = 0; k < 4; k++) {
     const x = (k - 1.5) * 0.0052, l = len * (k === 1 || k === 2 ? 1 : 0.88);
     const pts = [
@@ -712,11 +714,11 @@ export function monkeyHand(len: number, foot = false): THREE.BufferGeometry {
       new THREE.Vector3(x * 1.15, -l * 1.38, 0.013),
       new THREE.Vector3(x * 1.15, -l * 1.46, 0.022),
     ];
-    b.add(outward(tube(pts, (t) => 0.0029 * (1 - t * 0.3), 8, 8)), C(MONKEY.black));
+    b.add(outward(tube(pts, (t) => 0.0029 * (1 - t * 0.3), 6, 6)), C(MONKEY.black));
   }
   if (foot) {
     const pts = [new THREE.Vector3(0.008, -len * 0.25, 0.004), new THREE.Vector3(0.015, -len * 0.45, 0.01), new THREE.Vector3(0.016, -len * 0.62, 0.018)];
-    b.add(outward(tube(pts, (t) => 0.0034 * (1 - t * 0.3), 8, 6)), C(MONKEY.black));
+    b.add(outward(tube(pts, (t) => 0.0034 * (1 - t * 0.3), 6, 5)), C(MONKEY.black));
   }
   return soft(b);
 }
