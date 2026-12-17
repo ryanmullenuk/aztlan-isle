@@ -141,6 +141,8 @@ export function hammerheadGeometry(): THREE.BufferGeometry {
     b.add(fin(v(s * 0.035, -0.05, -0.17), v(s * 0.03, -0.045, -0.22), v(s * 0.09, -0.11, -0.25), 0.006), { facet: true, color: GREY });
   }
   b.add(fin(v(0, -0.04, -0.27), v(0, -0.035, -0.32), v(0, -0.1, -0.34), 0.006), { facet: true, color: GREY });
+  // Close the notch at the tail stock even at maximum lateral flex.
+  b.add(P.sphere(1,1), {color:shade}, M.t(0,.012,-.46,0,0,0,.015,.024,.064));
   // The tail: a long upper lobe and a short lower one.
   b.add(fin(v(0, 0.012, -0.39), v(0, 0.02, -0.51), v(0, 0.27, -0.656), 0.009), { facet: true, color: finCol });
   b.add(fin(v(0, -0.004, -0.4), v(0, 0.018, -0.51), v(0, -0.138, -0.565), 0.008), { facet: true, color: finCol });
