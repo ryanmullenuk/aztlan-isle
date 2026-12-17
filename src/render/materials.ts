@@ -124,7 +124,9 @@ function patchTreeStyle(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMate
       .replace('#include <opaque_fragment>', `
         {
           if (uSurfaceDetail > 0.0) {
-            float dapple = texture2D(uLeafTile, vLeafUV).r - 0.5;
+            // The mip chain averages to 113/255. Subtract it to keep
+            // the same canopy brightness when the detail fades.
+            float dapple = texture2D(uLeafTile, vLeafUV).r - .444;
             // Cooler recesses and warm lit edges, filtered to a neutral tint at distance.
             outgoingLight *= 1.0 + vLeaf * uSurfaceDetail * dapple * vec3(1.59, 1.21, .84);
           }
