@@ -11,30 +11,12 @@ import { SEA_SURFACE, Water } from '../water/Water';
 import { Particles } from './Boats';
 import { poseWhale, sampleRise, sampleBreach, BREACH_IMPACT, riseSiteOk, RISE_T, RISE_REACH, WHALE_GIRTH, type WhaleDrive } from './WhaleMotion';
 import { createWhale, type WhaleRig } from './WhaleModel';
-import { CreatureAsset, CreatureRig, loadCreature } from './creatureAssets';
+
 
 // Water writes depth before the transparent foam. Keep contact marks just
 // above its plane so they remain visible at shallow photo angles.
 const FOAM_Y = SEA_SURFACE + 0.012;
 
-/** Dolphin rigs further than this from the camera pause (the instanced pod is all that's needed there). */
-const DOLPHIN_RIG_FAR2 = 130 * 130;
-
-/** Tint a dolphin rig's material toward the sea's blue-green with depth, as the instanced dolphins' shader does. */
-function underwaterTint(mat: THREE.Material): THREE.Material {
-  const base = mat.onBeforeCompile;
-  mat.onBeforeCompile = (shader, r) => {
-    base.call(mat, shader, r);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vWy;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\n  vWy = (modelMatrix * vec4(transformed, 1.0)).y;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vWy;')
-      .replace('#include <fog_fragment>', '{ float uwD = max(-vWy, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.035, 0.19, 0.26), (1.0 - exp(-uwD * 0.8)) * 0.55); }\n#include <fog_fragment>');
-  };
-  mat.customProgramCacheKey = () => 'dolphin-rig';
-  return mat;
-}
 import { Whitewater, whitewaterTexture } from './Whitewater';
 
 // ---------------- Surfacing to breathe ----------------
@@ -51,29 +33,36 @@ const SURF_Y = -0.3;
 // ---------------- Models (length 1 along +z, head at +z) ----------------
 
 /** Smooth bottlenose dolphin: dark cape, pale flank blaze, white belly, beak, swept dorsal fin, flippers and flukes. */
-function dolphinGeometry(): THREE.BufferGeometry {
-  const TOP = new THREE.Color(0x3f505e), CAPE = new THREE.Color(0x34424e), FLANK = new THREE.Color(0x8e9eab), BLAZE = new THREE.Color(0xb7c3cc), BELLY = new THREE.Color(0xeef2f4);
-  const k: [number, number][] = [[0, 0.012], [0.1, 0.028], [0.3, 0.072], [0.5, 0.1], [0.66, 0.099], [0.78, 0.086], [0.86, 0.064], [0.9, 0.034], [0.94, 0.022], [1, 0.011]];
-  const rad = (t: number) => {
-    for (let i = 0; i < k.length - 1; i++) if (t <= k[i + 1][0]) {
-      const f = (t - k[i][0]) / (k[i + 1][0] - k[i][0]);
-      return k[i][1] + (k[i + 1][1] - k[i][1]) * f * f * (3 - 2 * f);
-    }
-    return 0.011;
-  };
+export function dolphinGeometry(): THREE.BufferGeometry {
+  const TOP = new THREE.Color(0x516984), CAPE = new THREE.Color(0x344761);
+  const FLANK = new THREE.Color(0x94a4b5), BELLY = new THREE.Color(0xede4d4);
+  // The jaw continues below the forehead. Each station gives length, radius and centre height.
+  const profile = [
+    [0,.009,-.012], [.1,.029,-.013], [.3,.073,0], [.5,.106,.006],
+    [.65,.107,.006], [.775,.09,.004], [.825,.08,0], [.85,.069,-.004],
+    [.875,.053,-.013], [.9,.029,-.029], [.925,.023,-.032],
+    [.975,.019,-.034], [1,.005,-.034],
+  ];
+  function section(t: number) {
+    const i = profile.findIndex(([z]) => z >= t);
+    if (i <= 0) return profile[0];
+    const a = profile[i-1], b = profile[i], f = (t-a[0])/(b[0]-a[0]);
+    return [t, THREE.MathUtils.lerp(a[1],b[1],f), THREE.MathUtils.lerp(a[2],b[2],f)];
+  }
+
   const RINGS = 40, SEG = 18;
   const pos: number[] = [];
   const idx: number[] = [];
   for (let i = 0; i <= RINGS; i++) {
     const t = i / RINGS;
-    const r = rad(t);
+    const [, r, y] = section(t);
     const xs = t < 0.26 ? 0.55 + (t / 0.26) * 0.45 : 1;
     for (let j = 0; j < SEG; j++) {
       const an = (j / SEG) * Math.PI * 2;
       const sn = Math.sin(an);
       // Melon bulge above the beak.
       const melon = t > 0.8 && t < 0.9 && sn > 0 ? 1 + (1 - Math.abs(t - 0.85) / 0.05) * 0.12 * sn : 1;
-      pos.push(Math.cos(an) * r * xs, sn * r * (sn < 0 ? 0.88 : 0.97) * melon, t - 0.5);
+      pos.push(Math.cos(an) * r * xs, y + sn * r * (sn < 0 ? 0.88 : 0.97) * melon, t - 0.5);
     }
   }
   for (let i = 0; i < RINGS; i++) for (let j = 0; j < SEG; j++) {
@@ -81,9 +70,9 @@ function dolphinGeometry(): THREE.BufferGeometry {
     idx.push(p, q, u, q, v, u);
   }
   const tail = pos.length / 3;
-  pos.push(0, 0, -0.5);
+  pos.push(0, section(0)[2], -0.5);
   const nose = tail + 1;
-  pos.push(0, 0, 0.5);
+  pos.push(0, section(1)[2], 0.5);
   for (let j = 0; j < SEG; j++) {
     idx.push(tail, (j + 1) % SEG, j);
     idx.push(nose, RINGS * SEG + j, RINGS * SEG + ((j + 1) % SEG));
@@ -94,56 +83,74 @@ function dolphinGeometry(): THREE.BufferGeometry {
   shell.computeVertexNormals();
   const colorAt = (p: THREE.Vector3) => {
     const t = p.z + 0.5;
-    const sn = p.y / (Math.hypot(p.x, p.y) || 1);
-    const c = TOP.clone().lerp(FLANK, THREE.MathUtils.smoothstep(sn, 0.45, -0.1));
-    if (sn > 0.25 && t > 0.35 && t < 0.82) c.lerp(CAPE, 0.6);
-    // Pale blaze sweeping from the eye back along the flank.
-    const blaze = Math.abs(sn - (0.05 - (0.8 - t) * 0.35));
-    if (t > 0.3 && t < 0.8 && blaze < 0.12) c.lerp(BLAZE, 0.6 * (1 - blaze / 0.12));
-    if (sn < -0.3 && t > 0.2) c.lerp(BELLY, THREE.MathUtils.smoothstep(-sn, 0.3, 0.55));
-    return c;
+    const [,r,y] = section(t);
+    const sn = (p.y-y)/r;
+    const edge = .08 - .4 * Math.sin(t * Math.PI) + .045 * Math.sin(t*57);
+    const c = TOP.clone().lerp(CAPE, THREE.MathUtils.smoothstep(sn, .05, .66));
+    c.lerp(FLANK, 1-THREE.MathUtils.smoothstep(sn, edge-.23, edge+.22));
+    return c.lerp(BELLY, THREE.MathUtils.smoothstep(-sn, t>.87 ? .03 : .42, t>.87 ? .24 : .68));
   };
   const bld = new GeoBuilder();
-  bld.add(shell, { color: (p) => colorAt(p) });
-  // Swept-back dorsal fin.
-  const fin = new THREE.Shape();
-  fin.moveTo(0.03, 0);
-  fin.quadraticCurveTo(0.0, 0.07, -0.07, 0.12);
-  fin.quadraticCurveTo(-0.05, 0.05, -0.08, 0);
-  fin.lineTo(0.03, 0);
-  const fg = new THREE.ExtrudeGeometry(fin, { depth: 0.014, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 1, curveSegments: 6 });
-  fg.rotateY(Math.PI / 2);
-  fg.translate(0.007, rad(0.52) * 0.9, 0.02);
-  bld.add(fg, { color: CAPE });
-  // Flippers and flukes.
-  const flip = new THREE.Shape();
-  flip.moveTo(0, 0.02);
-  flip.quadraticCurveTo(0.08, 0.0, 0.12, -0.05);
-  flip.quadraticCurveTo(0.05, -0.03, 0, -0.02);
-  const pg = new THREE.ExtrudeGeometry(flip, { depth: 0.008, bevelEnabled: false, curveSegments: 5 });
-  pg.rotateX(Math.PI / 2);
-  for (const side of [-1, 1]) {
-    const g = pg.clone();
-    if (side < 0) g.scale(-1, 1, 1);
-    g.rotateZ(side * -0.5);
-    g.translate(side * rad(0.72) * 0.75, -rad(0.72) * 0.45, 0.22);
-    bld.add(g, { color: TOP });
+  bld.add(shell, { color: colorAt });
+  // Tapered foil with a bowed leading edge. Rotate the entire section on the
+  // opposite side so the two flippers share the same outward winding.
+  function foil(span:number, chord:number, sweep:number, thickness:number) {
+    const g = new THREE.SphereGeometry(1, 16, 10);
+    const p = g.getAttribute('position');
+    for (let i=0; i<p.count; i++) {
+      const u = (p.getX(i)+1)*.5;
+      p.setXYZ(i, u*span, p.getY(i)*thickness*(1-.65*u),
+        p.getZ(i)*chord*(1-.67*u) - sweep*u*u);
+    }
+    g.computeVertexNormals();
+    return g;
   }
-  const fluke = new THREE.Shape();
-  fluke.moveTo(0, 0.01);
-  fluke.quadraticCurveTo(0.1, -0.01, 0.15, -0.07);
-  fluke.quadraticCurveTo(0.07, -0.05, 0, -0.03);
-  const kg = new THREE.ExtrudeGeometry(fluke, { depth: 0.01, bevelEnabled: false, curveSegments: 6 });
-  kg.rotateX(Math.PI / 2);
-  for (const side of [-1, 1]) {
-    const g = kg.clone();
-    if (side < 0) g.scale(-1, 1, 1);
-    g.translate(0, 0, -0.49);
-    bld.add(g, { color: TOP });
+  bld.add(foil(.157,.133,.095,.022).rotateZ(Math.PI/2), { color: CAPE }, M.t(0,.061,-.01));
+  for (const side of [-1,1]) {
+    const turn = side < 0 ? Math.PI : 0;
+    bld.add(foil(.174,.061,.112,.016).rotateZ(turn - side*.44), {color:TOP}, M.t(side*.064,-.041,.201));
+    bld.add(foil(.179,.082,.076,.014).rotateZ(turn), {color:TOP}, M.t(side*-.008,-.012,-.49));
+    bld.add(P.sphere(.012,1), {color:CAPE}, M.t(side*.077,.002,.325,0,0,0,.48,1,1.35));
+    bld.add(P.sphere(.008,1), {color:0x10121c}, M.t(side*.081,.002,.327));
+    bld.add(P.sphere(.002,0), {color:0xeaf6ff}, M.t(side*.088,.005,.329));
+    // Follow the jaw back to the upturned corner below the eye.
+    const lip = [];
+    for(let i=0;i<=12;i++){
+      const t=.85+i*.0125, [,r,y]=section(t);
+      const dy = -.014 * Math.max(0,1-i/4);
+      lip.push(new THREE.Vector3(side*Math.sqrt(r*r-dy*dy), y+dy, t-.5));
+    }
+    bld.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lip),12,.0018,5),{color:0x302735});
   }
-  // Eyes.
-  for (const x of [-1, 1]) bld.add(P.sphere(0.008, 1), { color: 0x0a0c0e }, M.t(x * rad(0.84) * 0.93, 0.008, 0.34));
+  bld.add(P.sphere(1,1), {color:0x243245}, M.t(0,.094,.277,0,0,0,.014,.003,.006));
   return bld.build();
+}
+
+export function dolphinMaterial(): THREE.MeshStandardMaterial {
+  const dmat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0 }), 0.3);
+  const dBase = dmat.onBeforeCompile;
+  dmat.onBeforeCompile = (shader, r) => {
+    dBase.call(dmat, shader, r);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 iBend; varying float vWy;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          // Flexible body: tail strokes (x = phase, y = amplitude) and a leap arch (z).
+          float zz = transformed.z;
+          float wgt = 1.0 - smoothstep(-0.55, 0.3, zz);
+          transformed.y += iBend.y * (wgt * wgt + 0.06) * sin(iBend.x + zz * 5.1);
+          // Flukes trail the peduncle on reversal. The pectorals trim independently.
+          float tip = smoothstep(.08, .18, abs(position.x));
+          transformed.y += tip * iBend.y * .19 * cos(iBend.x + zz * 5.1);
+          transformed.y -= iBend.z * (zz * zz * 4.0 - 0.33);
+        }`)
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vWy = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vWy;')
+      .replace('#include <fog_fragment>', '{ float uwD = max(-vWy, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.035, 0.19, 0.26), (1.0 - exp(-uwD * 0.8)) * 0.55); }\n#include <fog_fragment>');
+  };
+  dmat.customProgramCacheKey = () => 'dolphin';
+  return dmat;
 }
 
 /** Tint a material toward deep sea-water colour the further below the surface it is (light absorption). */
@@ -327,9 +334,6 @@ export class Marine {
   get dolphinSubjects(): readonly Dolphin[] { return this.dolphins; }
   private dolphinMesh: THREE.InstancedMesh;
   private dolphinBend: THREE.InstancedBufferAttribute;
-  /** The artist's dolphin once loaded: then each dolphin near the camera is a skinned rig (the instanced dolphins stand in until then, and in tests). */
-  private dolphinModel: CreatureAsset | null = null;
-  private dolphinRigs: (CreatureRig | undefined)[] = [];
   private spray = new Particles(3200, 0xf2fcff);
   /** Heaving clumps of white water, and soft drifting mist (textured sprites). */
   private white: Whitewater;
@@ -414,33 +418,13 @@ export class Marine {
     this.dolphinBend = new THREE.InstancedBufferAttribute(new Float32Array(total * 3), 3);
     this.dolphinBend.setUsage(THREE.DynamicDrawUsage);
     dgeo.setAttribute('iBend', this.dolphinBend);
-    const dmat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0 }), 0.3);
-    const dBase = dmat.onBeforeCompile;
-    dmat.onBeforeCompile = (shader, r) => {
-      dBase.call(dmat, shader, r);
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 iBend; varying float vWy;')
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-          {
-            // Flexible body: tail strokes (x = phase, y = amplitude) and a leap arch (z).
-            float zz = transformed.z;
-            float wgt = smoothstep(0.3, -0.55, zz);
-            transformed.y += iBend.y * (wgt * wgt + 0.06) * sin(iBend.x - zz * 6.0);
-            transformed.y -= iBend.z * (zz * zz * 4.0 - 0.33);
-          }`)
-        .replace('#include <project_vertex>', '#include <project_vertex>\n  vWy = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vWy;')
-        .replace('#include <fog_fragment>', '{ float uwD = max(-vWy, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.035, 0.19, 0.26), (1.0 - exp(-uwD * 0.8)) * 0.55); }\n#include <fog_fragment>');
-    };
-    dmat.customProgramCacheKey = () => 'dolphin';
+    const dmat = dolphinMaterial();
     this.dolphinMesh = new THREE.InstancedMesh(dgeo, dmat, total);
     this.dolphinMesh.frustumCulled = false;
     this.dolphinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.dolphinMesh.count = 0;
     this.group.add(this.dolphinMesh);
-    // No models where there's no page to load them into (tests): the stand-in stays.
-    if (typeof document !== 'undefined') try { loadCreature('dolphin').then((a) => (this.dolphinModel = a)).catch(() => undefined); } catch { /* stand-in stays */ }
+
     // Each pod swims a loop that lies entirely in deep water (checked all the way round).
     const loops: { cx: number; cz: number; r: number }[] = [];
     for (let k = 0; k < 3000 && loops.length < MARINE.pods; k++) {
@@ -1461,7 +1445,8 @@ export class Marine {
     for (const pod of this.pods) pod.phase += dt * cycle;
     const bend = this.dolphinBend.array as Float32Array;
     const turnedPods = new Set<Pod>();
-    this.dolphins.forEach((d, i) => {
+    let visible = 0;
+    this.dolphins.forEach((d) => {
       const pod = this.pods[d.pod];
       // Travel direction is the tangent of the pod's loop; the pod swims in a loose echelon.
       const yaw = Math.atan2(-Math.sin(pod.a) * pod.dir, Math.cos(pod.a) * pod.dir);
@@ -1519,48 +1504,23 @@ export class Marine {
       d.roll = up && d.spin ? u * Math.PI * 2 : Math.sin(pod.phase * 0.3 + d.lag * 9) * 0.15;
       d.yaw = yaw;
       // Strong tail strokes under water, a gentle flex and an arched back in the air.
-      d.stroke += dt * (up ? 4 : 13);
+      const pace = THREE.MathUtils.clamp(pod.speed / MARINE.dolphinSpeed, .7, 1.6);
+      d.stroke += dt * (up ? 4 : 9.2 * pace);
+      if (!View.sees(d.x, d.y, d.z, L) || View.dist2(d.x,d.y,d.z) > 130 * 130) return;
+      const i = visible++;
+      const arch = up ? Math.sin(u * Math.PI) : 0;
       bend[i * 3] = d.stroke;
-      bend[i * 3 + 1] = up ? 0.018 : 0.075;
-      bend[i * 3 + 2] = up ? Math.sin(u * Math.PI) * 0.05 : 0;
+      bend[i * 3 + 1] = (.065 + .015 * pace) * (1 - .78 * arch);
+      bend[i * 3 + 2] = arch * .065;
       e.set(-d.pitch, yaw, d.roll, 'YXZ');
       q.setFromEuler(e);
       p.set(d.x, d.y, d.z);
-      if (this.dolphinModel) {
-        // The artist's dolphin: Swim fast under water, its beat matched to the pod's speed; a slow
-        // Swim (just a flex of the tail) through the leap. Paused and hidden when off screen or far.
-        const shown = View.sees(d.x, d.y, d.z, L) && View.dist2(d.x, d.y, d.z) < DOLPHIN_RIG_FAR2;
-        let rig = this.dolphinRigs[i];
-        if (!shown) {
-          if (rig) rig.root.visible = false;
-          return;
-        }
-        rig ??= this.dolphinRigs[i] = this.dolphinRig(this.dolphinModel, L);
-        rig.root.visible = true;
-        rig.root.position.copy(p);
-        rig.root.quaternion.copy(q);
-        if (up) rig.play('Swim', 0.25, 0.4);
-        else rig.play('Swim fast', 0.25, THREE.MathUtils.clamp(pod.speed / MARINE.dolphinSpeed, 0.7, 1.6));
-        rig.update(dt);
-        return;
-      }
       s.setScalar(L);
       this.dolphinMesh.setMatrixAt(i, m.compose(p, q, s));
     });
     this.dolphinBend.needsUpdate = true;
-    // Only as many instances as there are dolphins (spare slots would sit frozen at the map centre);
-    // none once the rigs have taken over.
-    this.dolphinMesh.count = this.dolphinModel ? 0 : this.dolphins.length;
+    this.dolphinMesh.count = visible;
     this.dolphinMesh.instanceMatrix.needsUpdate = true;
-  }
-
-  /** A dolphin rig `L` long, centred on its middle like the instanced dolphin, with the depth tint. */
-  private dolphinRig(model: CreatureAsset, L: number): CreatureRig {
-    const rig = new CreatureRig(model, L, { material: underwaterTint });
-    const k = L / model.length, b = model.box;
-    rig.body.position.set(-(b.min.x + b.max.x) / 2 * k, -(b.min.y + b.max.y) / 2 * k, -(b.min.z + b.max.z) / 2 * k);
-    this.group.add(rig.root);
-    return rig;
   }
 
   /** Broken foam stays on the surface after the dolphin has disappeared below it. */
