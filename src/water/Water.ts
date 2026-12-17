@@ -918,9 +918,11 @@ const plungeFrag = /* glsl */ `
     float churn = vnoise(p * 5.0 + vec2(0.0, -t * 1.8)) * 0.6 + vnoise(p * 9.0 + vec2(t * 0.9, -t * 1.3)) * 0.4;
     float core = 1.0 - smoothstep(0.1, 0.62, r + (churn - 0.5) * 0.3);
     // Bubbles stretch downstream and tear apart at the edge of the spray.
-    vec2 wake = p * vec2(7.2,5.1) + churn * .65 - vec2(0.0, t * .68);
-    float lace = smoothstep(.038, .38, caustic(wake, t));
-    float froth = lace * smoothstep(.16,.56,churn) * (1.0 - smoothstep(.29,.83,r));
+    vec2 wake = p * vec2(12.8,10.1) + churn * 1.4 - vec2(0.0, t * .83);
+    float spray = vnoise(wake * 3.8 + t * .72);
+    float lace = smoothstep(.09, .39, caustic(wake, t) + .23 * (spray - .5));
+    float froth = (lace + .37 * smoothstep(.62,.86,spray))
+      * smoothstep(.11,.61,churn) * (1.0 - smoothstep(.29,.83,r));
     // Round bubbles drifting away from the churn.
     vec2 bq = (p + vec2(0.0, -t * 0.06)) * 14.0;
     vec2 bc = floor(bq);
@@ -990,7 +992,7 @@ const poolFrag = /* glsl */ `
     float shelf = vnoise(basin*2.65 + current);
     col = mix(col,mid,.38*depth*smoothstep(.28,.87,shelf));
     col *= .72 + current*.46;
-    col += vec3(.4,.93,.82) * line * mix(.61,.21,depth);
+    col += vec3(.4,.93,.82) * line * mix(.53,.16,depth) * (.37 + current);
     // Bright water line against the rim.
     float rim = 1.0 - smoothstep(0.02, 0.22, vIn);
     col = mix(col, vec3(0.85, 0.95, 0.9), rim * 0.35);
