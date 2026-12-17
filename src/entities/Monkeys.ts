@@ -1127,11 +1127,12 @@ export class Monkeys {
           o[WRR] = -0.3;
           o[ARZ] = -0.2;
         }
-        o[TP] = -0.45;
-        o[TY] = 0;
-        o[TC] = 0.05;
-        o[TT] = 0.5;
-        o[TW] = 0.12;
+        // Lift from the hips on push-off. The hook tightens a beat later.
+        o[TP] = -.55 + .12 * Math.sin(G-.4);
+        o[TY] = -.09 * Math.sin(G);
+        o[TC] = .22 + .035 * Math.cos(G-.8);
+        o[TT] = .61 + .09 * Math.sin(G-1.6);
+        o[TW] = .07;
         break;
       }
       case 'steal':
@@ -1323,17 +1324,17 @@ function lootGeometry(): THREE.BufferGeometry {
 /**
  * Geoffroy's spider monkey: a golden coat, redder along the back, cream chest and belly, a black
  * cap over the head and black forearms, shins, hands and feet; a dark face with pale eye rings
- * and muzzle. Smooth, rounded forms throughout.
+ * and muzzle. A swept crown and short ruff break up the rounded silhouette.
  */
-const GOLD = new THREE.Color(0x96592c), BACK = new THREE.Color(0x5e3018), CREAM = new THREE.Color(0xcfa66c);
-const CAP = new THREE.Color(0x1d1714), FACE = 0x3b2b25, PALE = 0xd8b48e, IRIS = 0x5a3218, DARK = 0x120d0b;
+const GOLD = new THREE.Color(0x904725), BACK = new THREE.Color(0xb86029), CREAM = new THREE.Color(0xe0b478);
+const CAP = new THREE.Color(0x30201b), FACE = 0x362623, PALE = 0xac8367, IRIS = 0x965224, DARK = 0x120d0b;
 const C = (c: number) => ({ color: c });
 const ball = (r: number) => P.uvSphere(r, 12, 8);
 const ss = (e0: number, e1: number, x: number) => {
   const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1);
   return t * t * (3 - 2 * t);
 };
-/** Coat: gold on the flanks, deep russet down the back, cream on the front below `creamTop`. */
+/** Coat: russet on the flanks, copper down the back, cream on the front below `creamTop`. */
 const coat = (creamTop: number) => ({
   color: (p: THREE.Vector3, n: THREE.Vector3) => GOLD.clone()
     .lerp(BACK, ss(0.15, 0.7, -n.z) * 0.85)
@@ -1376,15 +1377,25 @@ function headGeometry(): THREE.BufferGeometry {
   const head = { color: (_p: THREE.Vector3, n: THREE.Vector3) => GOLD.clone().lerp(CAP, Math.max(ss(-0.1, 0.35, n.y), ss(0.1, 0.5, -n.z))) };
   b.add(ball(0.04), head, M.t(0, 0.042, -0.004, 0, 0, 0, 0.95, 1, 1));
   b.add(ball(0.025), C(CAP.getHex()), M.t(0, 0.068, -0.012, 0, 0, 0, 0.9, 0.62, 1));
+  // Swept crown and tapered cheek tufts, merged into the existing head draw.
+  for (let k=-2;k<=2;k++) {
+    b.add(P.cone(.009,.023,5),C(k%2 ? 0x53301d : 0x41271c),
+      M.t(k*.009,.078-.002*k*k,-.009,-.85,0,-k*.18));
+  }
+  for (const side of [-1,1]) for (let k=0;k<3;k++) {
+    b.add(P.cone(.009,.024,5),C([0xc69356,0x98542c,0x6e3821][k]),
+      M.t(side*(.022+k*.004),.019+k*.007,.02-k*.003,Math.PI+.45,0,side*.45));
+  }
   // Face: dark bare skin, a soft brow, pale eye rings and muzzle.
   b.add(ball(0.029), C(FACE), M.t(0, 0.035, 0.024, 0, 0, 0, 1, 1.05, 0.62));
   b.add(ball(0.022), C(DARK), M.t(0, 0.053, 0.038, 0, 0, 0, 1.25, 0.32, 0.5));
   b.add(ball(0.016), C(PALE), M.t(0, 0.021, 0.045, 0, 0, 0, 1.05, 0.82, 0.85));
   b.add(ball(0.009), C(DARK), M.t(0, 0.013, 0.055, 0, 0, 0, 1.15, 0.2, 0.4));
   for (const x of [-1, 1]) {
-    b.add(ball(0.0108), C(PALE), M.t(x * 0.0128, 0.041, 0.042, 0, 0, 0, 1, 0.92, 0.45));
+    b.add(ball(0.0108), C(0x805843), M.t(x * 0.0128, 0.041, 0.042, 0, 0, 0, 1, 0.92, 0.45));
     b.add(ball(0.0026), C(DARK), M.t(x * 0.0042, 0.027, 0.059, 0, 0, 0, 1, 0.7, 0.6));
-    b.add(ball(0.0105), C(0x4a3830), M.t(x * 0.038, 0.04, 0.002, 0, 0, 0, 0.32, 1, 0.82));
+    b.add(ball(.007), C(0x271b19), M.t(x*.042,.041,.004,0,-x*.36,0,.39,1,.75));
+    b.add(ball(0.013), C(0x73462f), M.t(x * 0.038, 0.04, 0.002, 0, 0, 0, 0.32, 1, 0.82));
   }
   return b.build();
 }
@@ -1408,9 +1419,9 @@ function tailGeometry(tip: boolean): THREE.BufferGeometry {
 function eyesGeometry(): THREE.BufferGeometry {
   const b=new GeoBuilder();
   for (const x of [-1,1]) {
-    b.add(P.uvSphere(.0062,8,6),C(IRIS),M.t(x*.0128,0,.0465,0,0,0,1,1,.5));
-    b.add(P.uvSphere(.0034,8,6),C(DARK),M.t(x*.0128,0,.0494,0,0,0,1,1,.5));
-    b.add(P.sphere(.0013,0),C(0xfff4e4),M.t(x*.0128+.002,.0022,.0508));
+    b.add(P.uvSphere(.0076,10,6),C(IRIS),M.t(x*.0128,0,.0465,0,0,0,1,1,.5));
+    b.add(P.uvSphere(.0049,10,6),C(DARK),M.t(x*.0128,0,.0494,0,0,0,1,1,.5));
+    b.add(P.sphere(.0013,0),C(0xfff4e4),M.t(x*.0128+.002,.0022,.0518));
   }
   return b.build();
 }
