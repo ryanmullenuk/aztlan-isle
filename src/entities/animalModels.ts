@@ -58,7 +58,7 @@ export const CHICKEN = {
 };
 
 /** Rounded chicken primitives keep interpolated normals through the shared instance batches. */
-const chickenSphere = (r: number, detail = 0) => P.uvSphere(r, detail ? 20 : 12, detail ? 14 : 8);
+const chickenSphere = (r: number, detail = 0) => P.uvSphere(r, detail ? 14 : 8, detail ? 10 : 6);
 function chickenForm(sections: AnimalSection[]): THREE.BufferGeometry {
   const ends: AnimalSection[] = [
     [sections[0][0] - .012, sections[0][1], .001, .001, .001],
@@ -68,11 +68,11 @@ function chickenForm(sections: AnimalSection[]): THREE.BufferGeometry {
   const shape = new THREE.CatmullRomCurve3(ends.map(s => new THREE.Vector3(s[0], s[1], s[2])));
   const radii = new THREE.CatmullRomCurve3(ends.map(s => new THREE.Vector3(s[0], s[3], s[4])));
   const rings: AnimalSection[] = [];
-  for (let k = 0; k <= 36; k++) {
-    const p = shape.getPoint(k / 36), r = radii.getPoint(k / 36);
+  for (let k = 0; k <= 24; k++) {
+    const p = shape.getPoint(k / 24), r = radii.getPoint(k / 24);
     rings.push([p.x, p.y, Math.max(.001, p.z), Math.max(.001, r.y), Math.max(.001, r.z)]);
   }
-  return animalForm(rings, 28, true);
+  return animalForm(rings, 18, true);
 }
 
 /**
@@ -81,7 +81,7 @@ function chickenForm(sections: AnimalSection[]): THREE.BufferGeometry {
  * curling by `curl` toward +z (and by `bend` toward +x, along and across the blade).
  */
 function feather(len: number, w: number, thick: number, curl = 0, bend = 0): THREE.BufferGeometry {
-  const g = new THREE.SphereGeometry(.5, 8, 12);
+  const g = new THREE.SphereGeometry(.5, 6, 8);
   const p = g.getAttribute('position') as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const u = p.getY(i) + .5, ring = Math.hypot(p.getX(i), p.getZ(i));
@@ -195,28 +195,16 @@ export function chickenBody(kind: 'hen' | 'speckled' | 'rooster'): THREE.BufferG
  */
 export function chickenFoldedWings(rooster: boolean): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  const z0 = 0.046, len = 0.1;
   for (const side of [-1, 1]) {
-    const dir = new THREE.Vector3(-side * 0.04, -0.2, -1).normalize();
-    const up = new THREE.Vector3(side * 0.18, 1, 0);
-    const x = new THREE.Vector3().crossVectors(dir, up).normalize();
-    const zz = new THREE.Vector3().crossVectors(x, dir).normalize();
-    const m = new THREE.Matrix4().makeBasis(x, dir, zz).setPosition(side * 0.053, 0.121, z0);
-    // Coverts in the coat colour, the flight feathers darkening toward the tip.
-    const shade: ColorFn = (p) => {
-      const u = THREE.MathUtils.clamp((z0 - p.z) / len, 0, 1);
-      const v = THREE.MathUtils.lerp(0.97, 0.66, smoothstep(0.45, 0.95, u));
-      return rooster ? COCK_FLANK.clone().multiplyScalar(v) : new THREE.Color(v, v, v);
-    };
-    b.add(feather(len, 0.056, 0.009, 0.004, -side * 0.012), { color: shade, mat: 2 }, m);
-    // Overlap short copper coverts above a darker row of folded flight feathers.
-    for (let k = 0; k < 5; k++) {
-      const u = k / 4;
-      const blade = feather(.065 - .014*u, .019, .005, .002);
-      const colour = rooster ? (k < 2 ? 0x21444a : k === 2 ? 0x396264 : 0xc25d2b) : 0xffffff;
-      const value = rooster ? 1 : .42 + .13*k;
-      b.add(blade, { color: new THREE.Color(colour).multiplyScalar(value), mat: rooster ? 0 : 2 },
-        M.t(side*(.059+.005*Math.sin(Math.PI*u)), .098+.038*u, .027-.012*u, -1.53-.4*u, 0, side*.08));
+    // Round the shoulder over the breast and tuck the primaries towards the tail.
+    b.add(chickenSphere(1,1), rooster ? C(0x273638) : coat(.65),
+      M.t(side*.055,.113,-.007,-.07,side*.18,0,.015,.03,.059));
+    for (let k=0; k<6; k++) {
+      const u = k/5;
+      const blade = feather(.087-.026*u,.020,.007,.001,-side*.008);
+      const colour = [0x9d5529,0x174044,0x265257,0x943c21,0xba5527,0xe58838][k];
+      b.add(blade, rooster ? C(colour) : coat(.43+.115*k),
+        M.t(side*(.062+.009*Math.sin(Math.PI*u)),.093+.046*u,.037-.014*u,-1.49-.3*u,side*.04,0));
     }
   }
   return b.build();
@@ -233,9 +221,9 @@ export function chickenNeck(): THREE.BufferGeometry {
   // Hackles: long pointed feathers from high on the neck lying down over the shoulders, longest behind.
   for (let k = 0; k < 12; k++) {
     const a = (k / 12) * Math.PI * 2, back = 0.5 - 0.5 * Math.cos(a);
-    const len = 0.022 + back * 0.034;
-    b.add(feather(len, 0.016, 0.004, 0), coat(k % 2 ? 0.92 : 1),
-      M.t(Math.sin(a) * 0.017, L * 0.78, Math.cos(a) * 0.017, Math.PI - 0.3 * Math.cos(a), 0, -0.3 * Math.sin(a), 1, 1, 1));
+    const len = 0.041 + back * 0.024;
+    b.add(feather(len, 0.019, 0.005, 0), coat(k % 2 ? .73 : 1.08),
+      M.t(Math.sin(a) * 0.017, L * 0.78, Math.cos(a) * 0.017, Math.PI - 0.41 * Math.cos(a), 0, -0.41 * Math.sin(a), 1, 1, 1));
   }
   return b.build();
 }
@@ -257,7 +245,7 @@ export function chickenHead(rooster: boolean): THREE.BufferGeometry {
     const t = k / (n - 1);
     const h = combH * (1 - Math.abs(t - 0.35) * 0.75) * s;
     const z = 0.01 * s + combL * (0.42 - t * 0.9);
-    b.add(chickenSphere(0.5, 0), C(RED), M.t(0, 0.034 * s + (rooster ? 0.007 : 0.002) + h * 0.5, z, -0.35 * (t - 0.3), 0, 0, 0.0058 * s, h, 0.0112 * s));
+    b.add(chickenSphere(0.5, 0), C(RED), M.t(0, 0.034 * s + (rooster ? 0.004 : 0.001) + h * 0.44, z, -.16 - .35*t, 0, 0, .0068*s, h, .014*s));
   }
   for (const x of [-1, 1]) {
     // Wattles hanging under the beak (long on the cockerel), and small earlobes behind the eyes.
