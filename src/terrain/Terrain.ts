@@ -817,7 +817,12 @@ export class Terrain {
               diffuseColor.rgb *= 1.0 + grassK * g * texK;
               // Sunlit blade tips lean warm, shaded ones cool.
               diffuseColor.rgb *= mix(vec3(1.0), g > 0.0 ? vec3(1.05, 1.03, 0.9) : vec3(0.95, 1.0, 1.02), grassK * abs(g) * 2.0 * texK);
-              diffuseColor.rgb *= 1.0 + sandK * ((dt.g - 0.5) * 0.24 + broad * 0.08) * texK;
+              // Warm mineral streaks follow patches of coarse sand. Keep
+              // paths and the near-white dry ridges free of heavy tint.
+              float drift = smoothstep(.32, .86, grain + broad * .38 + en * .22);
+              vec3 sediment = mix(vec3(1.03, .99, .94), vec3(1.0, .89, .75), drift);
+              sediment *= 1.0 + (dt.g - .5) * .47 + broad * .1;
+              diffuseColor.rgb *= mix(vec3(1.0), sediment, sandK * texK * (1.0 - wear));
               diffuseColor.rgb *= 1.0 + earthK * (dt.a - 0.5) * 0.3 * texK;
               // Terrace lips: a lighter grassy rim where flat ground drops away; contact shadows in
               // hollows and at the foot of every bank and cliff.

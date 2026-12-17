@@ -67,6 +67,19 @@ export function groundDetailTexture(size = 256, seed = 4242): THREE.DataTexture 
     sand[i] += rng.next() < 0.6 ? -rng.range(0.35, 0.6) : rng.range(0.3, 0.5);
   }
 
+  // Broken pieces of shell and their shaded lips. Bake them in the
+  // existing channel, keeping other materials' random sequences intact.
+  const shells = new RNG(seed ^ 735);
+  for (let i = 0; i < 105; i++) {
+    const x = Math.floor(shells.next() * N), y = Math.floor(shells.next() * N);
+    const dir = shells.next() < .5 ? -1 : 1;
+    for (let j = 0; j < 3; j++) {
+      const u = wrap(x + j * dir), v = wrap(y + (j === 2 ? 1 : 0));
+      sand[v * N + u] += .46;
+      sand[wrap(v + 1) * N + u] -= .39;
+    }
+  }
+
   // ---- Rock: Voronoi facets with a tilt each, dark seams at the edges. ----
   const rock = new Float32Array(px);
   const pts = Array.from({ length: 14 }, () => ({ x: rng.next() * N, y: rng.next() * N, gx: rng.range(-1, 1), gy: rng.range(-1, 1), b: rng.range(-0.25, 0.25) }));
