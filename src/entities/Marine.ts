@@ -100,12 +100,12 @@ export function dolphinGeometry(): THREE.BufferGeometry {
     for (let i=0; i<p.count; i++) {
       const u = (p.getX(i)+1)*.5;
       p.setXYZ(i, u*span, p.getY(i)*thickness*(1-.65*u),
-        p.getZ(i)*chord*(1-.67*u) - sweep*u*u);
+        p.getZ(i)*chord*(1-.67*u) - sweep*u*u*u);
     }
     g.computeVertexNormals();
     return g;
   }
-  bld.add(foil(.157,.133,.095,.022).rotateZ(Math.PI/2), { color: CAPE }, M.t(0,.061,-.01));
+  bld.add(foil(.157,.133,.128,.022).rotateZ(Math.PI/2), { color: CAPE }, M.t(0,.061,-.01));
   for (const side of [-1,1]) {
     const turn = side < 0 ? Math.PI : 0;
     bld.add(foil(.174,.061,.112,.016).rotateZ(turn - side*.44), {color:TOP}, M.t(side*.064,-.041,.201));
@@ -122,12 +122,12 @@ export function dolphinGeometry(): THREE.BufferGeometry {
     }
     bld.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lip),12,.0018,5),{color:0x302735});
   }
-  bld.add(P.sphere(1,1), {color:0x243245}, M.t(0,.094,.277,0,0,0,.014,.003,.006));
+  bld.add(P.sphere(1,1), {color:0x243245}, M.t(0,.090,.277,0,0,0,.012,.002,.005));
   return bld.build();
 }
 
 export function dolphinMaterial(): THREE.MeshStandardMaterial {
-  const dmat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0 }), 0.3);
+  const dmat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.49, metalness: 0 }), 0.21);
   const dBase = dmat.onBeforeCompile;
   dmat.onBeforeCompile = (shader, r) => {
     dBase.call(dmat, shader, r);
