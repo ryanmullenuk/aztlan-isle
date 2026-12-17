@@ -421,7 +421,7 @@ export class Terrain {
       const depth = -y;
       out.copy(C.seabed).lerp(C.seabedDeep, smoothstep(0.3, 3.5, depth));
       // Seagrass meadows and dark coral-rock patches scattered across the reef shelf.
-      const shelfK = smoothstep(0.25, 0.6, depth) * (1 - smoothstep(2.6, 4, depth));
+      const shelfK = smoothstep(0.18, 0.51, depth) * (1 - smoothstep(2.6, 4, depth));
       if (shelfK > 0) {
         const sg = this.noise.noise(x * 0.11 + 17, z * 0.11 - 9) * 0.7 + this.noise.noise(x * 0.37, z * 0.37) * 0.3;
         const rk = this.noise.noise(x * 0.23 - 40, z * 0.23 + 12) * 0.75 + this.noise.noise(x * 0.8 + 3, z * 0.8) * 0.25;
@@ -430,7 +430,7 @@ export class Terrain {
         // Reef rock under the seabed's big reef fields, so each reads as one area.
         out.lerp(C.reefRock, reefField(this.noise, x, z) * 0.45 * shelfK);
       }
-      out.multiplyScalar(0.95 + nz2 * 0.06);
+      out.multiplyScalar(0.91 + nz2 * 0.09 + nz1 * 0.07);
       return { grass: 0, flat: 0, sand: 0, rock: 0, forest: 0 };
     }
     // Bicubic samples with a slight noise warp: soft, organic boundaries between grass, jungle floor, sand and rock.
@@ -983,9 +983,9 @@ export class Terrain {
             // Light is absorbed with depth: the seabed fades to deep navy-teal, so deep water reads as
             // dark open ocean and seabed terraces vanish below a couple of metres.
             // Red light goes first, so sand turns turquoise in the shallows, then teal, then navy.
-            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.19, 0.9, 0.98), smoothstep(0.02, 0.58, depth));
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.125, 0.74, 0.84), smoothstep(0.015, 0.37, depth));
             float absorb = 1.0 - exp(-max(depth - 0.1, 0.0) * 0.8);
-            vec3 tint = mix(vec3(0.018, 0.58, 0.55), vec3(0.03, 0.15, 0.24), smoothstep(0.85, 3.45, depth));
+            vec3 tint = mix(vec3(0.014, 0.35, 0.31), vec3(0.03, 0.15, 0.24), smoothstep(0.85, 3.45, depth));
             diffuseColor.rgb = mix(diffuseColor.rgb, tint, absorb);
           }
         }`

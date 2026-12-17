@@ -357,7 +357,7 @@ const waterFrag = /* glsl */ `
       grad += pressure.yz * deep;
     }
     float spacing = 2.3 * (0.8 + 0.4 * vnoise(p * 0.09 + 5.5));
-    float shorePhase = sd * spacing + surfP - TAU * 0.18 + sin(sd * 0.7) * 0.28;
+    float shorePhase = (sd + 0.46 * (surfPatch - 0.5) + 0.32 * (vnoise(p * 0.74) - 0.5)) * spacing + surfP - TAU * 0.18 + sin(sd * 0.7) * 0.28;
     // Negative phase velocity moves crests down the distance field towards the local shore.
     float crestWidth = clamp(fw * spacing * 0.5, 0.24, 0.75);
     float crestBand = 1.0 - smoothstep(crestWidth, crestWidth * 2.2, abs(sin(shorePhase * 0.5))) * min(1.0, 0.3 / crestWidth);
@@ -471,6 +471,9 @@ const waterFrag = /* glsl */ `
       bs += texture2D(uHeight, clamp(uv + vec2(cos(ak + 0.5236), sin(ak + 0.5236)) * (5.5 / uWorld), 0.0, 1.0)).r;
     }
     float cdepth = max(level - mix(-7.0, (bs / 12.0) * 0.7 + hr.r * 0.3, inMap), 0.0) + uDeepen;
+    // A high bank in the blur kernel must not bleach the middle of a narrow channel.
+    float localDepth = max(-bed, 0.0);
+    cdepth = mix(cdepth, max(cdepth, min(localDepth, 1.6)), uSwash * 0.86);
     float reefN = vnoise(p * 0.07 + 3.7) * 0.6 + vnoise(p * 0.19 - 1.3) * 0.4;
     float cd = cdepth * (0.75 + 0.5 * reefN) + (vnoise(p * 0.031 + 9.1) - 0.5) * 0.7 * smoothstep(0.3, 1.2, cdepth) + openK * 7.0 * uSwash;
     // Break the shelf into turquoise tongues and darker channels using the
@@ -479,13 +482,16 @@ const waterFrag = /* glsl */ `
     // Blend lagoon colour into the broad shelf before the offshore falloff.
     // The same channels drive transparency so colour and visibility agree.
     cd += shelf * ((reefN - 0.5) * 1.12 - 0.29);
+    // Optical depth grows away from the sand, even on a flat reef terrace.
+    float tidal = uSwash * smoothstep(0.04, 0.27, localDepth) * smoothstep(0.15, 4.8, sd);
+    cd += tidal * (0.48 + reefN * 0.78) * (1.0 - smoothstep(0.7, 2.6, cd));
     float channel = smoothstep(0.85, 4.9, cd);
     float lagoon = shelf * (1.0 - channel);
     vec3 col = mix(cShallowB, cShallow, smoothstep(0.05, 0.75, cd));
     col = mix(col, cMid, smoothstep(0.6, 2.8, cd));
     col = mix(col, cDeep2, smoothstep(2.2, 5.6, cd));
     col = mix(col, cDeep, smoothstep(5.0, 10.0, cd));
-    col = mix(col, vec3(0.012, 0.51, 0.46), lagoon * 0.32);
+    col = mix(col, vec3(0.009, 0.36, 0.32), lagoon * 0.32);
     col = mix(col, vec3(0.004, 0.112, 0.25), channel * shelf * 0.38);
     // Very soft, very large colour drift (like light and shade from passing clouds) — no visible tiling.
     float drift = vnoise(p * 0.018 + vec2(t * 0.006, -t * 0.004)) * 0.6 + vnoise(p * 0.05 - vec2(t * 0.01, 0.0)) * 0.4;
@@ -511,7 +517,7 @@ const waterFrag = /* glsl */ `
     // The swells read as long, soft bands: crests catch a little more light, troughs sit darker
     // (strongest at middle distances; close up the ripples take over, far off it all evens out).
     float swellK = smoothstep(1.5, 5.0, depth) * (1.0 - smoothstep(0.35, 1.3, fw)) * uSwash;
-    lit *= 1.0 + 0.13 * clamp(crest, -1.0, 1.0) * swellK;
+    lit *= 1.0 + 0.20 * clamp(crest, -1.0, 1.0) * swellK;
     // Gentle light through the swell tops (every pow() base is clamped to 0..1: pow of a tiny negative
     // rounding error is NaN on some GPUs, and one NaN pixel turns the whole frame black once bloom spreads it).
     float back = pow(clamp(dot(-V, L) * 0.5 + 0.5, 0.0, 1.0), 3.0);
@@ -770,9 +776,12 @@ const waterFrag = /* glsl */ `
     // Reveal the reef when looking down in clear daylight. Keep grazing reflections intact.
     float reef = smoothstep(0.12, 0.75, cdepth) * (1.0 - smoothstep(1.35, 3.6, cdepth));
     alpha -= (0.13 * reef + 0.058 * lagoon) * uSwash * uDay * (1.0 - uStorm) * V.y * V.y;
-    alpha = mix(alpha, 0.8, openK * uSwash);
+    alpha = mix(alpha, max(alpha, 0.62), tidal * 0.83);
+    alpha = mix(alpha, 0.86, openK * uSwash);
     // Crystal-clear over the coral, so its colours show through.
-    alpha *= hr.a;
+    // Keep the edge texel from stretching a transparent reef out to the horizon.
+    alpha *= mix(1.0, hr.a, inMap);
+    alpha = mix(alpha, 1.0, edgeFade * uSwash);
     alpha = max(alpha, foam);
     alpha = max(alpha, bioA);
     // A mirrored island hides the sea floor behind it.
@@ -1197,11 +1206,11 @@ export class Water {
     // Keep the river and canal materials on their original inland palette.
     const sea = this.oceanMat.uniforms;
     sea.uSwash.value = 1;
-    sea.cShallowB.value.setHex(0x91f2d8);
-    sea.cShallow.value.setHex(0x20d2bf);
-    sea.cMid.value.setHex(0x087d99);
-    sea.cDeep2.value.setHex(0x084a78);
-    sea.cDeep.value.setHex(0x062954);
+    sea.cShallowB.value.setHex(0x85d4c1);
+    sea.cShallow.value.setHex(0x219e99);
+    sea.cMid.value.setHex(0x106883);
+    sea.cDeep2.value.setHex(0x10456a);
+    sea.cDeep.value.setHex(0x082c4b);
     this.riverMat = make(1, 0.5);
     this.canalMat = make(0.4, 0.7);
 
