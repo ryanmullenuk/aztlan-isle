@@ -82,6 +82,9 @@ test('voyage ship: load from the stores, sail with a crew, weather a calmed stor
   assert.equal(V.whyNotSail(), null);
   V.sail();
   assert.equal(colony.list.length, 6 - VOYAGE.crew, 'crew aboard');
+  V.update(0.01, 0);
+  assert.deepEqual(V.ship.passengers.map((p: any) => p.gender), V.crew.map((c: any) => c.gender));
+  assert.ok(V.ship.passengers[0].position.x < V.ship.passengers[1].position.x);
   // Out over the edge.
   for (let k = 0; k < 600 && V.state === 'out'; k++) V.update(1 / 10, k / 10);
   assert.equal(V.state, 'away');
@@ -99,6 +102,7 @@ test('voyage ship: load from the stores, sail with a crew, weather a calmed stor
   for (let k = 0; k < 600 && V.state !== 'docked'; k++) V.update(1 / 10, 0);
   assert.equal(V.state, 'docked');
   assert.equal(colony.list.length, 6, 'crew home');
+  assert.equal(V.ship.passengers.length, 0);
   const herbs0 = eco.goods.herbs;
   V.unload();
   assert.ok(eco.goods.herbs > herbs0 || eco.goods.spices > 0);

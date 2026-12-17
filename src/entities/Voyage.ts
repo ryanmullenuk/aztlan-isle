@@ -11,7 +11,8 @@ import { RNG } from '../world/rng';
 import { World } from '../world/World';
 import type { Colony } from '../ai/Colony';
 import type { Islander } from './Islander';
-import { BOAT_SCALE, Boats, HULL_BEAM, HULL_HALF, newRide, tradeShipGeometry, Vessel } from './Boats';
+import { CanoePassenger } from './CanoePassenger';
+import { BOAT_SCALE, VOYAGE_SEAT, Boats, HULL_BEAM, HULL_HALF, newRide, tradeShipGeometry, Vessel } from './Boats';
 import { hullShadow } from '../render/SoftShadows';
 import { Hull } from './fleet';
 import { workingUpgrades } from './Trade';
@@ -142,6 +143,7 @@ export interface VoyageHooks {
 }
 
 interface Ship extends Vessel {
+  passengers: CanoePassenger[];
   mesh: THREE.Group;
 }
 
@@ -190,8 +192,7 @@ export class Voyages {
   private far = { x: 0, z: 0 };
   private rng = new RNG(Math.floor(Math.random() * 1e9));
   /** The large trade ship (its deck cargo, awning and lanterns are part of it). */
-  private hull = tradeShipGeometry();
-  private deck = new THREE.BufferGeometry();
+  private hull = tradeShipGeometry(true);
   private mat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }));
   private orbTex = glowTexture();
   private orbs: THREE.Sprite[] = [];
@@ -389,7 +390,10 @@ export class Voyages {
   /** A demolished dock: a moored ship is broken up (one at sea comes home to nothing and is lost). */
   removeDock(dock: Building): void {
     if (dock.id !== this.dock) return;
-    if (this.ship) this.group.remove(this.ship.mesh);
+    if (this.ship) {
+      this.seatCrew(this.ship, []);
+      this.group.remove(this.ship.mesh);
+    }
     this.ship = null;
     if (this.state === 'docked' || this.state === 'building') {
       for (const [k, n] of Object.entries(this.hold) as [CargoKey, number][]) {
@@ -405,15 +409,31 @@ export class Voyages {
 
   // ---------------- The ship on the water ----------------
 
+  /** Keep the visible seats in sync with departures, saves and losses at sea. */
+  private seatCrew(ship: Ship, crew: CrewData[]): void {
+    const seats = ship.passengers;
+    if (seats.length === crew.length && seats.every((p, i) => p.gender === crew[i].gender)) return;
+    for (const p of seats) {
+      ship.mesh.remove(p);
+      p.dispose();
+    }
+    seats.length = 0;
+    crew.forEach((person, i) => {
+      const p = new CanoePassenger(person.gender, BOAT_SCALE * SHIP_SCALE);
+      p.position.set((i - (crew.length - 1) / 2) * 0.32, VOYAGE_SEAT.y, VOYAGE_SEAT.z);
+      seats.push(p);
+      ship.mesh.add(p);
+    });
+  }
+
   private makeShip(dock: Building): Ship {
     const mesh = new THREE.Group();
     const hull = new THREE.Mesh(this.hull, this.mat);
-    const deck = new THREE.Mesh(this.deck, this.mat);
-    mesh.add(hull, hullShadow(hull.geometry), deck);
+    mesh.add(hull, hullShadow(hull.geometry));
     mesh.scale.setScalar(BOAT_SCALE * SHIP_SCALE);
     this.group.add(mesh);
     const at = this.berth(dock);
-    return { mesh, x: at.x, z: at.z, heading: at.out, speed: 0, ride: newRide(), wakeAcc: 0 };
+    return { mesh, passengers: [], x: at.x, z: at.z, heading: at.out, speed: 0, ride: newRide(), wakeAcc: 0 };
   }
 
   /** A point well out past the map edge, along the heading from (x, z). */
@@ -494,6 +514,7 @@ export class Voyages {
         }
       }
       if (this.state !== 'away') {
+        this.seatCrew(s, this.crew);
         if (moving && !this.offMap()) this.boats.fx.wake(s, dt, half, beam, VOYAGE.speed);
         this.boats.ride(s.mesh, s, time, dt, half, beam, this.state === 'docked' || this.mooring ? 0.5 : 1);
       }
@@ -534,6 +555,7 @@ export class Voyages {
     s.heading = Math.atan2(sea.x - s.x, sea.z - s.z);
     s.speed = VOYAGE.speed;
     s.ride.init = false;
+    this.seatCrew(s, this.crew);
     s.mesh.visible = true;
     this.haul = voyageHaul(this.hold, this.mult, this.rng, this.eco.res, this.bonus);
     // Now and then, gunpowder from a far market (rarely, until it has been discovered).
@@ -610,7 +632,10 @@ export class Voyages {
     const names = this.crew.map((c) => c.name);
     this.log.push(`The ship never came home: ${why}.`);
     this.hooks?.notify(`The voyage ship never came home: ${why}. ${names.length ? `${names.join(' and ')} ${names.length === 1 ? 'is' : 'are'} lost at sea.` : ''} A new ship can be built at the Trade Dock.`, 'warn');
-    if (this.ship) this.group.remove(this.ship.mesh);
+    if (this.ship) {
+      this.seatCrew(this.ship, []);
+      this.group.remove(this.ship.mesh);
+    }
     this.ship = null;
     this.crew = [];
     this.hold = {};
