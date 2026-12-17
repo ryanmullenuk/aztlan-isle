@@ -4,7 +4,7 @@ import { DetailBlend, DETAIL_SECONDS } from '../render/DetailBlend';
 import { View } from '../render/View';
 import { shadowProxy } from '../render/ShadowLayer';
 import { RENDER, VEG, PresetName } from '../config';
-import { contactTreeMaterial, fadingMaterial, setFadeFar, stylisedMaterial, stylisedMaterialDouble, treeMaterial, treeMaterialDouble } from '../render/materials';
+import { rockMaterial, contactTreeMaterial, fadingMaterial, setFadeFar, stylisedMaterial, stylisedMaterialDouble, treeMaterial, treeMaterialDouble } from '../render/materials';
 import { RNG } from '../world/rng';
 import { FINE } from './detail';
 import { TREE_POP, springPop } from './pop';
@@ -626,6 +626,7 @@ export class Vegetation {
     const tall = /^(palm|broadleaf|banana|apple1)/.test(key);
     let mat = tall ? (def.double ? treeMaterialDouble() : treeMaterial()) : def.double ? stylisedMaterialDouble() : stylisedMaterial();
     // Plants hidden with distance shrink away one by one rather than a whole chunk vanishing.
+    if (/^(rock|searock|reef)/.test(key)) mat = rockMaterial();
     if (tall) mat = this.blend.material(mat, 'trees');
     if (def.cull > 0) mat = fadingMaterial(mat, `cull${def.cull}`);
     const mesh = new THREE.InstancedMesh(def.hi, mat, Math.max(1, cap));

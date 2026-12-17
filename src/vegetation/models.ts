@@ -103,7 +103,27 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
     const frondSway = (p: THREE.Vector3) => 0.5 + (Math.hypot(p.x - top.x, p.z - top.z) / reach) * 0.9;
     if (lo || !FINE.on) {
       const wide = (lo ? 0.43 : 0.35) * (tier === 0 ? 0.8 : 1);
-      b.add(ribbon(spine, (t) => wide * Math.sin(Math.PI * Math.pow(t, 0.75)) + 0.02, segs, side.clone().negate(), 0.38), { color: frondCol, leaf: 1, sway: frondSway });
+      const blade = ribbon(spine, (t) => wide * Math.sin(Math.PI * Math.pow(t, 0.75)) + 0.02, segs, side.clone().negate(), 0.38);
+      if (!lo) {
+        // Open slits along the outer edge but keep the central rib joined.
+        // Duplicate only the outer corners, retaining the ribbon triangle count.
+        const pos = blade.getAttribute('position') as THREE.BufferAttribute;
+        const coords = Array.from(pos.array);
+        const index = blade.index!;
+        for (let k = 0; k < segs; k++) {
+          for (const edge of [0, 2]) {
+            const prev = k * 3 + edge, tip = prev + 3;
+            const point = new THREE.Vector3().fromBufferAttribute(pos, tip)
+              .lerp(new THREE.Vector3().fromBufferAttribute(pos, prev), 0.24);
+            const next = coords.length / 3;
+            coords.push(point.x, point.y - 0.035, point.z);
+            index.setX(k * 12 + (edge === 0 ? 1 : 11), next);
+          }
+        }
+        blade.setAttribute('position', new THREE.Float32BufferAttribute(coords, 3));
+        blade.computeVertexNormals();
+      }
+      b.add(blade, { color: frondCol, leaf: 1, sway: frondSway });
       continue;
     }
     // Close up: a thin midrib with separate leaflets hanging from both sides of it.
