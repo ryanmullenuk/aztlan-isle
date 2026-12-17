@@ -1,3 +1,4 @@
+import { CAUSTIC_GLSL, causticTexture } from '../water/Caustics';
 import { shoreSample } from './BeachProfile';
 import * as THREE from 'three';
 import { COLORS, WORLD } from '../config';
@@ -80,6 +81,7 @@ export class Terrain {
     uPathCol2: { value: new THREE.Color(COLORS.dirtDark) },
     uSoilCol: { value: new THREE.Color(COLORS.soil) },
     uCaustic: { value: 1 },
+    uLightNet: { value: causticTexture() },
     /** The sea's coastline field (offshore direction, exposure, beach) and storm level, shared with
      * the water so each wave's swash carries on up the sand in step with the sea's own. */
     uReefBed: { value: null as THREE.Texture | null },
@@ -683,14 +685,7 @@ export class Terrain {
         float th21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
         float vn2(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(th21(i), th21(i + vec2(1.0, 0.0)), f.x), mix(th21(i + vec2(0.0, 1.0)), th21(i + vec2(1.0, 1.0)), f.x), f.y); }
-        float caustic(vec2 p, float t){
-          // Intersect two refracted wave trains. Narrow ribbons meet at bright knots.
-          vec2 q = p * 3.15 + 1.5 * sin(p.yx * 0.74 + t * 0.18);
-          q += sin(q.yx * vec2(0.81, 0.73) + vec2(t * 0.67, -t * 0.51)) * 0.83;
-          vec2 ridge = abs(sin(q + sin(q.yx * 1.42 - t * 0.34) * 0.36));
-          vec2 lines = 1.0 - smoothstep(vec2(0.01), vec2(0.19), ridge);
-          return (lines.x + lines.y + lines.x * lines.y) * 0.64;
-        }
+        ${CAUSTIC_GLSL}
         vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
         /** Irregular flagstones: returns distance to the nearest stone edge (xy) and a per-stone id hash (z). */
         vec3 flags(vec2 q){
@@ -981,7 +976,7 @@ export class Terrain {
               c = caustic(vWPos.xz, uTime) * exp(-depth * 0.65) * smoothstep(0.0, 0.25, depth)
                 * resolveLight * uCaustic * (1.0 - 0.85 * uStorm) * (1.0 - smoothstep(2.8, 4.0, depth));
             }
-            diffuseColor.rgb += vec3(0.85, 1.0, 0.95) * c * 0.45;
+            diffuseColor.rgb += vec3(0.85, 1.0, 0.95) * c * 0.8;
             // Light is absorbed with depth: the seabed fades to deep navy-teal, so deep water reads as
             // dark open ocean and seabed terraces vanish below a couple of metres.
             // Red light goes first, so sand turns turquoise in the shallows, then teal, then navy.

@@ -1,3 +1,4 @@
+import { CAUSTIC_GLSL, causticTexture } from './Caustics';
 import { shoreSample } from '../terrain/BeachProfile';
 import { DeepSeaShadow, DEEP_SHADOW_GLSL } from './DeepSeaShadow';
 import * as THREE from 'three';
@@ -63,6 +64,7 @@ const waterVert = /* glsl */ `
 `;
 
 const waterFrag = /* glsl */ `
+  ${CAUSTIC_GLSL}
   #include <common>
   #include <fog_pars_fragment>
   ${DEEP_SHADOW_GLSL}
@@ -139,9 +141,6 @@ const waterFrag = /* glsl */ `
     core *= 1.0 - smoothstep(0.08, 0.32, pixelWidth);
     float halo = (1.0 - smoothstep(0.05, 0.23, d)) * 0.12;
     return (core + halo) * pulse * step(0.32, hsh(cell + 19.2));
-  }
-  vec2 warpC(vec2 p, float t) {
-    return vec2(vnoise(p * 0.35 + vec2(t * 0.18, 0.0)), vnoise(p * 0.35 + vec2(2.7, t * 0.15))) * 1.6;
   }
   const float TAU = 6.2831853;
   /** Value noise with analytic slope (xy) and value (z). */
@@ -524,12 +523,14 @@ const waterFrag = /* glsl */ `
     float crestK = smoothstep(0.35, 0.75, vnoise(p * 0.09 + vec2(t * 0.03, 0.0)) * 0.7 + gWind * 0.5);
     lit += vec3(0.03, 0.16, 0.18) * clamp(crest, 0.0, 1.0) * (0.3 + back) * dayK * smoothstep(0.8, 3.0, depth) * 0.55 * crestK;
 
-    // Sunlight dancing on the shallows: soft, faint caustic lines over the sand.
-    vec2 cq = p * 0.9 + warpC(p, t);
-    float caus = pow(clamp(1.0 - abs(vnoise(cq) * 2.0 - 1.0), 0.0, 1.0), 7.0) * 0.6
-               + pow(clamp(1.0 - abs(vnoise(cq * 1.7 + 3.1) * 2.0 - 1.0), 0.0, 1.0), 7.0) * 0.4;
-    float causK = (1.0 - smoothstep(0.4, 2.8, cdepth)) * smoothstep(0.02, 0.2, depth) * (1.0 - smoothstep(0.12, 0.45, fw));
-    lit += vec3(0.85, 1.0, 0.95) * caus * causK * 0.19 * uDay * (1.0 - uStorm * 0.7);
+    // A corresponding glint at the surface keeps the net legible over reef
+    // geometry. The sand carries the stronger, depth-filtered projection.
+    float causK = (1.0 - smoothstep(.55, 3.1, cdepth)) * smoothstep(.01,.22,depth)
+      * (1.0 - smoothstep(.055,.2,fw));
+    if (causK > .005) {
+      float glint = caustic(p, t);
+      lit += vec3(.67,.94,.81) * glint * causK * .52 * uDay * (1.0 - uStorm*.78);
+    }
 
     // Sky reflection (Fresnel), kept soft so the water keeps its colour.
     vec3 R = reflect(-V, n);
@@ -922,7 +923,7 @@ const plungeFrag = /* glsl */ `
 
 /**
  * The waterfall's plunge pool: clear turquoise, a pale sandy shallow rim shading to deep teal in
- * the middle, with slowly drifting faceted ripple cells and a bright water line at the edge.
+ * the middle, with moving ribbons of light and a bright water line at the edge.
  * Partly see-through so the rocks on the bottom show.
  */
 const poolVert = /* glsl */ `
@@ -940,6 +941,7 @@ const poolVert = /* glsl */ `
   }
 `;
 const poolFrag = /* glsl */ `
+  ${CAUSTIC_GLSL}
   #include <common>
   #include <fog_pars_fragment>
   uniform float uTime;
@@ -955,8 +957,7 @@ const poolFrag = /* glsl */ `
   }
   void main() {
     vec2 q = vUv * 2.0 - 1.0;
-    float ang = atan(q.y, q.x);
-    float r = length(q) + (vnoise(vec2(ang * 2.2, 3.0)) - 0.5) * 0.14 + (vnoise(vec2(ang * 7.0, 9.0)) - 0.5) * 0.05;
+    float r = length(q) + (vnoise(q * 3.2) - .5) * .14 + (vnoise(q * 8.0) - .5) * .05;
     // Only over the basin: never hanging past its edge above lower ground.
     if (r > 1.0 || vIn < 0.02) discard;
     // Depth from the real basin under each vertex: pale and sandy at the edges, deep in the middle.
@@ -967,20 +968,13 @@ const poolFrag = /* glsl */ `
     vec3 deep = vec3(0.004, 0.123, 0.15);
     vec3 col = mix(shallow, mid, smoothstep(0.0, 0.42, depth));
     col = mix(col, deep, smoothstep(0.5, 1.0, depth));
-    // Faceted ripple cells drifting slowly (Voronoi): each cell a slightly different shade.
-    vec2 pc = q * uR * 1.55 + 0.43 * vnoise(q * 9.0 + uTime * 0.32) + vec2(uTime * 0.05, -uTime * 0.035);
-    vec2 cell = floor(pc);
-    float f1 = 9.0, f2 = 9.0; vec2 id = vec2(0.0);
-    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-      vec2 g = cell + vec2(float(i), float(j));
-      vec2 o = hsh2(g);
-      o = 0.5 + 0.35 * sin(uTime * 0.6 + 6.2831 * o);
-      float d = length(g + o - pc);
-      if (d < f1) { f2 = f1; f1 = d; id = g; } else if (d < f2) f2 = d;
-    }
-    col *= 0.96 + hsh(id) * 0.08;
-    float line = 1.0 - smoothstep(0.0, 0.07, f2 - f1);
-    col = mix(col, vec3(0.35, 0.82, 0.88), line * (0.17 - depth * 0.12));
+    // The waterfall stirs the same ribbons seen across the reef. Subtle
+    // patchy shade breaks up the deeper, otherwise flat centre of the basin.
+    vec2 basin = q * uR;
+    float current = vnoise(basin*1.35 + vec2(.05,-.16)*uTime);
+    float line = caustic(basin*1.45 + .28*current, uTime*1.45);
+    col *= .83 + current*.34;
+    col += vec3(.4,.93,.82) * line * mix(.61,.17,depth);
     // Bright water line against the rim.
     float rim = 1.0 - smoothstep(0.02, 0.22, vIn);
     col = mix(col, vec3(0.85, 0.95, 0.9), rim * 0.35);
@@ -1167,6 +1161,7 @@ export class Water {
     this.updateHeight(0, 0, world.N - 1, world.N - 1);
 
     const colorUniforms = () => ({
+      uLightNet: {value: causticTexture()},
       cDeep: { value: new THREE.Color(COLORS.deepOcean) },
       cDeep2: { value: new THREE.Color(COLORS.deepOcean2) },
       cMid: { value: new THREE.Color(COLORS.midWater) },
@@ -1487,7 +1482,7 @@ export class Water {
       // Covers the whole basin (a capsule from the foot of the cliff to the pool); clipped to it below.
       const R = Math.hypot(f.poolR + 0.6, f.poolR + 1.2) + 0.4;
       const poolMat = new THREE.ShaderMaterial({
-        uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.shared.uTime, uDay: this.shared.uDay, uR: { value: R } },
+        uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.shared.uTime, uDay: this.shared.uDay, uR: { value: R }, uLightNet: {value: causticTexture()} },
         vertexShader: poolVert,
         fragmentShader: poolFrag,
         transparent: true,
