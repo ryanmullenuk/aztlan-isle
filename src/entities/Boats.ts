@@ -94,8 +94,24 @@ export interface BoatLook {
 /** The village's own boats: red-ochre hulls, cream sails with gold stripes. */
 export const HOME_LOOK: BoatLook = { hull: 0xb8452f, keel: 0x8b5a34, inner: 0x5e3a22, deck: 0x7a4e2e, rim: 0xd8b04a, sail: 0xf4ecd8, stripe: 0xd4a017 };
 
+// All heights are the finished seat surface, in local hull units.
+const CANOE_SEAT = { y: 0.215, z: -0.32 };
+const BOW_SEAT = { y: 0.215, z: 0.34 };
+const SAIL_SEAT = { y: 0.263, z: -0.18 };
+
+function bench(b: GeoBuilder, seat: { y: number; z: number }, width: number, floor: number): void {
+  const { y, z } = seat;
+  const leg = y - floor - 0.035;
+  for (const side of [-1, 1]) {
+    const x = side * width * 0.35;
+    b.add(P.box(0.044, leg, 0.14), { color: 0x674126 }, M.t(x, floor + leg / 2, z));
+    b.add(P.box(width, 0.035, 0.091), { color: side > 0 ? 0xbb8249 : 0xa96c38 }, M.t(0, y - 0.0175, z + side * 0.048));
+    for (const dz of [-0.052, 0.052]) b.add(P.cyl(0.012, 0.012, 0.006, 5), { color: 0x553723 }, M.t(x, y, z + dz));
+  }
+}
+
 /** Canoe hull proportions (local units, before BOAT_SCALE): half length, half beam, depth and gunwale height. */
-const CANOE = { len: 1.16, beam: 0.37, depth: 0.2, top: 0.2 };
+const CANOE = { len: 1.16, beam: 0.37, depth: 0.265, top: 0.235 };
 /** Half width, depth and gunwale height of the hull at t (-1 stern … 1 bow): pointed ends, upswept sheer. */
 const canoeW = (t: number) => CANOE.beam * Math.pow(Math.max(0, 1 - Math.abs(t) ** 2.4), 0.6);
 const canoeD = (t: number) => CANOE.depth * (0.35 + 0.65 * Math.sqrt(Math.max(0, 1 - t * t)));
@@ -197,11 +213,10 @@ export function boatGeometry(sail: boolean, look: BoatLook = HOME_LOOK): THREE.B
   for (const side of [-1, 1]) b.add(gunwaleRail(side), { color: (p) => shade(0x5a3a20, 0.9 + rough(Math.round(p.z * 12), side) * 0.25) });
   // Slatted floor and two seat planks (the crew sit on these).
   for (let k = -2; k <= 2; k++) {
-    b.add(P.box(0.07, 0.014, 1.5), { color: shade(look.deck, 0.88 + rough(k, 3) * 0.24) }, M.t(k * 0.075, 0.075, -0.02));
+    b.add(P.box(0.07, 0.014, 1.5), { color: shade(look.deck, 0.88 + rough(k, 3) * 0.24) }, M.t(k * 0.075, 0.052, -0.02));
   }
-  for (const [z, w] of [[0.36, 0.62], [-0.32, 0.64]] as const) {
-    b.add(P.box(w, 0.032, 0.11), { color: shade(0x6e4428, 0.95) }, M.t(0, 0.165, z, 0, rough(z, 1) * 0.06, 0));
-  }
+  bench(b, BOW_SEAT, 0.61, 0.059);
+  bench(b, CANOE_SEAT, 0.61, 0.059);
   // Upswept prow and stern posts, lashed with cord; a painted knob on the prow.
   for (const end of [1, -1]) {
     const z = end * CANOE.len * 0.97, y = canoeTop(1) + 0.02;
@@ -436,6 +451,7 @@ export function fishingBoatGeometry(): THREE.BufferGeometry {
   });
   b.add(plankSkin(H, true), { color: 0x5e3a22 });
   deckPlanks(b, H, 2, 0.12, [0x8a5e3a, 0x7a5233]);
+  bench(b, SAIL_SEAT, 0.6, 0.13);
   // A cream zigzag painted along the teal band.
   hullMotifs(b, H, 0.08, 0.36, 0.1, (m, i) => b.add(P.box(0.006, 0.012, 0.075), { color: cream }, m.clone().multiply(M.t(0, 0, 0, (i % 2 ? 1 : -1) * 0.55, 0, 0))));
   for (const end of [1, -1]) b.add(P.box(0.16, 0.08, 0.08), { color: teal }, M.t(0, H.top + 0.06, end * H.len * 0.97));
@@ -461,8 +477,8 @@ export function fishingBoatGeometry(): THREE.BufferGeometry {
 /** The rower's paddle (the rower is a seated character model). */
 function paddleGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.add(P.cyl(0.008, 0.008, 0.6, 4), { color: 0x8b5a34 }, M.t(0.12, 0.3, 0.05, 0.3, 0, -0.9));
-  b.add(P.box(0.03, 0.14, 0.07), { color: 0x8b5a34 }, M.t(0.33, 0.08, 0.1, 0.3, 0, -0.9));
+  b.add(P.cyl(0.012, 0.014, 0.82, 6), { color: 0xab7544 }, M.t(0.23, -0.09, 0, 0, 0, 0.65));
+  b.add(P.sphere(0.1, 1), { color: 0x87512d }, M.t(0.51, -0.46, 0, 0, 0, 0.65, 0.16, 1.55, 0.64));
   return b.build();
 }
 
@@ -697,7 +713,7 @@ export class Boats {
   private geos = [boatGeometry(false), fishingBoatGeometry()];
   private paddleGeo = paddleGeometry();
   /** A paddler too (their textured body shows only once a canoe of settlers or raiders comes). */
-  private lentPaddler = warmWith(new CanoePassenger('m', 0.62 / 1.8 / BOAT_SCALE, this.paddleGeo));
+  private lentPaddler = warmWith(new CanoePassenger('m', BOAT_SCALE, this.paddleGeo));
   private gear = netGear();
   /** Boats' own double-sided material (never modify the shared stylised one). */
   private hullMat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }));
@@ -769,13 +785,15 @@ export class Boats {
     const hullMat = this.hullMat;
     const hull = new THREE.Mesh(this.geos[sail ? 1 : 0], hullMat);
     const rower = new THREE.Group();
-    const seats = { m: new CanoePassenger('m', 0.62 / 1.8 / BOAT_SCALE, this.paddleGeo), f: new CanoePassenger('f', 0.62 / 1.8 / BOAT_SCALE, this.paddleGeo) };
+    const scale = BOAT_SCALE * (sail ? 1.18 : 1);
+    const seat = sail ? SAIL_SEAT : CANOE_SEAT;
+    rower.position.set(0, seat.y, seat.z);
+    const seats = { m: new CanoePassenger('m', scale, this.paddleGeo), f: new CanoePassenger('f', scale, this.paddleGeo) };
     rower.add(seats.m, seats.f);
     rower.visible = false;
     const net = new FishingNet(this.gear, this.hullMat);
     mesh.add(hull, hullShadow(hull.geometry), rower);
-    mesh.scale.setScalar(BOAT_SCALE * (sail?1.18:1));
-    rower.scale.setScalar(sail?1/1.18:1);
+    mesh.scale.setScalar(scale);
     this.group.add(mesh, net);
     const slot = j.boats.length;
     j.boats.push(0);
@@ -1251,8 +1269,10 @@ export class Boats {
     mesh.add(hull, hullShadow(hull.geometry));
     const rowers: CanoePassenger[] = [];
     genders.forEach((gender, k) => {
-      const r = new CanoePassenger(gender, (0.62 / 1.8) / (BOAT_SCALE * 1.1), this.paddleGeo);
-      r.position.z = 0.35 - k * (0.7 / Math.max(1, genders.length - 1));
+      const r = new CanoePassenger(gender, BOAT_SCALE * 1.1, this.paddleGeo);
+      const seat = k === 0 ? BOW_SEAT : CANOE_SEAT;
+      r.position.set(0, seat.y, seat.z);
+      if (k % 2) r.scale.x = -1;
       mesh.add(r);
       rowers.push(r);
     });
@@ -1355,7 +1375,7 @@ export class Boats {
       }
       // Afloat at the water's edge once landed, rocking gently.
       this.ride(a.mesh, a, time, dt, half, beam, a.state === 'sail' ? 1 : 0.4);
-      a.rowers.forEach((r, k) => (r.rotation.z = Math.sin(a.phase + k * 0.7) * 0.04 * (k % 2 ? -1 : 1)));
+      a.rowers.forEach((r, k) => r.stroke(a.phase + k * 0.7, false, 0));
     }
   }
 
@@ -1528,7 +1548,18 @@ export class Boats {
     else b.wakeAcc = 0;
     this.ride(b.mesh, b, time, dt, HULL_HALF*(b.sail?1.18:1), HULL_BEAM*(b.sail?1.18:1), b.state === 'docked' || b.mooring ? BOATS.mooredSway : 1);
     b.paddlePhase += dt * (b.state === 'docked' || b.mooring ? 0 : b.state === 'netting' ? Math.min(3, b.speed * 3) : 3);
-    b.rower.rotation.z = Math.sin(b.paddlePhase) * 0.25;
+    if (b.crew) {
+      const casting = b.state === 'netting';
+      const docking = b.catch > 0 && (b.mooring || b.state === 'unloading');
+      const elapsed = JETTY.netSeconds - b.timer;
+      const reach = casting
+        ? elapsed < LAND_SECONDS ? Math.sin(Math.PI * elapsed / LAND_SECONDS)
+          : b.timer < 2.8 ? 0.48 - 0.43 * Math.cos(2 * Math.PI * b.timer) : 0.26
+        : 0.5 + 0.45 * Math.sin(time * 4);
+      const turn = docking ? Math.PI : casting ? 1.04 + 0.21 * reach : 0;
+      b.rower.rotation.y = THREE.MathUtils.damp(b.rower.rotation.y, b.net.side * turn, 6, dt);
+      b.seats[b.crew.gender].stroke(b.paddlePhase, casting || docking, reach);
+    } else b.rower.rotation.y = 0;
     b.net.update(b, dt, time, this.water);
     if (landed && b.state === 'netting' && b.timer < JETTY.netSeconds) this.netSplash(b);
   }

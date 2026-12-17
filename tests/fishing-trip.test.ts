@@ -10,12 +10,12 @@ import { catchFactor } from '../src/buildings/foodUpgrades';
 function trip(sail = false) {
   const eco = new Economy();
   eco.foodCap = 500;
-  const crew = { hidden: true, home: 4, carry: null };
+  const crew = { gender: 'm', hidden: true, home: 4, carry: null };
   const jetty = { id: 3, key: 'jetty', tier: 0, complete: true, boats: [1], door: {x: 3, z: 5} };
   const home = { key: 'fishhut', complete: true, tier: 0 };
   const school = { x: 5, z: 8, stock: 30 };
   const boat = { id: 1, jetty: 3, x: 1, z: 1, speed: 0, heading: 0, sail, crew, school, catch: 0,
-    state: 'netting', onTrip: true, timer: .1, fishTime: 0, rippleT: 5, rower: new Group(), net: Object.assign(new Group(), { update() {} }), paddlePhase: 0 };
+    state: 'netting', onTrip: true, timer: .1, fishTime: 0, rippleT: 5, rower: new Group(), seats: { m: { stroke() {} } }, net: Object.assign(new Group(), { update() {} }), paddlePhase: 0 };
   let harvests = 0;
   const fleet = Object.assign(Object.create(Boats.prototype), {
     bld: { byId: (id: number) => id === 3 ? jetty : home, recordProgress: () => harvests++ },

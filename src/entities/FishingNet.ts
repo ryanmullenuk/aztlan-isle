@@ -58,6 +58,7 @@ export class FishingNet extends THREE.Group {
   private readonly floats: THREE.InstancedMesh;
   private readonly fish: THREE.InstancedMesh;
   private readonly instancePose = new THREE.Matrix4();
+  private readonly grip = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
   private readonly targetRotation = new THREE.Matrix4();
   private towing = false;
@@ -78,8 +79,7 @@ export class FishingNet extends THREE.Group {
     this.sheet.setAttribute('position', this.cloth);
     this.line.setAttribute('position', this.cord);
     const net = new THREE.Mesh(this.sheet, gear.twine);
-    // Draw before the transparent ocean writes depth, so submerged threads show through.
-    net.renderOrder = 9;
+    net.renderOrder = 15;
     this.floats = new THREE.InstancedMesh(gear.cork, gear.corkMat, COLS / 3);
     this.fish = new THREE.InstancedMesh(gear.fish, fishMat, 9);
     this.add(net, new THREE.Line(this.line, gear.rope), this.floats, this.fish);
@@ -101,11 +101,15 @@ export class FishingNet extends THREE.Group {
     const close = casting ? smoothstep(haul, 0, 0.78) : 1;
     const lift = unloading ? 1 - smoothstep(b.timer, 0.25, UNLOAD_SECONDS) : 0;
     const pull = Math.sin(haul * Math.PI * 4) * haul * (1 - haul);
-    const across = casting ? this.side * lerp(0.2, size * (1.34 - 0.88 * haul + 0.1 * pull), flight) : 0;
-    const along = casting ? 0.14 - 0.38 * haul : b.mooring || unloading ? lerp(-0.69 * size, -1.31, lift) : -1.52 * size;
+    // The rower pivots about the bench. Follow that pivot, including the roll of the hull.
+    const grip = this.grip.set(0, 0.185, 0.15).applyQuaternion(b.rower.quaternion)
+      .addScaledVector(b.rower.position, b.mesh.scale.x).applyQuaternion(b.mesh.quaternion);
+    const gripX = grip.x * cos - grip.z * sin, gripZ = grip.x * sin + grip.z * cos;
+    const across = casting ? lerp(gripX, this.side * size * (1.34 - 0.88 * haul + 0.1 * pull), flight) : 0;
+    const along = casting ? lerp(gripZ, -0.08 - 0.16 * haul, flight) : b.mooring || unloading ? lerp(-0.69 * size, -1.31, lift) : -1.52 * size;
     const x = b.x + cos * across + sin * along, z = b.z - sin * across + cos * along;
-    const sea = SEA_SURFACE + 0.065 + 0.28 * water.waveHeight(x, z, time);
-    const y = casting ? lerp(b.ride.y + 0.36, sea, flight) + 0.73 * arc + 0.22 * haul ** 3
+    const sea = SEA_SURFACE + 0.082 + 0.36 * water.waveHeight(x, z, time);
+    const y = casting ? lerp(b.ride.y + grip.y, sea, flight) + 0.73 * arc + 0.22 * haul ** 3
       : unloading ? lerp(b.ride.y + 0.44, 0.52, lift) + 0.25 * Math.sin(lift * Math.PI)
       : b.mooring ? b.ride.y + 0.44 : sea + 0.08 + 0.024 * Math.sin(4 * time);
     this.target.set(x, y, z);
@@ -128,7 +132,7 @@ export class FishingNet extends THREE.Group {
         const t = r / ROWS;
         const width = lerp(radius * t, bag * Math.sin(t * 2.8) * (1 + 0.22 * settle), close);
         const radial = width * (1 + fold + arc * 0.17 * dir.x * this.side);
-        const depth = (0.072 + 0.028 * Math.sin(2.6 * time + t * 4)) * (1 - t * t);
+        const depth = (0.045 + 0.018 * Math.sin(2.6 * time + t * 4)) * (1 - t * t);
         const drop = lerp(-depth * spread + arc * (0.1 - t * 0.24), bag * 1.62 * (t - 0.5) * (1 - 0.38 * settle), close);
         const ripple = t * (0.026 * wave + (i % 3 ? -0.014 : 0) + arc * this.side * dir.x * 0.17);
         this.cloth.setXYZ(r * STRIDE + i, radial * dir.x, drop + ripple, radial * dir.z);
@@ -143,9 +147,10 @@ export class FishingNet extends THREE.Group {
     this.cloth.needsUpdate = this.floats.instanceMatrix.needsUpdate = true;
     // Lead rope leaves the near edge and sags under its own weight.
     const dx = b.x - this.position.x, dz = b.z - this.position.z;
-    const handX = dx * cos - dz * sin + (casting ? 0.18 * this.side : 0);
-    const handY = b.ride.y + (casting || unloading ? 0.37 : 0.18) - this.position.y;
-    const handZ = dx * sin + dz * cos + (casting ? 0.08 : unloading ? -0.19 : -0.68 * size);
+    const inHand = casting || unloading || b.mooring;
+    const handX = dx * cos - dz * sin + (inHand ? gripX : 0);
+    const handY = b.ride.y + (inHand ? grip.y : 0.18) - this.position.y;
+    const handZ = dx * sin + dz * cos + (inHand ? gripZ : -0.68 * size);
     const near = casting ? (this.side > 0 ? COLS / 2 : 0) : COLS / 4;
     // Start the closed rim at the attachment point, then continue out along the lead.
     for (let i = 0; i <= COLS; i++) this.cord.copyAt(i, this.cloth, ROWS * STRIDE + (i + near) % COLS);
