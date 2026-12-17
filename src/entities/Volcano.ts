@@ -207,7 +207,9 @@ export function volcanoRockGeometry(): THREE.BufferGeometry {
 /** One breached outlet splits into three channels across the lower apron. */
 export function volcanoChannel(f: number, branch: number): number {
   const fork = Math.max(0, (f - 0.30) / 0.70);
-  return 0.35 + (branch - 1) * 0.68 * fork * fork + Math.sin(f * 10) * 0.045 * f;
+  // Keep a common sinuous throat above the split, then vary both banks.
+  const bend = Math.sin(f * 11) * .043 + Math.sin(f * 19) * .018;
+  return .35 + bend + (branch - 1) * .68 * fork * fork + fork * .045 * Math.sin(f * 15 + branch * 2);
 }
 
 // Smooth seeded value noise avoids repeating stripes in dirt and molten surfaces.
@@ -388,6 +390,7 @@ export class Volcano {
   private smoke: THREE.Sprite[] = [];
   private lavaTime = { value: 0 };
   private lavaHeat = { value: 0 };
+  private lavaPulse = { value: 0 };
   private streams: THREE.Mesh[] = [];
   private bubbles: THREE.Mesh[] = [];
   private craterLight = new THREE.PointLight(0xff6a12, 0, 16, 2);
@@ -609,22 +612,28 @@ export class Volcano {
       shader.uniforms.uLavaTime = this.lavaTime;
       shader.uniforms.uLavaHeat = this.lavaHeat;
       shader.uniforms.uLavaFrame = frame;
-      shader.vertexShader = 'varying vec3 vLavaPosition; varying vec2 vLava; attribute vec2 aLava; uniform mat4 uLavaFrame;\n' + shader.vertexShader;
+      shader.uniforms.uLavaPulse = this.lavaPulse;
+      shader.vertexShader = 'varying vec3 vLavaPosition; varying vec2 vLava; attribute vec2 aLava; uniform mat4 uLavaFrame; uniform float uLavaTime, uLavaHeat, uLavaPulse;\n' + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         vLava = aLava;
+        // A raised, moving crest down the centre, with stationary banks.
+        if (aLava.x >= 0.0) {
+          float wave = sin(aLava.x * 23.0 - uLavaTime * 1.7 + aLava.y * .9);
+          transformed.y += (.045 + .042 * wave) * (1.0 - aLava.y * aLava.y) * uLavaHeat;
+        }
         vec4 lavaPoint = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           lavaPoint = instanceMatrix * lavaPoint;
         #endif
-        vLavaPosition = (uLavaFrame * modelMatrix * lavaPoint).xyz;`);
-      shader.fragmentShader = 'varying vec3 vLavaPosition; varying vec2 vLava; uniform float uLavaTime; uniform float uLavaHeat;\n' + SURFACE_NOISE + `
+        vLavaPosition = aLava.x < -2.5 ? position : (uLavaFrame * modelMatrix * lavaPoint).xyz;`);
+      shader.fragmentShader = 'varying vec3 vLavaPosition; varying vec2 vLava; uniform float uLavaTime; uniform float uLavaHeat, uLavaPulse;\n' + SURFACE_NOISE + `
         // Temperature to colour: black crust, dull red, orange, yellow, a white-hot core.
         vec3 lavaRamp(float T) {
-          vec3 c = mix(vec3(0.035, 0.018, 0.012), vec3(0.42, 0.035, 0.008), smoothstep(0.06, 0.3, T));
-          c = mix(c, vec3(0.95, 0.22, 0.015), smoothstep(0.3, 0.58, T));
-          c = mix(c, vec3(1.0, 0.55, 0.05), smoothstep(0.58, 0.82, T));
-          return mix(c, vec3(1.0, 0.86, 0.36), smoothstep(0.84, 1.02, T));
+          vec3 c = mix(vec3(0.035, 0.018, 0.012), vec3(.37, .011, .003), smoothstep(0.06, 0.3, T));
+          c = mix(c, vec3(.94, .062, .003), smoothstep(0.3, 0.58, T));
+          c = mix(c, vec3(1.0, .226, .009), smoothstep(0.58, 0.82, T));
+          return mix(c, vec3(1.0, .66, .17), smoothstep(.85, 1.11, T));
         }
         // Bubbles welling up through the lake: each cell's bubble swells, its rim brightening, then pops.
         float lavaBubbles(vec2 p, float t) {
@@ -639,7 +648,7 @@ export class Volcano {
             float r = 0.08 + life * 0.34, d = length(o + h * 0.8 + 0.1 - gf);
             float dome = 1.0 - smoothstep(0.0, r, d);
             float rim = 1.0 - smoothstep(0.0, 0.045, abs(d - r));
-            b = max(b, (dome * 0.55 + rim) * smoothstep(1.0, 0.82, life) * step(0.25, ph));
+            b = max(b, (dome * 0.55 + rim) * (1.0 - smoothstep(0.82, 1.0, life)) * step(0.25, ph));
           }
           return b;
         }
@@ -653,32 +662,43 @@ export class Volcano {
           // A flow: hot down its middle, crusting at its edges and further down. Long ripples and
           // rafts of crust slide downhill, slowing as the lava cools.
           float f = vLava.x, s = vLava.y, edge = abs(s);
-          float along = f * 30.0 - t * (1.9 - 0.9 * f);
+          // Vary spacing along the channel, not with the age of the island.
+          // Multiplying time by f used to compress crust into stripes on long sessions.
+          float along = f * (24.0 + 12.0 * f) - t * 2.12;
+          along += .72 * sin(f * 14.0 + s * 2.1 - t * .65);
           float ripple = surfaceNoise(vec3(s * 2.0, along * 0.32, 1.0)) * 0.6 + surfaceNoise(vec3(s * 5.0, along * 0.9, 4.0)) * 0.4;
           float crust = surfaceNoise(vec3(s * 1.7 + 9.0, along * 0.42, 7.0)) * 0.7 + surfaceNoise(vec3(s * 4.3, along * 1.1, 2.0)) * 0.3;
           float core = 1.0 - smoothstep(0.1, 1.0, edge);
           T = mix(0.5, 1.0, core) * (0.86 + 0.34 * (ripple - 0.5)) - f * 0.05;
           // Fresh surges from the crater run down the flow one after another: bright, fast fronts.
           float surge = pow(max(0.0, sin(f * 11.0 - t * 1.5 + s * 0.6)), 6.0);
-          T += 0.2 * surge * core;
+          T += .22 * surge * core;
+          T += .12 * (ripple - .45) - .09 * edge;
           // (While it erupts the flow stays molten: only scattered rafts of crust ride on it, mostly at its edges.)
-          float crusted = smoothstep(0.78 - 0.1 * f - 0.26 * edge, 0.86 - 0.08 * f - 0.22 * edge, crust) * (1.0 - surge * 0.8);
+          float skin = .71 - .085 * f - .245 * edge - .19 * (1.0 - uLavaHeat);
+          float crusted = smoothstep(skin - .045, skin + .045, crust) * (1.0 - surge * .78);
           T = mix(T, 0.1, crusted * 0.8);
           // A glowing seam round every raft of crust.
-          T = max(T, 0.55 * (1.0 - smoothstep(0.0, 0.035, abs(crust - (0.82 - 0.09 * f - 0.24 * edge)))));
+          T = max(T, .72 * (1.0 - smoothstep(.0, .048, abs(crust - skin))));
         } else if (vLava.x > -1.5) {
           // The crater lake turns slowly (faster near the middle), skinned with drifting crust and
           // broken by bubbles that swell and burst.
-          float ang = atan(rel.y, rel.x) + t * 0.22 / (0.5 + radius);
+          // Bounded shear avoids winding the crust into ever finer rings.
+          float ang = atan(rel.y, rel.x) + t * .16 + .43 * sin(radius * 1.7 - t * .31);
           vec2 sw = vec2(cos(ang), sin(ang)) * radius;
           float n = surfaceNoise(vec3(sw * 1.7, t * 0.12)) * 0.65 + surfaceNoise(vec3(sw * 4.0, t * 0.2 + 5.0)) * 0.35;
           float bub = lavaBubbles(sw * 2.1, t);
           T = 0.6 + 0.3 * (n - 0.5) + 0.38 * bub - 0.2 * smoothstep(1.4, 2.9, radius);
+          T += uLavaPulse * .31 * (1.0 - smoothstep(.2, 2.6, radius));
           float crusted = smoothstep(0.54, 0.66, n) * smoothstep(0.3, 1.8, radius) * (1.0 - bub);
           T = mix(T, 0.09, crusted);
           T = max(T, 0.55 * (1.0 - smoothstep(0.0, 0.03, abs(n - 0.64))) * smoothstep(0.5, 2.0, radius));
+        } else if (vLava.x < -2.5) {
+          // Dark basalt flecks rotate with the thrown rock, not the mountain.
+          float fleck = surfaceNoise(lp * 1.55 + 3.5);
+          T = mix(.87, .07, smoothstep(.47, .63, fleck));
         } else {
-          // Rolling lobes and flung bombs: molten, with a little crust tumbling over them.
+          // Rolling lobes ride on the flow.
           float n = surfaceNoise(lp * 3.2 + vec3(0.0, -t * 0.8, t * 0.3));
           T = 0.6 + 0.3 * (n - 0.5);
           T = mix(T, 0.1, smoothstep(0.58, 0.72, n) * 0.85);
@@ -688,11 +708,11 @@ export class Volcano {
         float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
         vec3 lavaCol = lavaRamp(T);
         float glowing = smoothstep(0.1, 0.32, T) * uLavaHeat;
-        diffuseColor.rgb = mix(vec3(0.05, 0.035, 0.03), lavaCol * 0.25, glowing);
-        totalEmissiveRadiance = lavaCol * glowing * (0.8 + 0.3 * facing) * 1.4;
+        diffuseColor.rgb = mix(vec3(0.05, 0.035, 0.03), lavaCol * .145, glowing);
+        totalEmissiveRadiance = lavaCol * glowing * (.86 + .26 * facing);
       `);
     };
-    this.glow.customProgramCacheKey = () => 'volcano-lava-4';
+    this.glow.customProgramCacheKey = () => 'volcano-lava-5';
     this.lava = new THREE.Group(); this.lava.name = 'Active lava'; this.group.add(this.lava);
     const emberMat = this.embers.points.material as THREE.ShaderMaterial;
     emberMat.blending = THREE.AdditiveBlending;
@@ -830,8 +850,10 @@ export class Volcano {
     const since = phase === 'erupting' ? VOLCANO.eruptSecs - this.state.remaining : VOLCANO.eruptSecs;
     this.spurt = phase === 'erupting' ? ventPulse(since) : 0;
     this.lava.visible = strength > 0;
-    this.craterLight.intensity = strength * (24 + Math.sin(t * 2.7) * 3 + Math.sin(t * 7.3) * 1.5);
-    this.lavaTime.value = t; this.lavaHeat.value = strength;
+    this.craterLight.intensity = strength * (14 + Math.sin(t * 2.7) * 3 + Math.sin(t * 7.3) * 1.5);
+    this.lavaTime.value = t;
+    this.lavaHeat.value = strength;
+    this.lavaPulse.value = this.spurt;
     const lake = LAKE_LOW + (LAKE_FULL - LAKE_LOW) * (phase === 'erupting' ? Math.min(1, since / 6) : cooling);
     this.pool.position.y = lake + Math.sin(t * 1.7) * 0.04 * strength;
     const widen = 1 + (lake - LAKE_LOW) * 0.16;
@@ -921,7 +943,7 @@ export class Volcano {
         this.embers.spawn(.38, lake + .2, 0, Math.cos(a) * v, 6 + Math.random() * 6,
           Math.sin(a) * v, 1.2 + Math.random() * 1.4, .14 + Math.random() * .12);
       }
-      this.craterLight.intensity *= 1 + this.spurt * 1.3;
+      this.craterLight.intensity *= 1 + this.spurt * .8;
       for (let i = 0; i < BOMBS; i++) {
         const period = 3.2 + (i % 7) * 0.17, u = ((since / period + i * 0.618034) % 1), s = u * period;
         // A bomb thrown during a spurt keeps its extra height for its whole flight.
@@ -943,7 +965,7 @@ export class Volcano {
     const glowMat = this.craterGlow.material as THREE.SpriteMaterial;
     // Lava on its way: the plume thickens and darkens, and the crater starts to glow.
     const rumble = this.state.rumbling ? Math.min(1, (VOLCANO.rumble - this.state.remaining) / 20) : 0;
-    glowMat.opacity = Math.max(strength, rumble * 0.45) * (0.2 + Math.sin(t * 2.7) * 0.03);
+    glowMat.opacity = Math.max(strength, rumble * .45) * (.12 + Math.sin(t * 2.7) * .025 + this.spurt * .14);
     // Smoke: a thin pale plume while it threatens; a dense, dark ash column, lit orange from below,
     // while it erupts. Puffs rise fast from the vent, slow, swell and drift downwind.
     const erupting = phase === 'erupting', heavy = erupting ? 1 : rumble * 0.8;
@@ -954,15 +976,17 @@ export class Volcano {
       const rise = 1 - (1 - f) ** 1.7;
       const swirl = i * 2.39996 + t * 0.15;
       const spread = 0.5 + f * 3.2;
-      const drift = f * f * 9;
-      const size = 2.6 + 1.4 * heavy + f * (11 + 6 * heavy) + (i % 4) * 0.8;
+      // Turbulent curls shear off the plume as it rises.
+      const drift = f * f * 9 + f * Math.sin(t * .59 - rise * 7.8) * 1.65;
+      const size = (2.6 + 1.4 * heavy + f * (11 + 6 * heavy) + (i % 4) * .8)
+        * (1 + .14 * Math.sin(t * 1.14 - rise * 9 + i * .23));
       m.position.set(0.38 + drift + Math.cos(swirl) * spread, 9.6 + rise * (13 + 4 * heavy), Math.sin(swirl) * spread * 1.2 + f * f * 2.5);
       // Undo the mountain's uneven scale so puffs stay round.
       m.scale.set(size / 1.5, size / 2.15, 1);
       const material = m.material as THREE.SpriteMaterial;
       const fade = Math.min(1, f / 0.06) * (1 - f) ** 1.3;
       material.opacity = amount * fade * (0.8 + 0.15 * heavy) * (i % 2 || !this.state.active || heavy > 0.5 ? 1 : 0.6);
-      const ember = strength * Math.max(0, 1 - f * 3.2);
+      const ember = strength * Math.max(0, 1 - f * 3.2) * (.74 + this.spurt * .85);
       const grey = (0.46 + f * 0.16) * (1 - heavy) + (0.2 + f * 0.2) * heavy;
       const lit = grey * (0.25 + 0.75 * this.daylight);
       material.color.setRGB(lit + ember * 0.55, lit * 0.97 + ember * 0.18, lit * 0.95 + ember * 0.02);
