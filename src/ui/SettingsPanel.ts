@@ -34,6 +34,7 @@ export function settingsMarkup(): string {
       <h2>Display</h2>
       <label class="settings-row">Detail<select data-k="preset" aria-label="Graphics detail"><option value="ultra">Ultra</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
       ${switchRow('shadows', 'Shadows')}${switchRow('dayNight', 'Day & night')}${switchRow('weather', 'Weather')}${switchRow('motion', 'Plant movement', 'Includes leaves and sea spray')}${switchRow('cinematics', 'Cinematic camera', 'A short camera move for weddings, temples and other big moments; any tap skips it')}
+      ${switchRow('eventFlyover', 'Event flyovers', 'Use a wider aerial view for cinematic events')}${switchRow('idleFlyover', 'Idle flyover', 'After 90 seconds of inactivity. Move the mouse or tap to return.')}
       <p class="settings-note" data-low-motion hidden>Low keeps plants still and skips decorative wind, mist, light shafts and drifting particles.</p>
       <h2>Performance</h2>${switchRow('motionRes', 'Smoother camera movement', 'Adjusts resolution while moving')}${switchRow('batterySaver', 'Battery saver', '30 frames a second while the view is still')}
       <details class="settings-disclosure"><summary>Advanced options<span aria-hidden="true">›</span></summary><div class="settings-details">

@@ -737,10 +737,10 @@ button.goal-item:hover { background: rgba(255, 255, 255, 0.08); }
 .obtn.sm svg { width: 15px; height: 15px; }
 
 /* Exploration is navigation only: the normal action HUD is unavailable. */
-body.exploring #hud { visibility: hidden; pointer-events: none; }
-body.exploring #hud * { pointer-events: none !important; }
+body.flyover #hud, body.exploring #hud { visibility: hidden; pointer-events: none; }
+body.flyover #hud *, body.exploring #hud * { pointer-events: none !important; }
 .explore-ui { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
-.explore-ui button { pointer-events: auto; touch-action: none; user-select: none; }
+.explore-ui button.btn { color: #ffe08a; pointer-events: auto; touch-action: none; user-select: none; }
 .explore-opts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .explore-title { font-weight: bold; letter-spacing: 1px; }
 .explore-height { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: bold; letter-spacing: 2px; background: #29262ecc; border: 1px solid #d8af56; border-radius: 16px; padding: 4px 10px; pointer-events: auto; }

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { CAMERA, RENDER } from '../config';
 import { clamp, lerp, smoothstep } from '../world/noise';
+import type { CameraPose } from './Cinematics';
 import { World } from '../world/World';
+
+export type FlyoverPose = CameraPose & { height: number; pitch: number };
 
 /**
  * Miniature-diorama camera: narrow FOV, looking down ~53°, tilting lower when close.
@@ -23,7 +26,17 @@ export class CameraRig {
   private lensCur = { fov: RENDER.fov, roll: 0, pitch: CAMERA.pitch, mix: 0 };
   /** A scripted camera move (see Cinematics) is driving the view: keep the camera above the ground. */
   scripted = false;
+  flyoverPose: FlyoverPose | null = null;
   private groundY = 0;
+
+  surfaceAt(x: number, z: number): number { return Math.max(0, this.world.heightAt(x, z)); }
+
+  endFlyover(): void {
+    this.flyoverPose = null;
+    this.cur = { ...this.goal };
+    this.groundY = this.surfaceAt(this.cur.x, this.cur.z);
+    this.apply();
+  }
   /** Allow a full extra pan radius offshore without changing the playable map. */
   readonly boundRadius: number;
 
@@ -40,6 +53,7 @@ export class CameraRig {
   }
 
   get pitch(): number {
+    if (this.flyoverPose) return this.flyoverPose.pitch * Math.PI / 180;
     const auto = this.autoPitch;
     // The lens's free pitch takes over (and hands back) gradually.
     const m = this.lensCur.mix;
@@ -158,6 +172,13 @@ export class CameraRig {
   }
 
   update(dt: number): void {
+    if (this.flyoverPose) {
+      const { x, z, dist, yaw, tilt, height } = this.flyoverPose;
+      Object.assign(this.cur, { x, z, dist, yaw, tilt });
+      this.groundY = height;
+      this.apply();
+      return;
+    }
     if (this.cinematicTarget) {
       this.goal.x = this.cinematicTarget.x;
       this.goal.z = this.cinematicTarget.z;
@@ -211,7 +232,7 @@ export class CameraRig {
       this.groundY + Math.sin(p) * d,
       this.cur.z + Math.cos(this.cur.yaw) * Math.cos(p) * d
     );
-    if (this.cinematicTarget || this.lens || this.scripted) {
+    if (this.cinematicTarget || this.lens || this.scripted || this.flyoverPose) {
       const floor = Math.max(0, this.world.heightAt(this.camera.position.x, this.camera.position.z)) + 0.8;
       this.camera.position.y = Math.max(floor, this.camera.position.y);
     }

@@ -36,6 +36,9 @@ export interface CinematicsOptions {
   canPlay?: () => boolean;
   /** The player's setting, and island movement (reduce motion): false plays nothing at all. */
   enabled?: () => boolean;
+  /** An active island tour can frame a moment without starting a second camera. */
+  onRequest?: (subject: CinematicSubject) => void;
+  aerial?: () => boolean;
   onStart?: (kind: CinematicKind) => void;
   onEnd?: (kind: CinematicKind, how: CinematicEnd) => void;
 }
@@ -162,6 +165,7 @@ export class Cinematics {
    * seconds for them to finish, and is dropped if they don't.
    */
   play(kind: CinematicKind, subject: CinematicSubject, o: PlayOptions = {}): boolean {
+    this.opts.onRequest?.(subject);
     if (!this.allowed(kind)) return false;
     if (this.opts.canPlay?.() === false) {
       const left = o.patience ?? CINEMATIC.patience;
@@ -176,11 +180,14 @@ export class Cinematics {
     const get = typeof subject === 'function' ? subject : () => subject;
     const at = get();
     if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return false;
-    const shot = SHOTS[kind], rig = this.rig;
+    const normal = SHOTS[kind], rig = this.rig;
+    const aerial = this.opts.aerial?.();
+    const shot = aerial ? { ...normal, dist: normal.dist * 1.45, tilt: 4, push: .82,
+      orbit: Math.sign(normal.orbit) * .76, hold: normal.hold + 3 } : normal;
     const saved = { ...rig.goal }, from = { ...rig.cur };
     // Further to fly (across the island, or a long way in or out) takes a little longer.
     const far = Math.hypot(at.x - from.x, at.z - from.z) / 60 + Math.abs(Math.log(Math.max(1, from.dist) / this.distFor(shot, at))) * 0.6;
-    const secs = Math.min(CINEMATIC.travel[1], CINEMATIC.travel[0] + far * 0.6);
+    const secs = Math.min(CINEMATIC.travel[1], CINEMATIC.travel[0] + far * 0.6) * (aerial ? 1.65 : 1);
     this.now = { kind, shot, subject: get, at: { ...at }, from, saved, t: 0, inSecs: secs, outSecs: secs, outAt: secs + shot.hold, onEnd };
     this.lastPlayed.set(kind, this.clock);
     rig.scripted = true;

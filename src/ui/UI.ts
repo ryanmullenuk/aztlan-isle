@@ -243,7 +243,7 @@ export class UI {
     // Not while the player is busy: mid-drag, placing, sculpting, in Photo Mode or a cinematic.
     this.dialog.canShow = () => {
       const g = this.game;
-      return !this.zen && !this.photo?.open && !g.placing && !g.input?.touching && !g.input?.navigating && !g.wildlifeView?.active
+      return !this.zen && !g.flyover?.active && !this.photo?.open && !g.placing && !g.input?.touching && !g.input?.navigating && !g.wildlifeView?.active
         && g.isPlaying && (this.settings?.classList.contains('hidden') ?? true);
     };
     this.tooltip = el('div', 'tooltip hidden');
@@ -417,6 +417,12 @@ export class UI {
 
   private closeInventory: () => void = () => {};
   private openInventory: () => void = () => {};
+  get menuOpen(): boolean {
+    // On desktop the checklist can be open inside the collapsed clock.
+    return !!this.root.querySelector(':is(.popup,.modal,.gd-backdrop,.alert-panel,.buildmenu):not(.hidden), ' +
+      '.tl:not(.tl-collapsed) > :is(.inventory-panel,.village-priorities,.goal-list):not(.hidden)');
+  }
+
   /** The tutorial card is on screen. */
   get tutorialOpen(): boolean {
     return !!this.tutorial && !this.tutorial.classList.contains('hidden');
@@ -503,7 +509,7 @@ export class UI {
     camera.dataset.tut = 'camera';
     camera.onclick = () => this.photo.enter();
     const eye = el('button', 'ib', ICONS.eye);
-    eye.title = 'Views: hide the interface, the whole island, explore, wildlife';
+    eye.title = 'Views: hide the interface, the whole island, explore, wildlife, flyover';
     eye.setAttribute('aria-label', 'Views');
     eye.dataset.tut = 'views';
     const explore = el('button', 'ib', ICONS.person);
@@ -564,6 +570,9 @@ export class UI {
     this.root.appendChild(tr);
     // The eye's menu: every way of looking at the island.
     this.viewPop = el('div', 'panel popup terrain-pop view-pop hidden');
+    const fly = el('button', 'tp-item');
+    fly.title = 'Fly over the island. Move the mouse or tap to return.';
+    fly.onclick = () => this.game.startFlyover();
     for (const b of [over, explore, wildlife]) b.className = 'tp-item';
     const hide = el('button', 'tp-item') as HTMLButtonElement;
     hide.onclick = () => this.toggleZen(true);
@@ -572,7 +581,8 @@ export class UI {
     label(over, ICONS.island, 'Island view');
     label(explore, ICONS.person, 'Explore');
     label(wildlife, ICONS.wildlife, 'Wildlife');
-    for (const b of [hide, over, explore, wildlife]) {
+    label(fly, ICONS.eagle, 'Flyover');
+    for (const b of [hide, over, explore, wildlife, fly]) {
       const run = b.onclick;
       b.onclick = (e) => { this.closePopups(); run?.call(b, e); };
       this.viewPop.appendChild(b);

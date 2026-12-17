@@ -61,6 +61,7 @@ import { Body, Crowding } from './entities/Crowding';
 import { Atmosphere } from './render/Atmosphere';
 import { GodHand } from './entities/GodHand';
 import type { Grave } from './render/Graves';
+import { Flyover } from './render/Flyover';
 import { Cinematics } from './render/Cinematics';
 import { Letterbox } from './ui/Letterbox';
 import { decorativeMotion } from './render/VisualQuality';
@@ -205,6 +206,8 @@ export interface Settings {
   motion: boolean;
   /** A short camera move for weddings, temples and other big moments. */
   cinematics: boolean;
+  eventFlyover: boolean;
+  idleFlyover: boolean;
   /** Chunky pixel-art rendering. */
   pixel: boolean;
   /** Testing (or god mode): buildings and upgrades finish the moment they are placed. */
@@ -365,6 +368,7 @@ export class Game {
   private graveSpin: { x: number; z: number } | null = null;
   hand!: GodHand;
   cinematics!: Cinematics;
+  flyover!: Flyover;
   private letterbox!: Letterbox;
   atmosphere!: Atmosphere;
   crowding!: Crowding;
@@ -923,21 +927,52 @@ export class Game {
     });
 
     this.ui = new UI(this);
-    // Short camera moves for the big moments (any tap skips one; off with motion or its own setting).
+    // The tour uses actual island landmarks and live animal positions.
+    this.flyover = new Flyover(this.rig, index => {
+      const w = this.world, m = w.meadow;
+      const coast = { x: m.x + w.seaDir.x * (m.r + 9), z: m.z + w.seaDir.z * (m.r + 9) };
+      const route = [m, w.glade ?? coast, this.volcano.group.visible ? this.volcano : m, ...w.islets, coast];
+      return route[index % route.length];
+    }, () => this.wildlifeSubjects(), () => this.settings.dayNight && this.lighting.overcast < .55 &&
+      auroraStrength(this.world.seed, this.time.day, this.time.t) > .35, active => {
+        document.body.classList.toggle('flyover', active);
+        this.input.clear();
+        this.cursorActive = false;
+        if (!active && this.awaitingFire && !this.boats.arriving && !this.placing) this.promptCampfire();
+      });
     this.letterbox = new Letterbox(() => this.cinematics.skip());
     this.cinematics = new Cinematics(this.rig, {
-      enabled: () => this.settings.motion && this.settings.cinematics !== false,
-      canPlay: () => !this.introFollow && !this.photoMode && !this.awaitingFire && !this.placing && !this.moving && !this.explorer?.active && !this.wildlifeView?.active && !this.ui.tutorialOpen && !this.ui.dialog.showing,
+      enabled: () => !this.flyover.active && this.settings.cinematics !== false && (this.settings.motion || this.settings.eventFlyover),
+      aerial: () => this.settings.eventFlyover,
+      onRequest: subject => { if (this.settings.cinematics) this.flyover.event(subject); },
+      canPlay: () => !this.input.touching && !this.input.navigating && !this.ui.menuOpen && !this.introFollow && !this.photoMode && !this.awaitingFire && !this.placing && !this.moving && !this.explorer?.active && !this.wildlifeView?.active && !this.ui.tutorialOpen && !this.ui.dialog.showing,
       onStart: () => this.letterbox.show(),
       onEnd: () => this.letterbox.hide(),
     });
+    // Consume the wake-up press before it can select, grab or issue a world action.
+    const wake = (e: Event) => {
+      const touring = this.flyover.active;
+      this.flyover.interrupt();
+      if (e.type === 'pointermove' && this.settings.eventFlyover && this.cinematics.playing) this.cinematics.skip();
+      if (touring && e.type !== 'pointermove') {
+        e.stopImmediatePropagation();
+        if (e.cancelable) e.preventDefault();
+      }
+    };
+    for (const name of ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const)
+      window.addEventListener(name, wake, { capture: true, passive: false });
+    window.addEventListener('blur', () => this.flyover.interrupt());
+    document.addEventListener('visibilitychange', () => this.flyover.interrupt());
     this.encounters = new WildlifeEncounters({
       start: (kind, avoidBoat) => this.startEncounter(kind, avoidBoat),
       dismiss: () => this.ui.dismissAlert('wildlife-encounter'),
-      notify: e => this.ui.toast(e.text, 'info', () => this.encounterPosition(e), {
-        key: 'wildlife-encounter', label: 'Watch', noFocus: true,
-        onView: () => { if (this.encounterPosition(e)) this.toggleWildlife(e.subject); },
-      }),
+      notify: e => {
+        if (this.flyover.active) this.flyover.event(() => this.encounterPosition(e));
+        this.ui.toast(e.text, 'info', () => this.encounterPosition(e), {
+          key: 'wildlife-encounter', label: 'Watch', noFocus: true,
+          onView: () => { if (this.encounterPosition(e)) this.toggleWildlife(e.subject); },
+        });
+      },
     }, save?.encounters);
     if (save) this.fires.announceRestored();
     this.volcano.state.onErupt = () => { if (!this.volcano.state.forced) this.eco.res.belief = Math.max(0, this.eco.res.belief - 75); this.cinematics?.play('eruption', { x: this.volcano.x, z: this.volcano.z, radius: 14 }); };
@@ -1258,7 +1293,7 @@ export class Game {
         cursorRay = ray;
       }
       // Panning / rotating / pinching the camera must not panic wildlife under the finger.
-      const calm = this.input.navigating || !!this.wildlifeView?.active;
+      const calm = this.input.navigating || !!this.wildlifeView?.active || this.flyover.active;
       this.wildlife.update(dt, { ray: calm ? null : cursorRay, ground: h.active && !calm && this.cursorActive ? this.cursorWorld : null, camTarget: this.rig.target }, this.colony.grid);
       void realDt;
       this.boats.update(dt, this.time.elapsed);
@@ -1377,7 +1412,7 @@ export class Game {
   promptCampfire(): void {
     if (this.buildings.hasCampfire) return;
     this.awaitingFire = true;
-    if (this.wildlifeView?.active) return;
+    if (this.wildlifeView?.active || this.flyover?.active) return;
     this.startPlacing('campfire');
     this.ui.setHint('Choose where to light the <b>campfire</b>: this is where your village begins. Pick open, flat land with room to grow.');
   }
@@ -1431,7 +1466,7 @@ export class Game {
 
   private loadSettings(preset: PresetName): Settings {
     // Depth of field (the tilt-shift look) is off unless the player turns it on in Settings.
-    const def: Settings = { preset, dofOptIn: true, dof: true, dofStrength: NEW_GAME_DOF, volume: 0.7, music: 0.5, muted: false, chatter: true, moodIcons: true, wildlifeAlerts: true, menuInfo: true, fps: false, showMap: false, autoQuality: true, shadows: true, dayNight: true, weather: true, motion: true, cinematics: true, pixel: false, instantBuild: false, testFullIsland: true, renderScale: 1, motionRes: true, haptics: true, batterySaver: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches };
+    const def: Settings = { preset, dofOptIn: true, dof: true, dofStrength: NEW_GAME_DOF, volume: 0.7, music: 0.5, muted: false, chatter: true, moodIcons: true, wildlifeAlerts: true, menuInfo: true, fps: false, showMap: false, autoQuality: true, shadows: true, dayNight: true, weather: true, motion: true, cinematics: true, eventFlyover: false, idleFlyover: true, pixel: false, instantBuild: false, testFullIsland: true, renderScale: 1, motionRes: true, haptics: true, batterySaver: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches };
     try {
       const s = JSON.parse(localStorage.getItem(SAVE.settingsKey) ?? 'null');
       // Settings saved before depth of field became opt-in had it on by default: start those off too.
@@ -1637,6 +1672,18 @@ export class Game {
   toggleMute(): void {
     this.settings.muted = !this.settings.muted;
     this.applySettings();
+  }
+
+  startFlyover(): void {
+    if (this.flyover.active || this.explorer?.active || this.wildlifeView?.active || this.photoMode) return;
+    this.cinematics.skip();
+    if (this.moving) this.endMove();
+    this.sculptor.end();
+    this.setTool('select');
+    this.select(null);
+    this.introFollow = false;
+    this.rotateHold = 0;
+    this.flyover.start();
   }
 
   toggleExplore(): void {
@@ -3800,6 +3847,13 @@ export class Game {
       } else if (!f) this.followId = -1;
     }
     this.cinematics.update(realDt);
+    const canTour = this.playing && this.settings.idleFlyover && !this.time.paused && !this.introFollow &&
+      !this.awaitingFire && !this.photoMode && !this.explorer?.active && !this.wildlifeView?.active &&
+      !this.cinematics.playing && this.followId < 0 && this.tool === 'select' && !this.placing &&
+      !this.moving && !this.movingGrave && !this.hand.held && !this.rotateHold && !this.input.touching &&
+      !this.input.navigating && !this.ui.dialog.showing && !this.ui.tutorialOpen;
+    this.flyover.updateIdle(realDt, canTour, () => !this.ui.menuOpen);
+    this.flyover.update(realDt);
     this.wildlifeView?.update(realDt);
     if (this.explorer?.active) this.explorer.update(realDt);
     else this.rig.update(realDt);

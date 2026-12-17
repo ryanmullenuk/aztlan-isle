@@ -114,3 +114,18 @@ test('Sandbox and Instant Build only unlock through the GODMODE island name',{sk
  // GODMODE is part of the Full Island: without it, the name alone opens nothing.
  game.fullIsland.unlocked=false;ui.syncSettingsControls();assert.ok(hidden());assert.equal(offersSandbox(),false);
 });
+
+test('flyover switches persist independently and a collapsed checklist allows idle tours', () => {
+  const {q, ui} = setup();
+  const idle = q('[data-k="idleFlyover"]'), events = q('[data-k="eventFlyover"]');
+  assert.equal(idle.checked, true);
+  assert.equal(events.checked, false);
+  idle.click(); events.click();
+  const restored = (Game.prototype as any).loadSettings('medium');
+  assert.equal(restored.idleFlyover, false);
+  assert.equal(restored.eventFlyover, true);
+  ui.root.insertAdjacentHTML('beforeend', '<div class="tl tl-collapsed"><div class="goal-list"></div></div>');
+  assert.equal(ui.menuOpen, false);
+  ui.root.querySelector('.tl').classList.remove('tl-collapsed');
+  assert.equal(ui.menuOpen, true);
+});
