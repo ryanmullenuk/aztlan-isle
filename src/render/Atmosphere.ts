@@ -146,7 +146,9 @@ export class Mist {
           vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
           vec3 toCam = normalize(cameraPosition - wp.xyz);
           // A level sheet seen edge-on is a hard line: it fades out as the view comes down to it.
-          vFace = smoothstep(0.05, 0.32, abs(toCam.y));
+          vFace = smoothstep(0.05, 0.32, abs(toCam.y))
+                * smoothstep(4.0, 15.0, distance(cameraPosition, instanceMatrix[3].xyz))
+                * (1.0 - 0.7 * smoothstep(0.55, 0.95, abs(toCam.y)));
           // Looking toward the low sun the mist lights up.
           float f = max(dot(-toCam, uSunDir), 0.0);
           vGlow = f * f * f;
@@ -177,7 +179,7 @@ export class Mist {
           float cut = mix(1.05, 0.15, vK);
           float a = smoothstep(cut, cut + 0.4, body * 0.6 + edge * 0.6) * edge * vFace * (0.55 + 0.45 * vK);
           if (a < 0.004) discard;
-          gl_FragColor = vec4(uCol * (1.0 + uGlow * vGlow), a * (0.27 + 0.10 * vK));
+          gl_FragColor = vec4(uCol * (1.0 + uGlow * vGlow), a * smoothstep(0.0, 0.24, vK) * (0.15 + 0.08 * vK));
         }`,
       transparent: true,
       depthWrite: false,

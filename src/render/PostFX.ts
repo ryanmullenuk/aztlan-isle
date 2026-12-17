@@ -217,7 +217,7 @@ const GradeShader = {
       float amber = uGolden * smoothstep(0.08, 0.45, l) * (1.0 - smoothstep(0.58, 0.95, l));
       c += vec3(0.034, 0.009, -0.016) * amber;
       // Moonlight is cooler and less saturated; golden light a little richer.
-      c = mix(vec3(l), c, uSat * (1.0 - uNight * 0.3) * (1.0 + 0.07 * uGolden));
+      c = mix(vec3(l), c, uSat * (1.0 - uNight * 0.3) * (1.0 + 0.035 * uGolden));
       // Feared: a little greyer and cooler, the edges darker. Loved: a little warmer and richer.
       float fear = max(0.0, -uMood), love = max(0.0, uMood);
       c = mix(vec3(l), c, 1.0 - 0.22 * fear + 0.1 * love);

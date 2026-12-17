@@ -47,12 +47,12 @@ export const COLORS = {
   sandGold: 0xe8c98e,
   wetSand: 0xc9a86e,
   // Cool leaf shadows and warm sunlit meadow and palm tips.
-  grass: 0x759f35,
-  grassBright: 0xa9bf42,
-  grassOlive: 0x47712e,
+  grass: 0x729043,
+  grassBright: 0xa4af59,
+  grassOlive: 0x456839,
   jungleDark: 0x164628,
-  jungleBright: 0x538d2b,
-  frondTip: 0xb7c940,
+  jungleBright: 0x4c803b,
+  frondTip: 0xb4bf58,
   flowerRed: 0xe4572e,
   flowerOrange: 0xf28c28,
   rock: 0x857b72,
@@ -114,7 +114,7 @@ export const RENDER = {
     tilt: 0.32,
   },
   bloom: { strength: 0.32, radius: 0.5, threshold: 0.86 },
-  grade: { saturation: 0.97, warmth: 0.09, teal: 0.04, contrast: 1.03, vignette: 0.3 },
+  grade: { saturation: 0.94, warmth: 0.058, teal: 0.022, contrast: 1.015, vignette: 0.21 },
   ssao: { radius: 1.2, thickness: 1.2, scale: 1.0, blend: 0.85 },
 };
 

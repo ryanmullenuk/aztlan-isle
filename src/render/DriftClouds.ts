@@ -156,7 +156,9 @@ export class DriftClouds {
    */
   update(dt: number, day: number, camDist: number, camPos: THREE.Vector3, wind = 1): void {
     const C = DRIFT_CLOUDS;
-    const zoom = THREE.MathUtils.smoothstep(camDist, C.fadeIn[0], C.fadeIn[1]);
+    // Keep the overview readable instead of laying a white veil over the island.
+    const zoom = THREE.MathUtils.smoothstep(camDist, C.fadeIn[0], C.fadeIn[1])
+      * (1 - 0.88 * THREE.MathUtils.smoothstep(camDist, 55, 165));
     this.group.visible = zoom > 0.001;
     // The clouds keep casting shadows when their sprites are above the camera.
     this.time += dt;

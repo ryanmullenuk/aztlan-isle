@@ -84,7 +84,7 @@ export class PeakClouds {
       const s = p.scale * (1 + breathe * 0.06);
       p.sprite.scale.set(s * 1.5, s, 1);
       const m = p.sprite.material as THREE.SpriteMaterial;
-      m.opacity = (0.35 + 0.25 * (breathe * 0.5 + 0.5)) * near;
+      m.opacity = (0.14 + 0.11 * (breathe * 0.5 + 0.5)) * near * (1 - THREE.MathUtils.smoothstep(camDist, 70, 200) * 0.80);
       const l = 0.35 + 0.65 * day;
       m.color.setRGB(l, l, l * 1.04);
     }
