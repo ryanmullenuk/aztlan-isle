@@ -3198,10 +3198,8 @@ export class Game {
   private fearClock = 0;
   private jolted = false;
   /**
-   * The ground shakes with the volcano: a low tremble while it rumbles before lava, hard all through
-   * an eruption with a jolt at each spurt from the crater, strongest near the mountain and still
-   * felt across the island. The view is shaken (after the camera has settled for the frame, so it
-   * never drifts); with motion turned off in Settings only the phone's buzz remains.
+   * Short tremors around the volcano fade with distance. The view is offset after
+   * the camera settles, so it never drifts. Motion settings also apply in eruptions.
    * And the people are afraid: when the lava comes they drop what they are doing and run for the
    * village fire, and huddle there until it is over.
    */
@@ -3217,11 +3215,12 @@ export class Game {
       const qa = this.miracleFX.quakeAt;
       const nearQ = mq > 0 ? 1 - THREE.MathUtils.smoothstep(Math.hypot(this.rig.target.x - qa.x, this.rig.target.z - qa.z), 20, 120) : 0;
       // Scaled with the zoom, so it reads the same close in and far out.
-      const amp = Math.max(level * (0.35 + 0.65 * near), mq * (0.3 + 0.7 * nearQ)) * this.rig.cur.dist * 0.0075;
+      const tremor = level * (.09 + .91 * near);
+      const amp = Math.max(tremor, mq * (0.3 + 0.7 * nearQ)) * this.rig.cur.dist * 0.0075;
       cam.position.x += (Math.sin(t * 37.1) + Math.sin(t * 61.7 + 1.3) * 0.6) * amp;
       cam.position.y += (Math.sin(t * 43.3 + 0.7) + Math.sin(t * 71.9) * 0.5) * amp * 0.7;
       cam.position.z += (Math.sin(t * 40.9 + 2.1) + Math.sin(t * 57.3) * 0.6) * amp;
-      cam.rotation.z += Math.sin(t * 29.3) * Math.max(level, mq) * 0.004;
+      cam.rotation.z += Math.sin(t * 29.3) * Math.max(tremor * .45, mq) * 0.004;
       cam.updateMatrixWorld();
     }
     // A buzz in the hand at each spurt.

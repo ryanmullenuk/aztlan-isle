@@ -380,15 +380,16 @@ export class Volcano {
   /** How hard the crater is spurting right now (0..1): the camera shakes and the crater flashes with it. */
   spurt = 0;
   /**
-   * How hard the ground is shaking (0..1): a low tremble while the mountain rumbles before lava,
-   * strong throughout an eruption with a jolt at every spurt, dying away as it cools.
+   * A low, intermittent tremor. Most of the movement comes from short vent pulses.
    */
   get shaking(): number {
     if (!this.group.visible) return 0;
     const p = this.state.phase;
-    if (p === 'erupting') return Math.min(1, 0.55 + this.spurt * 0.45);
-    if (p === 'cooling' && this.state.coolingHot) return 0.3 * Math.min(1, this.state.remaining / 25);
-    return this.state.rumbling ? 0.12 + 0.18 * Math.min(1, (VOLCANO.rumble - this.state.remaining) / VOLCANO.rumble) : 0;
+    if (p === 'erupting') return .045 + .235 * this.spurt;
+    if (p === 'cooling' && this.state.coolingHot) return .045 * Math.max(0, 1 - (VOLCANO.coolSecs - this.state.remaining) / 2);
+    if (!this.state.rumbling) return 0;
+    const build = 1 - this.state.remaining / VOLCANO.rumble;
+    return (.012 + .046 * build) * (.5 + .5 * Math.cos(this.state.remaining * 1.2));
   }
   notify: (message: string) => void = () => {};
 
