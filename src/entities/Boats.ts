@@ -378,7 +378,7 @@ function squareSail(hull: GeoBuilder, y0: number, z: number, w: number, h: numbe
   cloth.computeVertexNormals();
   hull.addBuilt(cloth, undefined, false);
   // Yard and boom.
-  hull.add(P.cyl(0.016, 0.016, w + 0.12, 5), { color: 0x6e4428 }, M.t(0, y0 + h + 0.02, z, 0, 0, Math.PI / 2));
+  hull.add(P.cyl(0.016, 0.016, w + 0.052, 5), { color: 0x6e4428 }, M.t(0, y0 + h + 0.02, z, 0, 0, Math.PI / 2));
   hull.add(P.cyl(0.012, 0.012, w + 0.04, 5), { color: 0x6e4428 }, M.t(0, y0 - 0.01, z, 0, 0, Math.PI / 2));
 }
 
