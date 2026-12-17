@@ -117,15 +117,17 @@ export class WakeTrails {
           vec3 col; float a;
           if (centre) {
             // The churned trail: pale aerated water with boiling foam patches over it.
-            float core = 1.0 - smoothstep(0.15, 1.0, across);
-            float threshold = 0.55 + 0.3 * age;
+            // Break up both margins of the propeller-free wake with the existing swell noise.
+            float edge = abs(side + (fleck - 0.5) * 0.39);
+            float core = 1.0 - smoothstep(0.06, 0.94, edge);
+            float threshold = 0.63 + 0.24 * age;
             // White, boiling churn right behind the stern, breaking up into patches further back.
-            float foam = smoothstep(threshold, threshold + 0.08, lace * core * 1.1 + core * 0.4 * exp(-age * 6.0));
+            float foam = smoothstep(threshold, threshold + 0.08, lace * core + core * 0.18 * exp(-age * 6.0));
             foam = max(foam, step(0.87, fleck) * core * (1.0 - age));
             // The smoothed, milky water the hull leaves lasts longest of all.
-            float aerated = core * (1.0 - age) * 0.28;
+            float aerated = core * (1.0 - age) * (0.08 + 0.16 * lace);
             col = mix(vec3(0.6, 0.85, 0.87) * lightK, white, foam);
-            a = max(foam * 0.85, aerated) * fade;
+            a = max(foam * 0.62, aerated) * fade;
             // Ease in right behind the stern so the trail grows out of the hull.
             a *= smoothstep(0.0, 0.035, age);
           } else {
@@ -158,7 +160,7 @@ export class WakeTrails {
       depthWrite: false,
       fog: true,
     });
-    material.customProgramCacheKey = () => 'boat-wake-v4';
+    material.customProgramCacheKey = () => 'boat-wake-v5';
     this.mesh = new THREE.Mesh(g, material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 14;
