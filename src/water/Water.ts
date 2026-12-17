@@ -843,21 +843,24 @@ const fallFrag = /* glsl */ `
     float t = uTime + uLayer * 7.3;
     // Falling water speeds up: scroll position grows faster than linearly down the fall.
     float fall = pow(v, 0.65) * 4.0 - t * (1.6 + uLayer * 0.3);
-    float ropes = vnoise(vec2(u * (16.0 + uLayer * 6.0), fall)) * 0.6 + vnoise(vec2(u * 34.0, fall * 2.1 + 3.0)) * 0.4;
-    float streak = vnoise(vec2(u * 60.0, fall * 3.5 + 9.0));
+    // Flow separates at fixed notches in the lip. Fine strands bend as they fall.
+    float strand = u + 0.016 * sin(fall * 2.2 + u * 17.0) * v;
+    float flow = smoothstep(0.18, 0.73, vnoise(vec2(strand * 13.0, uLayer + 1.7)));
+    float ropes = vnoise(vec2(u * (16.0 + uLayer * 6.0), fall)) * 0.6 + vnoise(vec2(strand * 34.0, fall * 2.1 + 3.0)) * 0.4;
+    float streak = vnoise(vec2(strand * 60.0, fall * 3.5 + 9.0));
     // Aeration: glassy at the lip, turning white as it falls.
     float aer = smoothstep(0.05, 0.7, v) * 0.75 + ropes * 0.35;
-    vec3 glass = vec3(0.2, 0.68, 0.8);
+    vec3 glass = vec3(0.035, 0.37, 0.39);
     vec3 white = vec3(0.95, 0.99, 1.0);
-    vec3 col = mix(glass, white, clamp(aer * 0.42 + streak * 0.22 + smoothstep(0.82, 1.0, v) * 0.4 - 0.06, 0.0, 1.0));
+    vec3 col = mix(glass, white, clamp(aer * 0.35 + streak * 0.33 + flow * 0.24 + smoothstep(0.82, 1.0, v) * 0.4 - 0.06, 0.0, 1.0));
     // Faceted vertical bands, as if the sheet of water were cut into flat strips.
     float band = hsh(vec2(floor(u * 11.0 + sin(v * 3.0) * 0.4), uLayer));
-    col *= 0.86 + 0.18 * band + 0.08 * streak;
+    col *= 0.73 + 0.15 * band + 0.26 * streak;
     // Ragged, wobbling side edges and gaps between the ropes lower down.
     float wob = (vnoise(vec2(v * 6.0 - t * 1.2, uLayer * 5.0)) - 0.5) * 0.12 * (0.3 + v);
     float edge = smoothstep(0.0, 0.1 + 0.08 * v, u + wob) * smoothstep(0.0, 0.1 + 0.08 * v, 1.0 - u - wob);
     float gaps = mix(1.0, smoothstep(0.25, 0.55, ropes), smoothstep(0.15, 0.8, v) * (0.55 + uLayer * 0.35));
-    float a = edge * gaps * mix(0.72, 0.95, aer);
+    float a = edge * gaps * mix(0.34, 0.94, flow) * (0.55 + 0.55 * ropes);
     // Blend in from the river at the top; soften into the plunge foam at the bottom.
     a *= smoothstep(0.0, 0.06, v) * (1.0 - smoothstep(0.93, 1.0, v));
     a *= mix(1.0, 0.7, uLayer);
@@ -898,16 +901,17 @@ const plungeFrag = /* glsl */ `
     p.y = p.y > 0.0 ? p.y * 0.75 : p.y * 1.5;
     float r = length(p);
     float t = uTime;
-    float ang = atan(p.y, p.x);
-    float churn = vnoise(vec2(ang * 3.0 + t * 0.7, r * 7.0 - t * 2.4)) * 0.6 + vnoise(p * 9.0 + vec2(t * 0.9, -t * 1.3)) * 0.4;
+    float churn = vnoise(p * 5.0 + vec2(0.0, -t * 1.8)) * 0.6 + vnoise(p * 9.0 + vec2(t * 0.9, -t * 1.3)) * 0.4;
     float core = 1.0 - smoothstep(0.1, 0.62, r + (churn - 0.5) * 0.3);
-    float rings = smoothstep(0.75, 0.95, sin(r * 22.0 - t * 4.2 + churn * 2.0) * 0.5 + 0.5) * smoothstep(0.25, 0.5, r) * (1.0 - smoothstep(0.7, 1.0, r));
+    vec2 wake = p * 12.0 + churn * 1.4 - vec2(0.0, t * 1.25);
+    float lace = 1.0 - smoothstep(0.025, 0.12, abs(vnoise(wake) - 0.5));
+    float froth = lace * smoothstep(0.25, 0.6, churn) * (1.0 - smoothstep(0.4, 0.93, r));
     // Round bubbles drifting away from the churn.
     vec2 bq = (p + vec2(0.0, -t * 0.06)) * 14.0;
     vec2 bc = floor(bq);
     vec2 bf = fract(bq) - 0.5 - (vec2(hsh(bc + 1.3), hsh(bc + 7.1)) - 0.5) * 0.6;
-    float bubbles = step(0.72, hsh(bc)) * smoothstep(0.22, 0.12, length(bf)) * smoothstep(0.95, 0.35, r);
-    float a = clamp(core * (0.55 + churn * 0.6) + rings * 0.28 + bubbles * 0.55 * (1.0 - core), 0.0, 1.0);
+    float bubbles = step(0.72, hsh(bc)) * (1.0 - smoothstep(0.12, 0.22, length(bf))) * (1.0 - smoothstep(0.35, 0.95, r));
+    float a = clamp(core * (0.24 + churn * 0.85) + froth * 0.88 + bubbles * 0.55 * (1.0 - core), 0.0, 1.0);
     if (a < 0.02) discard;
     gl_FragColor = vec4(vec3(0.95, 0.99, 1.0) * mix(0.32, 1.0, uDay), a * 0.92);
     #include <tonemapping_fragment>
@@ -959,12 +963,12 @@ const poolFrag = /* glsl */ `
     float depth = smoothstep(0.05, 1.0, vIn);
     // Linear colours (the output is converted to sRGB): sandy shallows, turquoise, deep teal.
     vec3 shallow = vec3(0.34, 0.62, 0.45);
-    vec3 mid = vec3(0.012, 0.45, 0.55);
-    vec3 deep = vec3(0.004, 0.16, 0.3);
+    vec3 mid = vec3(0.012, 0.37, 0.34);
+    vec3 deep = vec3(0.004, 0.123, 0.15);
     vec3 col = mix(shallow, mid, smoothstep(0.0, 0.42, depth));
     col = mix(col, deep, smoothstep(0.5, 1.0, depth));
     // Faceted ripple cells drifting slowly (Voronoi): each cell a slightly different shade.
-    vec2 pc = q * uR * 0.9 + vec2(uTime * 0.05, -uTime * 0.035);
+    vec2 pc = q * uR * 1.55 + 0.43 * vnoise(q * 9.0 + uTime * 0.32) + vec2(uTime * 0.05, -uTime * 0.035);
     vec2 cell = floor(pc);
     float f1 = 9.0, f2 = 9.0; vec2 id = vec2(0.0);
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
@@ -974,13 +978,13 @@ const poolFrag = /* glsl */ `
       float d = length(g + o - pc);
       if (d < f1) { f2 = f1; f1 = d; id = g; } else if (d < f2) f2 = d;
     }
-    col *= 0.9 + hsh(id) * 0.16;
+    col *= 0.96 + hsh(id) * 0.08;
     float line = 1.0 - smoothstep(0.0, 0.07, f2 - f1);
-    col = mix(col, vec3(0.35, 0.82, 0.88), line * 0.06);
+    col = mix(col, vec3(0.35, 0.82, 0.88), line * (0.17 - depth * 0.12));
     // Bright water line against the rim.
     float rim = 1.0 - smoothstep(0.02, 0.22, vIn);
     col = mix(col, vec3(0.85, 0.95, 0.9), rim * 0.35);
-    float a = mix(0.58, 0.9, depth);
+    float a = mix(0.38, 0.84, depth);
     a = max(a, rim * 0.8);
     gl_FragColor = vec4(col * mix(0.3, 1.0, uDay), a);
     #include <tonemapping_fragment>
@@ -1568,6 +1572,28 @@ export class Water {
           }
         }
       }
+      // Bridge steep upstream ledges with short spillways in the existing back curtain draw.
+      if (layer === 0) {
+        const points = this.world.rivers[0]?.points ?? [];
+        for (let k = 1; k < points.length; k++) {
+          const a = points[k - 1], b = points[k];
+          if ((b.x - f.x) * f.dx + (b.z - f.z) * f.dz >= 0) break;
+          if (a.y - b.y < 0.45) continue;
+          const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+          if (len < 0.1) continue;
+          for (let j = 0; j <= 8; j++) {
+            const v = j / 8, advance = Math.sqrt(v) * 0.96 + 0.14;
+            for (let i = 0; i <= 8; i++) {
+              const u = i / 8, offset = (u - 0.5) * (1.7 + 0.2 * v) + 0.16 * Math.sin(k * 4);
+              const index = pos.length / 3;
+              pos.push(a.x + dx * advance - dz / len * offset,
+                a.y + (b.y - a.y) * v + 0.065, a.z + dz * advance + dx / len * offset);
+              uv.push(u, v);
+              if (i < 8 && j < 8) idx.push(index, index + 9, index + 1, index + 1, index + 9, index + 10);
+            }
+          }
+        }
+      }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -1582,7 +1608,7 @@ export class Water {
     curtain(1.7, 0.22, 1.05, 1);
     this.fallMat = null;
 
-    // Plunge pool: churning foam and rings where the water lands.
+    // Plunge pool: churning foam and trailing bubbles where the water lands.
     const land = 0.3 + 0.8 * 1.0 + 0.25 + 0.2;
     this.plungeAt.set(f.x + f.dx * land, f.poolY + 0.03, f.z + f.dz * land);
     const plunge = new THREE.Mesh(
@@ -1750,7 +1776,7 @@ export class Water {
 
     // Spray droplets thrown up in arcs and soft mist rolling downstream.
     this.spray = new Particles(520, 0xf4fcff);
-    this.fallMist = new Particles(160, 0xeef8ff, 0.32);
+    this.fallMist = new Particles(160, 0xeef8ff, 0.19);
     this.group.add(this.spray.points, this.fallMist.points);
     // Gentle splashing over the rapids: droplets kicked up off the rocks, and soft puffs of foam.
     if (this.rapids.length) {
