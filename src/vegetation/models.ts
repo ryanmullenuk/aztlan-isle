@@ -619,15 +619,19 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
   const lean = Math.sin(seed * 2.4) * 0.19;
   for (let i = 0; i < cp.count; i++) {
     const x = cp.getX(i), y = cp.getY(i), z = cp.getZ(i);
-    cp.setXYZ(i, (x + lean * y) * span / R, y + lean * z * 0.42, z * span / R);
+    // Shape contiguous shoulders instead of pulling individual triangles
+    // apart. Coincident vertices get the same offset at every detail level.
+    const shoulder = Math.sin(x * 3.2 / cr + seed) * Math.cos(z * 3.7 / cr - seed);
+    const width = span / R * (1 + shoulder * .083);
+    cp.setXYZ(i, (x + lean * y) * width, y + lean * z * .42 + shoulder * cr * .077, z * width);
   }
   core.computeVertexNormals();
   b.add(core, {
     color: perFacet(core, (p, n) => {
       const j = phash(p.x * 7.1 + cx, p.y * 5.3 + cy, p.z * 6.7 + cz);
-      const t = 0.4 + n.y * 0.42 + (p.y / cr) * 0.1 + (j - 0.5) * 0.32;
+      const t = 0.38 + n.y * 0.32 + (p.y / cr) * 0.24 + (j - 0.5) * 0.18;
       const col = t < 0.4 ? mix(shade, pal.dark, t / 0.4) : mix(pal.dark, pal.light, ((t - 0.4) / 0.6) * 0.9);
-      return n.y > 0.4 && j > 0.6 ? col.lerp(pal.sun, 0.4) : col;
+      return col.lerp(pal.sun, .32 * Math.max(0, n.y) * j);
     }),
     leaf: 1,
     sway: lo ? 0 : sway0,
@@ -638,7 +642,7 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
   const len = pal.len ?? 0.3, w = pal.w ?? 0.12;
   const full = Math.max(5, Math.round(R * R * (pal.density ?? 19)));
   const step = lo ? 7 : canopy && !fine ? 2 : 1;
-  const sz = lo ? 1.74 : fine ? 1.24 : canopy ? 1.46 : 1.37;
+  const sz = lo ? 1.48 : fine ? 1.12 : canopy ? 1.26 : 1.23;
   for (let k = 0; k < full; k++) {
     // Spread over the top and sides (golden-angle spiral) with jitter; little goes underneath.
     const cph = THREE.MathUtils.clamp(0.96 - 1.5 * ((k + 0.5) / full) + rng.range(-0.08, 0.08), -0.6, 0.98);
@@ -652,7 +656,7 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
     // Colour in groups so the tiers remain readable at overview scale.
     if (canopy) tone.lerp(pal.sun, 0.36 * Math.max(0, cph));
     const sprayRoll = rng.range(0, Math.PI * 2);
-    const droop = rng.range(0.28, 0.72);
+    const droop = rng.range(0.41, 0.84);
     const tw = rng.range(0.3, 0.5);
     const sway = sway0 + Math.max(0, sc.y - cy + R) * 0.1;
     const show = k % step === 0;
@@ -682,7 +686,7 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
       let col = mix(tone, pal.sun, Math.max(0, up - 0.55) * 1.6 + Math.max(0, _ax.y) * 0.3);
       if (_d.y < -0.2) col = mix(col, shade, 0.35);
       col.multiplyScalar(bright);
-      b.add(leafOf(len * ls, w * ls * 1.12), { color: col, leaf: 1, sway: lo ? 0 : sway }, _frame.compose(_lp, _q2.multiply(_q), _one));
+      b.add(leafOf(len * ls, w * ls * .84, .49), { color: col, leaf: 1, sway: lo ? 0 : sway }, _frame.compose(_lp, _q2.multiply(_q), _one));
     }
     if (fine && k % 3 === 0 && cph < 0.55) {
       // The twig carrying the spray, running back into the crown.

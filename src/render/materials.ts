@@ -107,7 +107,7 @@ function patchTreeStyle(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMate
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTreeEdgeNormal; varying vec2 vLeafUV;')
       .replace('#include <color_vertex>', `#include <color_vertex>
-        vLeafUV = (position.xz + position.y * vec2(0.41, -0.60)) * 0.31;
+        vLeafUV = (position.xz + position.y * vec2(0.41, -0.60)) * 0.25;
         #ifdef USE_INSTANCING_COLOR
           // Restore normal bark tint and map leaf brightness to rose and blush.
           if (instanceColor.b > 1.5) {
@@ -125,7 +125,8 @@ function patchTreeStyle(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMate
         {
           if (uSurfaceDetail > 0.0) {
             float dapple = texture2D(uLeafTile, vLeafUV).r - 0.5;
-            outgoingLight *= 1.0 + vLeaf * uSurfaceDetail * dapple * 1.12;
+            // Cooler recesses and warm lit edges, filtered to a neutral tint at distance.
+            outgoingLight *= 1.0 + vLeaf * uSurfaceDetail * dapple * vec3(1.59, 1.21, .84);
           }
           float facing = abs(dot(normalize(vTreeEdgeNormal), normalize(vViewPosition)));
           float edge = 1.0 - smoothstep(0.06, 0.24, facing);
