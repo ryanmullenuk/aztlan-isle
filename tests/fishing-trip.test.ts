@@ -15,7 +15,7 @@ function trip(sail = false) {
   const home = { key: 'fishhut', complete: true, tier: 0 };
   const school = { x: 5, z: 8, stock: 30 };
   const boat = { id: 1, jetty: 3, x: 1, z: 1, speed: 0, heading: 0, sail, crew, school, catch: 0,
-    state: 'netting', onTrip: true, timer: .1, fishTime: 0, rippleT: 5, rower: new Group(), net: new Group(), paddlePhase: 0 };
+    state: 'netting', onTrip: true, timer: .1, fishTime: 0, rippleT: 5, rower: new Group(), net: Object.assign(new Group(), { update() {} }), paddlePhase: 0 };
   let harvests = 0;
   const fleet = Object.assign(Object.create(Boats.prototype), {
     bld: { byId: (id: number) => id === 3 ? jetty : home, recordProgress: () => harvests++ },
@@ -78,4 +78,18 @@ test('a storm abandons the open cast and only lands fish already caught', () => 
     assert.equal(t.eco.food, before + fish);
     assert.equal(t.harvests(), fish ? 1 : 0);
   }
+});
+
+test('the splash waits for water contact and only fires once per throw', () => {
+  const t = trip();
+  t.boat.fishTime = 90;
+  let contacts = 0;
+  t.fleet.netSplash = () => contacts++;
+  t.fleet.cast(t.boat);
+  t.boat.rippleT = 5;
+  t.step(1.5);
+  assert.equal(contacts, 0);
+  t.step(.2);
+  t.step(.2);
+  assert.equal(contacts, 1);
 });

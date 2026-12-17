@@ -14,6 +14,7 @@ import { Particles } from '../render/Particles';
 export { Particles };
 import { World } from '../world/World';
 import { Islander } from './Islander';
+import { FishingNet, netGear, LAND_SECONDS, UNLOAD_SECONDS } from './FishingNet';
 import { CanoePassenger } from './CanoePassenger';
 import { School, Wildlife } from './Wildlife';
 import { hullShadow } from '../render/SoftShadows';
@@ -43,10 +44,9 @@ export interface Vessel {
 
 export const newRide = (): Ride => ({ y: SEA_SURFACE, pitch: 0, roll: 0, init: false });
 
-const UNLOAD_SECONDS = 2.2;
 const holdCapacity = (sail: boolean) => Math.floor(JETTY.catchPerTrip * (sail ? 1.5 : 1));
 
-interface Boat extends Vessel {
+export interface Boat extends Vessel {
   id: number;
   jetty: number;
   state: 'docked' | 'out' | 'netting' | 'return' | 'unloading';
@@ -59,7 +59,7 @@ interface Boat extends Vessel {
   catch: number;
   school: School | null;
   mesh: THREE.Group;
-  net: THREE.Group;
+  net: FishingNet;
   /** Rower pivot (rocks with the paddle stroke), holding a seated male and female: the crew's shows. */
   rower: THREE.Group;
   seats: Record<'m' | 'f', CanoePassenger>;
@@ -466,39 +466,6 @@ function paddleGeometry(): THREE.BufferGeometry {
   return b.build();
 }
 
-function netTexture(): THREE.Texture {
-  const s = 128;
-  const c = document.createElement('canvas');
-  c.width = c.height = s;
-  const g = c.getContext('2d')!;
-  g.strokeStyle = 'rgba(240,230,200,0.9)';
-  g.lineWidth = 2;
-  for (let i = 0; i <= s; i += 12) {
-    g.beginPath();
-    g.moveTo(i, 0);
-    g.lineTo(i, s);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(0, i);
-    g.lineTo(s, i);
-    g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-/** Float line round a cast net: a rope ring with gourd floats. */
-function netFloatsGeometry(): THREE.BufferGeometry {
-  const b = new GeoBuilder();
-  b.add(new THREE.TorusGeometry(1, 0.018, 4, 32).rotateX(Math.PI / 2), { color: 0xd9c9a0 }, M.t(0, 0.01, 0));
-  for (let k = 0; k < 10; k++) {
-    const a = (k / 10) * Math.PI * 2;
-    b.add(P.sphere(0.05, 1), { color: k % 2 ? 0xd8b04a : 0xc8742c }, M.t(Math.cos(a), 0.02, Math.sin(a), 0, 0, 0, 1, 0.6, 1));
-  }
-  return b.build();
-}
-
 const _m = new THREE.Matrix4();
 
 /** Pool of flat rings that spread and fade on the sea surface (ripples round boats lying still). */
@@ -731,8 +698,7 @@ export class Boats {
   private paddleGeo = paddleGeometry();
   /** A paddler too (their textured body shows only once a canoe of settlers or raiders comes). */
   private lentPaddler = warmWith(new CanoePassenger('m', 0.62 / 1.8 / BOAT_SCALE, this.paddleGeo));
-  private netGeo = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
-  private floatsGeo = netFloatsGeometry();
+  private gear = netGear();
   /** Boats' own double-sided material (never modify the shared stylised one). */
   private hullMat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }));
   /** Rival raiders' canoes: the same hull stained dark red. */
@@ -740,7 +706,6 @@ export class Boats {
   /** The canoes made only later (settlers, raiders), lent to the shader warm-up. */
   private lent = [this.hullMat, this.raidHullMat, Object.assign(this.hullMat.clone(), { transparent: true })]
     .map((m) => warmWith(new THREE.Mesh(this.geos[0], m)));
-  private netMat = new THREE.MeshBasicMaterial({ map: netTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true });
   /** Rocks and reefs (fixed). */
   private blocked: Uint8Array;
   /** Sea route grid, redone about once a second: 0 no way through, 1 open water, 2 open but beside an obstacle. */
@@ -807,13 +772,7 @@ export class Boats {
     const seats = { m: new CanoePassenger('m', 0.62 / 1.8 / BOAT_SCALE, this.paddleGeo), f: new CanoePassenger('f', 0.62 / 1.8 / BOAT_SCALE, this.paddleGeo) };
     rower.add(seats.m, seats.f);
     rower.visible = false;
-    // The cast net: a mesh disc on the surface ringed by its float line (sits just above the sea plane).
-    const net = new THREE.Group();
-    const disc = new THREE.Mesh(this.netGeo, this.netMat);
-    disc.renderOrder = 15;
-    const floats = new THREE.Mesh(this.floatsGeo, this.hullMat);
-    net.add(disc, floats);
-    net.visible = false;
+    const net = new FishingNet(this.gear, this.hullMat);
     mesh.add(hull, hullShadow(hull.geometry), rower);
     mesh.scale.setScalar(BOAT_SCALE * (sail?1.18:1));
     rower.scale.setScalar(sail?1/1.18:1);
@@ -1422,6 +1381,9 @@ export class Boats {
       if (!this.bld.byId(b.jetty) || this.bld.byId(b.jetty)?.ruined) {
         if (b.crew) this.colony.disembark(b.crew, 0, b.x, b.z);
         this.group.remove(b.mesh, b.net);
+        b.net.dispose();
+        b.seats.m.dispose();
+        b.seats.f.dispose();
         this.list = this.list.filter((x) => x !== b);
       }
     }
@@ -1433,29 +1395,25 @@ export class Boats {
     this.fx.update(dt);
   }
 
-  /** Lay the net out (again): a splash, a ring spreading from where it lands. */
   private cast(b: Boat): void {
     b.state = 'netting';
     b.timer = JETTY.netSeconds;
     b.rippleT = BOATS.rippleEvery * 0.5;
-    const n = this.netSpot(b);
-    this.sfx('splash', n.x, n.z);
-    for (let k = 0; k < 24; k++) {
-      const a = Math.random() * Math.PI * 2;
-      this.fx.splash.spawn(n.x + Math.cos(a) * 0.8, SEA_SURFACE, n.z + Math.sin(a) * 0.8, Math.cos(a) * 0.6, 1.2 + Math.random(), Math.sin(a) * 0.6, 0.9, 0.35);
-    }
-    this.fx.ring(n.x, n.z, 0.3, 2.2, 2, 0.45);
+    // Commit to a throwing arm even if the school crosses the bow mid-cast.
+    const s = b.school;
+    b.net.side = s && Math.cos(b.heading) * (s.x - b.x) - Math.sin(b.heading) * (s.z - b.z) < 0 ? -1 : 1;
   }
 
-  /** Where the net lies: beside the boat, on the school's side. */
-  private netSpot(b: Boat): { x: number; z: number } {
-    const s = b.school;
-    let dx = Math.cos(b.heading), dz = -Math.sin(b.heading);
-    if (s && dx * (s.x - b.x) + dz * (s.z - b.z) < 0) {
-      dx = -dx;
-      dz = -dz;
+  private netSplash(b: Boat): void {
+    const { x, z } = b.net.position;
+    const radius = b.sail ? 1.08 : 0.95;
+    this.sfx('splash', x, z);
+    this.water.disturb(x, z, 0.42);
+    for (let k = 0; k < 20; k++) {
+      const a = k * Math.PI / 10 + Math.random() * 0.15;
+      const dx = Math.cos(a), dz = Math.sin(a);
+      this.fx.splash.spawn(x + dx * radius, SEA_SURFACE, z + dz * radius, dx * 0.46, 0.7 + Math.random(), dz * 0.46, 0.55, 0.14);
     }
-    return { x: b.x + dx * 0.95, z: b.z + dz * 0.95 };
   }
 
   /** Trip over: head for the jetty with the catch. */
@@ -1489,7 +1447,7 @@ export class Boats {
     const j = this.bld.byId(b.jetty)!;
     if (b.onTrip) b.fishTime -= dt;
     if (this.storm && (b.state === 'out' || b.state === 'netting')) this.goHome(b, j);
-    let moving = false;
+    let moving = false, landed = false;
     if (b.state === 'out' || b.state === 'return') {
       if (b.state === 'return' && b.mooring) {
         if (this.berthStep(b, me, this.berth(j, this.slot(b, j)), dt, traffic)) {
@@ -1520,14 +1478,16 @@ export class Boats {
         this.move(b, me, dt, traffic);
       }
       moving = b.speed > 0.15;
+      const contact = JETTY.netSeconds - LAND_SECONDS;
+      landed = b.timer > contact && b.timer - dt <= contact;
       b.timer -= dt;
       // Ripples spread round the hull and the net while the boat lies still.
       b.rippleT -= dt;
       if (b.rippleT <= 0 && b.speed < 0.5) {
         b.rippleT = BOATS.rippleEvery * (0.8 + Math.random() * 0.4);
-        this.fx.ring(b.x, b.z, HULL_HALF * 0.9, HULL_HALF * 2.6, 2.6, 0.3);
-        if (Math.random() < 0.6) {
-          const n = this.netSpot(b);
+        this.fx.ring(b.x, b.z, HULL_HALF * 0.9, HULL_HALF * 1.8, 2.2, 0.12);
+        if (b.timer < contact && b.timer > 2.8 && Math.random() < 0.6) {
+          const n = b.net.position;
           this.fx.ring(n.x + (Math.random() - 0.5), n.z + (Math.random() - 0.5), 0.15, 0.9, 1.6, 0.25);
         }
       }
@@ -1569,16 +1529,8 @@ export class Boats {
     this.ride(b.mesh, b, time, dt, HULL_HALF*(b.sail?1.18:1), HULL_BEAM*(b.sail?1.18:1), b.state === 'docked' || b.mooring ? BOATS.mooredSway : 1);
     b.paddlePhase += dt * (b.state === 'docked' || b.mooring ? 0 : b.state === 'netting' ? Math.min(3, b.speed * 3) : 3);
     b.rower.rotation.z = Math.sin(b.paddlePhase) * 0.25;
-    // Net: thrown out beside the boat, lying spread while fishing, hauled in at the end of each cast.
-    if (b.state === 'netting') {
-      const t = 1 - b.timer / JETTY.netSeconds;
-      const spread = t < 0.15 ? t / 0.15 : t > 0.85 ? (1 - t) / 0.15 : 1;
-      const n = this.netSpot(b);
-      b.net.visible = true;
-      b.net.position.set(n.x, SEA_SURFACE + 0.015, n.z);
-      b.net.scale.setScalar(0.15 + spread * 0.75);
-      b.net.rotation.y = time * 0.15;
-    } else b.net.visible = false;
+    b.net.update(b, dt, time, this.water);
+    if (landed && b.state === 'netting' && b.timer < JETTY.netSeconds) this.netSplash(b);
   }
 
   /** Canoes out netting fish (stirred-up fish draw pelicans). */
