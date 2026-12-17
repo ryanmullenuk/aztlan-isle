@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { World } from '../world/World';
 import { FX } from '../render/materials';
 import { PresetName } from '../config';
+import { CAUSTIC_GLSL, causticTexture } from '../water/Caustics';
 import { SEA_SURFACE } from '../water/Water';
 
 /** Scale to fit a low, gently sloping seabed without breaking the water surface (open sea only, never an inland lake). */
@@ -50,6 +51,7 @@ export function habitatMaterial(solid=false,star=false): THREE.MeshStandardMater
   const range={value:36};mat.userData.habitatRange=range;
   mat.customProgramCacheKey=()=> star?'underwater-habitat-v4-star':'underwater-habitat-v4';
   mat.onBeforeCompile=shader=>{
+    shader.uniforms.uLightNet = { value: causticTexture() };
     shader.uniforms.uHabitatTime=FX.uTime;shader.uniforms.uHabitatWind=FX.uWind;shader.uniforms.uHabitatRange=range;shader.uniforms.uHabitatNight=FX.uNight;
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute vec2 aVeg; uniform float uHabitatTime; uniform float uHabitatWind;
@@ -110,14 +112,7 @@ export function habitatMaterial(solid=false,star=false): THREE.MeshStandardMater
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       uniform float uHabitatRange;uniform float uHabitatTime;uniform float uHabitatNight;
       varying float vHabitatDepth;varying float vHabitatDistance;varying vec3 vHabitatWorld;
-      float hHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      float hNoise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.0-2.0*f);
-        return mix(mix(hHash(i),hHash(i+vec2(1.,0.)),u.x),mix(hHash(i+vec2(0.,1.)),hHash(i+vec2(1.,1.)),u.x),u.y);}
-      /** The sea's own caustic net (same pattern as Water.ts draws on the sand). */
-      float hCaustic(vec2 p,float t){
-        vec2 q=p*.9+vec2(hNoise(p*.35+vec2(t*.18,0.)),hNoise(p*.35+vec2(2.7,t*.15)))*1.6;
-        return pow(clamp(1.0-abs(hNoise(q)*2.0-1.0),0.,1.),7.0)*.6+pow(clamp(1.0-abs(hNoise(q*1.7+3.1)*2.0-1.0),0.,1.),7.0)*.4;
-      }`)
+      ${CAUSTIC_GLSL}`)
     // Lit from above through the water: its own colour glows a little, so shaded sides stay bright.
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       totalEmissiveRadiance+=diffuseColor.rgb*.14*(1.0-uHabitatNight*.85);`)
@@ -126,8 +121,10 @@ export function habitatMaterial(solid=false,star=false): THREE.MeshStandardMater
       diffuseColor.rgb=clamp(mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,1.09),0.,1.);
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.50,.79,.88),smoothstep(.4,3.0,vHabitatDepth));
       float hDeep=max(0.0,${SEA_SURFACE}-vHabitatWorld.y);
-      float hLight=hCaustic(vHabitatWorld.xz,uHabitatTime)*(1.0-smoothstep(1.2,3.0,hDeep))*(1.0-uHabitatNight)*(1.0-smoothstep(uHabitatRange*.35,uHabitatRange*.7,vHabitatDistance));
-      diffuseColor.rgb*=1.0+hLight*.75;
+      float hLight=caustic(vHabitatWorld.xz,uHabitatTime)*(1.0-smoothstep(1.2,3.0,hDeep))*(1.0-uHabitatNight)*(1.0-smoothstep(uHabitatRange*.35,uHabitatRange*.7,vHabitatDistance));
+      // A cool wash in the hollows, warmer light on the growing tips.
+      diffuseColor.rgb *= 1.0 + vec3(1.32,1.23,.98) * hLight;
+      diffuseColor.rgb += vec3(.095,.14,.12) * hLight;
       diffuseColor.a*=(1.0-smoothstep(2.0,3.8,vHabitatDepth))*(1.0-smoothstep(uHabitatRange*.7,uHabitatRange,vHabitatDistance));`);
   };return mat;
 }

@@ -115,6 +115,7 @@ export function branchingCoral(seed: number, o: { height?: number; primaries?: n
  */
 export function tableCoral(seed: number, thin = false): THREE.BufferGeometry {
   const rng = new RNG(seed), tris: V[] = [];
+  const growingEdges = new Set<V>();
   const table = (c: V, R: number, tilt: THREE.Euler, root: V) => {
     const n = thin ? 9 : 16, ph = rng.range(0, Math.PI * 2), up: V[] = [], lo: V[] = [];
     for (let i = 0; i < n; i++) {
@@ -122,6 +123,7 @@ export function tableCoral(seed: number, thin = false): THREE.BufferGeometry {
       // Dished: the growing edge stands a little higher than the middle.
       const y = rr * 0.13 + 0.012 * Math.sin(5 * a + ph) + rng.range(-0.006, 0.006);
       up.push(v3(Math.cos(a) * rr, y, Math.sin(a) * rr).applyEuler(tilt).add(c));
+      growingEdges.add(up[i]);
       lo.push(v3(Math.cos(a) * rr * 0.93, y - 0.022, Math.sin(a) * rr * 0.93).applyEuler(tilt).add(c));
     }
     const below = c.clone().add(v3(0, -0.05, 0)), above = c.clone().add(v3(0, 0.05, 0));
@@ -143,8 +145,16 @@ export function tableCoral(seed: number, thin = false): THREE.BufferGeometry {
   table(v3(-cx * 0.2, 0.115, -cz * 0.2), 0.14, new THREE.Euler(-cz * 0.15, 0, cx * 0.15), v3(-cx * 0.03, 0.05, -cz * 0.03));
   const b = new GeoBuilder();
   b.add(P.cyl(0.05, 0.075, 0.2, thin ? 5 : 6, true), { color: SHADE, facet: true }, M.t(0, 0.08, 0));
-  // Pale on top and along the growing edge, shaded underneath.
-  b.add(soup(tris), { color: (_p, nn) => (nn.y > -0.25 ? LIT.clone().lerp(SHADE, nn.y > 0.5 ? 0.23 : 0) : SHADE.clone().multiplyScalar(0.82)), facet: true });
+  // Preserve the flat normals, shading each fan out from its darker bowl
+  // to the scalloped growing rim. No extra geometry at either level.
+  const lip = new THREE.Color(1.36, 1.21, 1.08);
+  const bowl = SHADE.clone().lerp(LIT, .29);
+  const underside = SHADE.clone().multiplyScalar(.77);
+  let vertex = 0;
+  b.add(soup(tris), { color: (_p, n) => {
+    const rim = growingEdges.has(tris[vertex++]);
+    return rim ? lip : n.y > .5 ? bowl : underside;
+  } });
   return b.build();
 }
 
