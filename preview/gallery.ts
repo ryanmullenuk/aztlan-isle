@@ -9,12 +9,13 @@ import { FoliageReactions } from '../src/render/FoliageReactions';
 import { FX,contactTreeMaterial } from '../src/render/materials';
 import { View } from '../src/render/View';
 import { FrameMeter } from './FrameMeter';
+import { wildlifeSubjects } from './wildlifeSubjects';
 import './gallery.css';
 
 const host=document.getElementById('stage')!;
 host.innerHTML=`<canvas aria-label="Wildlife animation stage"></canvas><aside>
 <h1>Wildlife gallery</h1><p>Actual game models and joint animation on an isolated stage.</p>
-<label>Animal<select id="animal"><option value="monkey">Spider monkey</option><option value="heron">Heron</option><option value="pelican">Pelican</option></select></label>
+<label>Animal<select id="animal"><option value="monkey">Spider monkey</option><option value="shark">Hammerhead</option><option value="dolphin">Dolphin</option><option value="turtle">Sea turtle</option><option value="hen">Hen</option><option value="cockerel">Cockerel</option><option value="heron">Heron</option><option value="pelican">Pelican</option></select></label>
 <label>Action<select id="action"></select></label><label>Graphics<select id="preset"><option>low</option><option>medium</option><option selected>high</option><option>ultra</option></select></label>
 <label>Speed<select id="speed"><option value=".25">Quarter speed</option><option value=".5">Half speed</option><option value="1" selected>Real time</option></select></label>
 <label>Light<select id="light"><option value="day">Midday</option><option value="sunset">Sunset</option></select></label>
@@ -32,14 +33,16 @@ const renderer=new THREE.WebGLRenderer({canvas:host.querySelector('canvas')!,ant
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
 const camera=new THREE.PerspectiveCamera(34,1,.015,40);
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.minDistance=.6;controls.maxDistance=6;controls.maxPolarAngle=Math.PI*.49;
-const sun=new THREE.DirectionalLight(0xffe8bd,3);sun.position.set(-2,5,3);scene.add(sun,new THREE.HemisphereLight(0xc7e5ed,0x5a6843,2));
+const sun=new THREE.DirectionalLight(0xffe8bd,3);sun.position.set(2,5,3);scene.add(sun,new THREE.HemisphereLight(0xc7e5ed,0x948579,2.15));
 const world=new World();generateIsland(world,WORLD.islandSeed);
+const poseWildlife=wildlifeSubjects(scene,world);
 const trees=Array.from({length:3},(_,id)=>({id,x:id*2,y:0,z:0,mid:4,top:6,r:3}));
 const monkeys=new Monkeys(world,trees,()=>true),birds=new WaterBirds(world,[]);
 const monkey=monkeys.list[0],companion=monkeys.list[1];monkeys.list=[monkey];
 const heron=birds.list.find(b=>b.kind==='heron')!,pelican=birds.list.find(b=>b.kind==='pelican')!;
 birds.hooks={seaLevel:.07} as NonNullable<typeof birds.hooks>;
-const mr=monkeys as unknown as {time:number;render(dt:number):void};
+const mr=monkeys as unknown as {time:number;render(dt:number):void;shadows:{mesh:THREE.Mesh}};
+const monkeyShadow=mr.shadows.mesh;
 const br=birds as unknown as {draw(dt:number):void};
 scene.add(monkeys.group,birds.meshes.group);
 let waterStage=false,groundSignature="";
@@ -69,18 +72,32 @@ const dots=Array.from({length:4},()=>{const d=new THREE.Mesh(new THREE.SphereGeo
 const mat=new THREE.Matrix4();
 let clock=0,paused=false,last=performance.now(),preset:PresetName='high';
 const meter=new FrameMeter();
-const actions:Record<string,string[]>={monkey:['sit','swing','climb','hang','jump','run','eat','groom'],heron:['stand','walk','strike','preen','fly','land','company'],pelican:['stand','walk','preen','swim','fly','land','company']};
+const actions:Record<string,string[]>={shark:['swim','bank'],dolphin:['swim','leap'],turtle:['swim','crawl','rest'],hen:['idle','walk','peck'],cockerel:['idle','walk','peck'],monkey:['sit','swing','climb','hang','jump','run','eat','groom'],heron:['stand','walk','strike','preen','fly','land','company'],pelican:['stand','walk','preen','swim','fly','land','company']};
 function reset(){clock=0;monkey.social=companion.social=undefined;companion.seen=false;companion.velocity.fill(0);monkey.brach=monkey.gait=0;monkey.last='';monkey.seen=false;monkey.velocity.fill(0);monkey.px=monkey.x;monkey.py=monkey.y;monkey.pz=monkey.z;for(const b of [heron,pelican]){b.posed=false;b.feetOk=false;b.fold=1;b.amp=b.flap=0;b.legPh=0;b.phase=b.id*.2;}meter.running=false;}
 function changeAnimal(){select('action').replaceChildren(...actions[select('animal').value].map(a=>new Option(a==='company'?'Neighbour landing':a==='groom'?'Pair grooming':a[0].toUpperCase()+a.slice(1),a)));reset();frameCamera('three');}
-function frameCamera(view:string){const high=select('animal').value==='monkey'&&['swing','climb','hang','jump'].includes(select('action').value);const y=high?.92:.2;
-controls.target.set(0,y,0);camera.position.set(view==='side'?1.2:view==='front'?0:.9,y+.35,view==='side'?0:1.2);controls.update();}
+function perching(){return select('animal').value==='monkey'&&['sit','eat','groom'].includes(select('action').value);}
+function frameCamera(view:string){const high=select('animal').value==='monkey'&&['swing','climb','hang','jump'].includes(select('action').value);const kind=select('animal').value;
+ const large=kind==='shark'||kind==='dolphin', poultry=kind==='hen'||kind==='cockerel';
+ const y=large?.43:high?.92:perching()?.29:poultry?(kind==='hen'?.13:.19):kind==='turtle'&&select('action').value!=='swim'?.07:.2;
+ const perched=perching();
+ const distance=(large?1.36:kind==='cockerel'?.74:kind==='hen'?.49:kind==='turtle'?.61:perched?.64:1)/Math.min(1,camera.aspect);
+ controls.target.set(0,y,0);
+ camera.position.set((view==='side'?1.2:view==='front'?0:.97)*distance,y+(kind==='turtle'?.69:.35)*distance,(view==='side'?0:1.1)*distance);
+ controls.update();
+}
 function setGround(){const p=groundGeo.getAttribute('position') as THREE.BufferAttribute;for(let i=0;i<p.count;i++)p.setY(i,bed(p.getX(i),p.getZ(i))-.005);p.needsUpdate=true;groundGeo.computeVertexNormals();}
 function poseActors(dt:number){
  const kind=select('animal').value,action=select('action').value,t=clock;
- monkeys.group.visible=kind==='monkey';birds.meshes.group.visible=kind!=='monkey';
- waterStage=kind==='pelican'&&action==='swim';pool.visible=waterStage;ground.visible=!waterStage;const signature=waterStage+select("ground").value;if(signature!==groundSignature){groundSignature=signature;setGround();}
- branch.visible=kind==='monkey'&&['swing','climb','hang','jump'].includes(action);
+ monkeys.group.visible=kind==='monkey';birds.meshes.group.visible=kind==='heron'||kind==='pelican';
+ waterStage=kind==='pelican'&&action==='swim';pool.visible=waterStage;ground.visible=!waterStage&&kind!=='shark'&&kind!=='dolphin'&&!(kind==='turtle'&&action==='swim');const signature=waterStage+select("ground").value;if(signature!==groundSignature){groundSignature=signature;setGround();}
+ const perched=perching();
+ branch.visible=kind==='monkey'&&(['swing','climb','hang','jump'].includes(action)||perched);
+ branch.position.y=perched?-.85:0;
+ leafMesh.visible=!perched;
+ monkeyShadow.visible=!perched;
+ if(perched) ground.visible=false;
  trunk.visible=action==='climb';
+ if(poseWildlife(kind,action,t,dt)){supports.visible=false;return;}
  if(kind==='monkey'){
   monkey.x=0;monkey.z=0;monkey.y=0;monkey.heading=0;monkey.state=action==='swing'?'walk':action as typeof monkey.state;monkey.timer=1;monkey.phase=0;
   monkeys.list=action==='groom'?[monkey,companion]:[monkey];
@@ -98,6 +115,7 @@ function poseActors(dt:number){
    else if(u<1.4){monkey.state='jump';monkey.t=(u-.5)/.9;monkey.z=-.45+monkey.t*.9;monkey.y+=Math.sin(monkey.t*Math.PI)*.43;}
    else {monkey.z=.45;monkey.state=u<1.75?'land':'sit';monkey.timer=Math.max(0,1.75-u);}
   }else if(action==='run'){monkey.z=Math.sin(t*.8)*.3;monkey.heading=Math.cos(t*.8)>0?0:Math.PI;}
+  if(perched)monkey.y=companion.y=.2;
   if(!branch.visible)monkey.y=bed(monkey.x,monkey.z);
   mr.time=t;mr.render(dt);
   const parts=(monkeys as any).parts;
@@ -133,6 +151,8 @@ document.getElementById('measure')!.onclick=()=>meter.startRun(select('animal').
 document.getElementById('export')!.onclick=()=>meter.download();
 document.getElementById('photo')!.onclick=()=>{renderer.render(scene,camera);const a=document.createElement('a');a.download='aztlan-'+select('animal').value+'-'+select('action').value+'.png';a.href=renderer.domElement.toDataURL('image/png');a.click();};
 function resize(){const mobile=innerWidth<=700,w=mobile?innerWidth:innerWidth-292,h=mobile?innerHeight*.63:innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+const subject=new URLSearchParams(location.search).get('animal');
+if(subject && Object.hasOwn(actions,subject)) select('animal').value=subject;
 addEventListener('resize',resize);resize();select('preset').onchange!(new Event('change'));changeAnimal();
 function frame(now:number){const dt=Math.min(.05,(now-last)/1000);last=now;const step=paused?0:dt*Number(select('speed').value);clock+=step;FX.uTime.value=clock;FX.uWind.value=.25;controls.update();View.update(camera);FX.uSunView.value.copy(sun.position).normalize().transformDirection(camera.matrixWorldInverse);poseActors(step);renderer.render(scene,camera);meter.tick(now,renderer);document.getElementById('metrics')!.textContent=meter.text();requestAnimationFrame(frame);}
 requestAnimationFrame(frame);
