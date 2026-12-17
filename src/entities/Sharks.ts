@@ -36,8 +36,8 @@ function fin(a: THREE.Vector3, b: THREE.Vector3, tip: THREE.Vector3, t = 0.008):
   }
   // Bow the leading edge and scoop the trailing edge into a swept tip.
   const sweep = a.clone().sub(b);
-  for (const [i, amount] of [[8, -0.10], [4, 0.14]] as const) {
-    const mid = edge[i - 1].clone().lerp(edge[i], 0.5).addScaledVector(sweep, amount);
+  for (const [i, amount] of [[12, 0.15], [8, 0.11]] as const) {
+    const mid = edge[i - 1].clone().lerp(edge[i % edge.length], 0.5).addScaledVector(sweep, amount);
     edge.splice(i, 0, mid);
   }
   const centre = a.clone().add(b).add(tip).multiplyScalar(1/3);
@@ -58,7 +58,7 @@ function fin(a: THREE.Vector3, b: THREE.Vector3, tip: THREE.Vector3, t = 0.008):
 }
 
 /**
- * A low-poly scalloped hammerhead: a faceted, tapering body lofted through octagonal sections,
+ * A low-poly scalloped hammerhead: a faceted, tapering body lofted through rounded sections,
  * the flat, broad cephalofoil with an eye at each end, a tall swept dorsal fin, long pectorals,
  * the small second dorsal, pelvic and anal fins, and the long upper lobe of the tail.
  */
@@ -69,7 +69,7 @@ export function hammerheadGeometry(): THREE.BufferGeometry {
     [0.43, 0.045, 0.035, 0.0], [0.34, 0.075, 0.07, 0.0], [0.2, 0.098, 0.095, 0.004], [0.06, 0.1, 0.1, 0.006],
     [-0.08, 0.085, 0.088, 0.004], [-0.2, 0.062, 0.068, 0.0], [-0.31, 0.038, 0.045, 0.0], [-0.4, 0.022, 0.028, 0.004], [-0.46, 0.014, 0.02, 0.008],
   ];
-  const R = 8, pos: number[] = [];
+  const R = 14, pos: number[] = [];
   const ring = (k: number) => {
     const [z, w, h, y0] = S[k];
     const pts: THREE.Vector3[] = [];
@@ -95,26 +95,40 @@ export function hammerheadGeometry(): THREE.BufferGeometry {
   body.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   body.computeVertexNormals();
   b.add(body, { facet: true, color: shade });
-  // The hammer: a flat, scalloped wing across the head.
-  const sh = new THREE.Shape();
-  const wing: [number, number][] = [
-    [0, 0.506], [0.036, 0.519], [0.075, 0.509], [0.092, 0.497],
-    [0.125, 0.505], [0.162, 0.488], [0.183, 0.49], [0.21, 0.463],
-    [0.207, 0.422], [0.184, 0.407], [0.127, 0.418], [0.081, 0.402], [0.053, 0.364],
+  // Loft the hammer through oval sections. The leading scallops, recessed
+  // trailing edge and thicker eye lobes share one continuous skin.
+  // Distance from centre, leading z, trailing z, thickness radius.
+  const wing = [
+    [0, .504, .314, .054], [.036, .52, .329, .046], [.064, .516, .374, .035],
+    [.091, .495, .406, .026], [.125, .506, .414, .022], [.159, .485, .409, .024],
+    [.184, .49, .401, .031], [.205, .474, .411, .03], [.215, .46, .425, .02],
+    [.218, .446, .441, .003],
   ];
-  const outline = [...wing, ...wing.slice(1).reverse().map(([x, z]) => [-x, z])];
-  sh.moveTo(outline[0][0], outline[0][1]);
-  for (const [x, y] of outline.slice(1)) sh.lineTo(x, y);
-  const hammer = new THREE.ExtrudeGeometry(sh, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 1 });
-  hammer.rotateX(Math.PI / 2);
-  hammer.translate(0, 0.016, 0);
-  hammer.deleteAttribute('uv');
-  b.add(hammer, { facet: true, color: shade });
+  const stations = [...wing.slice(1).reverse().map(([x,f,r,h]) => [-x,f,r,h]), ...wing];
+  const skin: number[] = [], index: number[] = [];
+  const steps = 12;
+  for (const [x, front, rear, h] of stations) {
+    for (let j = 0; j < steps; j++) {
+      const a = j * 2 * Math.PI / steps;
+      skin.push(x, h * Math.sin(a), (front + rear + (front - rear) * Math.cos(a)) * .5);
+    }
+  }
+  for (let i = 0; i < stations.length - 1; i++) for (let j = 0; j < steps; j++) {
+    const a = i * steps + j, b = i * steps + (j + 1) % steps;
+    index.push(a, a + steps, b, b, a + steps, b + steps);
+  }
+  const end = (stations.length - 1) * steps;
+  for (let i = 1; i < steps - 1; i++) index.push(0, i, i+1, end, end+i+1, end+i);
+  const hammer = new THREE.BufferGeometry();
+  hammer.setAttribute('position', new THREE.Float32BufferAttribute(skin, 3));
+  hammer.setIndex(index);
+  hammer.computeVertexNormals();
+  b.add(hammer, { color: shade });
   for (const side of [-1, 1]) {
     b.add(P.sphere(0.03, 1), { color: shade }, M.t(side * 0.188, 0, 0.447, 0, 0, 0, 1, 1, 1.35));
     b.add(P.sphere(0.017, 1), { color: EYE }, M.t(side * 0.211, 0.003, 0.448));
     b.add(P.sphere(0.004, 0), { color: 0xb2d3dc }, M.t(side * 0.225, 0.01, 0.452));
-    b.add(P.sphere(1, 0), { color: DARK }, M.t(side * 0.018, -0.024, 0.45, 0, side * 0.25, 0, 0.024, 0.004, 0.006));
+    b.add(P.sphere(1, 0), { color: DARK }, M.t(side * 0.018, -0.047, 0.45, 0, side * 0.25, 0, 0.024, 0.004, 0.006));
   }
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const finCol = (p: THREE.Vector3) => (p.y > 0.24 || p.y < -0.2 ? DARK : GREY.clone().multiplyScalar(0.92));
@@ -133,8 +147,8 @@ export function hammerheadGeometry(): THREE.BufferGeometry {
   // Follow the taper of the neck so all five slits meet the flank.
   for (const side of [-1, 1]) for (let k = 0; k < 5; k++) {
     const z = 0.284 - k * 0.022;
-    const width = 0.092 - Math.max(0, z - 0.2) * 0.15;
-    b.add(P.sphere(1, 0), { color: DARK }, M.t(side * width, 0, z, -0.23, 0, 0, 0.004, 0.033, 0.0035));
+    const width = 0.095 - Math.max(0, z - 0.2) * 0.16;
+    b.add(P.sphere(1, 0), { color: DARK }, M.t(side * width, 0, z, -0.23, 0, 0, 0.004, 0.036, 0.0035));
   }
   return b.build();
 }
@@ -155,10 +169,11 @@ function sharkMaterial(): THREE.MeshStandardMaterial {
           // 0 at the head, 1 at the tail: each slice of the body follows the one ahead of it.
           float s = clamp((${NOSE.toFixed(2)} - position.z) / ${BODY_LEN.toFixed(2)}, 0.0, 1.2);
           // Flexible rear body, with the broad hammer leading a small counterstroke.
-          float phase = iSwim.x - s * 4.65;
+          float beat = iSwim.x + 0.12 * sin(2.0 * iSwim.x);
+          float phase = beat - s * 4.65;
           float wave = sin(phase);
           float drive = iSwim.y * wave + iSwim.z;
-          transformed.x += s * s * drive - 0.055 * iSwim.y * sin(iSwim.x + 0.8);
+          transformed.x += s * s * drive - 0.055 * iSwim.y * sin(beat + 0.8);
           float slope = (2.0 * s * drive - 4.65 * s * s * iSwim.y * cos(phase)) / ${BODY_LEN.toFixed(2)};
           transformed.z += position.x * slope;
           // The outer pectorals trim slightly as the shark banks.
