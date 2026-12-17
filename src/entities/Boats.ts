@@ -46,6 +46,12 @@ export const newRide = (): Ride => ({ y: SEA_SURFACE, pitch: 0, roll: 0, init: f
 
 const holdCapacity = (sail: boolean) => Math.floor(JETTY.catchPerTrip * (sail ? 1.5 : 1));
 
+/** The last pull can only take the stock above the school's breeding reserve. */
+function castYield(b: Boat): number {
+  const available = Math.floor(b.school?.stock ?? 0) - 2;
+  return Math.max(0, Math.min(JETTY.catchPerCast * (b.sail ? 1.5 : 1), holdCapacity(b.sail) - b.catch, available));
+}
+
 export interface Boat extends Vessel {
   id: number;
   jetty: number;
@@ -744,6 +750,7 @@ export class Boats {
   /** A paddler too (their textured body shows only once a canoe of settlers or raiders comes). */
   private lentPaddler = warmWith(new CanoePassenger('m', BOAT_SCALE, this.paddleGeo));
   private gear = netGear();
+  private nets = new THREE.Group();
   /** Boats' own double-sided material (never modify the shared stylised one). */
   private hullMat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }));
   /** Rival raiders' canoes: the same hull stained dark red. */
@@ -776,7 +783,10 @@ export class Boats {
   sfx: (n: string, x: number, z: number) => void = () => {};
 
   constructor(private world: World, private water: Water, private bld: BuildingSystem, private colony: Colony, private eco: Economy, private wildlife: Wildlife, veg: Vegetation) {
-    this.group.add(this.fx.group);
+    this.group.add(this.fx.group, this.nets);
+    // Keep a reflected second lattice and duplicate foam out of the water pass.
+    this.water.reflection?.exclude(this.nets);
+    this.water.reflection?.exclude(this.fx.group);
     const NN = world.N * world.N;
     // Rocks and reefs are obstacles for boats.
     this.blocked = new Uint8Array(NN);
@@ -823,7 +833,8 @@ export class Boats {
     const net = new FishingNet(this.gear, this.hullMat);
     mesh.add(hull, hullShadow(hull.geometry), rower);
     mesh.scale.setScalar(scale);
-    this.group.add(mesh, net);
+    this.group.add(mesh);
+    this.nets.add(net);
     const slot = j.boats.length;
     j.boats.push(0);
     const at = this.berth(j, slot);
@@ -1429,7 +1440,8 @@ export class Boats {
     for (const b of this.list.slice()) {
       if (!this.bld.byId(b.jetty) || this.bld.byId(b.jetty)?.ruined) {
         if (b.crew) this.colony.disembark(b.crew, 0, b.x, b.z);
-        this.group.remove(b.mesh, b.net);
+        this.group.remove(b.mesh);
+        this.nets.remove(b.net);
         b.net.dispose();
         b.seats.m.dispose();
         b.seats.f.dispose();
@@ -1457,7 +1469,7 @@ export class Boats {
     const { x, z } = b.net.position;
     const radius = b.sail ? 1.08 : 0.95;
     this.sfx('splash', x, z);
-    this.water.disturb(x, z, 0.42);
+    this.water.disturb(x, z, 0.13);
     for (let k = 0; k < 20; k++) {
       const a = k * Math.PI / 10 + Math.random() * 0.15;
       const dx = Math.cos(a), dz = Math.sin(a);
@@ -1534,7 +1546,7 @@ export class Boats {
       b.rippleT -= dt;
       if (b.rippleT <= 0 && b.speed < 0.5) {
         b.rippleT = BOATS.rippleEvery * (0.8 + Math.random() * 0.4);
-        this.fx.ring(b.x, b.z, HULL_HALF * 0.9, HULL_HALF * 1.8, 2.2, 0.12);
+        this.fx.ring(b.x, b.z, HULL_HALF * 0.8, HULL_HALF * 1.45, 1.9, 0.055);
         if (b.timer < contact && b.timer > 2.8 && Math.random() < 0.6) {
           const n = b.net.position;
           this.fx.ring(n.x + (Math.random() - 0.5), n.z + (Math.random() - 0.5), 0.15, 0.9, 1.6, 0.25);
@@ -1543,8 +1555,7 @@ export class Boats {
       if (b.timer <= 0) {
         // Haul in: the catch comes aboard (up to what the hold takes).
         const s = b.school;
-        const room = holdCapacity(b.sail) - b.catch;
-        const n = s ? Math.max(0, Math.min(JETTY.catchPerCast * (b.sail?1.5:1), room, Math.floor(s.stock) - 2)) : 0;
+        const n = castYield(b);
         if (s) s.stock -= n;
         b.catch += n;
         this.sfx('splash', b.x, b.z);
@@ -1589,7 +1600,9 @@ export class Boats {
       b.rower.rotation.y = THREE.MathUtils.damp(b.rower.rotation.y, b.net.side * turn, 6, dt);
       b.seats[b.crew.gender].stroke(b.paddlePhase, casting || docking, reach);
     } else b.rower.rotation.y = 0;
-    b.net.update(b, dt, time, this.water);
+    const haul = b.state === 'netting' ? castYield(b) : 0;
+    const finalCast = b.fishTime <= b.timer || b.catch + haul >= holdCapacity(b.sail);
+    b.net.update(b, dt, time, this.water, haul, finalCast);
     if (landed && b.state === 'netting' && b.timer < JETTY.netSeconds) this.netSplash(b);
   }
 

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Group } from 'three';
-import { Boats } from '../src/entities/Boats';
+import { Group, IcosahedronGeometry, LineBasicMaterial, MeshBasicMaterial, MeshLambertMaterial, type Mesh } from 'three';
+import { FishingNet, LAND_SECONDS } from '../src/entities/FishingNet';
+import { Boats, type Boat } from '../src/entities/Boats';
 import { Colony } from '../src/ai/Colony';
 import { Economy } from '../src/economy/Economy';
 import { JETTY } from '../src/config';
@@ -92,4 +93,46 @@ test('the splash waits for water contact and only fires once per throw', () => {
   t.step(.2);
   t.step(.2);
   assert.equal(contacts, 1);
+});
+
+test('the net flexes in flight, gathers outside the rail and trails the stern before unloading', () => {
+  const gear = {
+    twine: new MeshBasicMaterial(), rope: new LineBasicMaterial(), cork: new IcosahedronGeometry(1),
+    corkMat: new MeshLambertMaterial(), fish: new IcosahedronGeometry(1),
+  };
+  for (const side of [-1, 1]) {
+    const net = new FishingNet(gear, gear.corkMat);
+    net.side = side;
+    const b = { ...trip().boat, mesh: new Group(), ride: { y: 0.1 }, catch: 43, net } as unknown as Boat;
+    const water = { waveHeight: () => 0 };
+    const pose = (dt = .1) => net.update(b, dt, 1, water, 2, true);
+    b.timer = JETTY.netSeconds - 0.9;
+    pose();
+    assert.ok(net.position.y > .7);
+    b.timer = JETTY.netSeconds - LAND_SECONDS;
+    pose();
+    assert.ok((net.position.x - b.x) * side > 1.2);
+    const vertices = (net.children[0] as Mesh).geometry.getAttribute('position');
+    assert.ok(vertices.getY(0) < vertices.getY(vertices.count - 1));
+    assert.ok(vertices.getX(vertices.count - 1) > .8);
+    b.timer = 0;
+    pose();
+    assert.ok((net.position.x - b.x) * side > .35);
+    assert.ok(net.position.z < b.z - .9);
+    assert.ok(vertices.getX(vertices.count - 1) < .15);
+    b.state = 'return';
+    const held = net.position.clone();
+    pose(0);
+    assert.ok(net.position.equals(held));
+    pose(2);
+    assert.ok(net.position.z < b.z - 1.4);
+    b.state = 'unloading';
+    pose();
+    assert.ok(net.position.y > .4);
+    assert.ok(net.position.z < b.z - 1.2);
+    b.state = 'docked';
+    pose();
+    assert.equal(net.visible, false);
+    net.dispose();
+  }
 });

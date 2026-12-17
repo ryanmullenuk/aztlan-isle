@@ -87,7 +87,7 @@ export class FishingNet extends THREE.Group {
     for (const part of [this.floats, this.fish, this.sheet, this.line]) part.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4);
   }
 
-  update(b: Boat, dt: number, time: number, water: Pick<Water, 'waveHeight'>): void {
+  update(b: Boat, dt: number, time: number, water: Pick<Water, 'waveHeight'>, haulCount: number, finalCast: boolean): void {
     const casting = b.state === 'netting', unloading = b.state === 'unloading';
     this.visible = casting || (b.catch > 0 && (b.state === 'return' || unloading));
     if (!this.visible) { this.towing = false; return; }
@@ -107,9 +107,15 @@ export class FishingNet extends THREE.Group {
     const gripX = grip.x * cos - grip.z * sin, gripZ = grip.x * sin + grip.z * cos;
     const across = casting ? lerp(gripX, this.side * size * (1.34 - 0.88 * haul + 0.1 * pull), flight) : 0;
     const along = casting ? lerp(gripZ, -0.08 - 0.16 * haul, flight) : b.mooring || unloading ? lerp(-0.69 * size, -1.31, lift) : -1.52 * size;
-    const x = b.x + cos * across + sin * along, z = b.z - sin * across + cos * along;
-    const sea = SEA_SURFACE + 0.082 + 0.36 * water.waveHeight(x, z, time);
-    const y = casting ? lerp(b.ride.y + grip.y, sea, flight) + 0.73 * arc + 0.22 * haul ** 3
+    const gather = casting ? 1 - smoothstep(b.timer, 0, 0.68) : 0;
+    // Gather a repeat cast into the hands. On the final haul feed the full bag
+    // aft along the outside of the gunwale, clear of the seated crew.
+    const tow = casting && finalCast && b.catch + haulCount > 0;
+    const lateral = lerp(across, tow ? this.side * 0.43 * size : gripX, gather);
+    const forward = lerp(along, tow ? -0.98 * size : gripZ, gather);
+    const x = b.x + cos * lateral + sin * forward, z = b.z - sin * lateral + cos * forward;
+    const sea = SEA_SURFACE + 0.071 + 0.035 * Math.tanh(6 * water.waveHeight(x, z, time));
+    const y = casting ? lerp(b.ride.y + grip.y, sea, flight) + 0.73 * arc + (tow ? 0.08 : 0.22) * haul ** 3
       : unloading ? lerp(b.ride.y + 0.44, 0.52, lift) + 0.25 * Math.sin(lift * Math.PI)
       : b.mooring ? b.ride.y + 0.44 : sea + 0.08 + 0.024 * Math.sin(4 * time);
     this.target.set(x, y, z);
@@ -121,7 +127,8 @@ export class FishingNet extends THREE.Group {
 
     if (!View.sees(x, y, z, 3)) { this.visible = false; return; }
     const spread = smoothstep(flight, 0.04, 0.95);
-    const bag = size * (casting ? 0.19 : 0.19 + 0.1 * Math.min(1, b.catch / JETTY.catchPerTrip));
+    const load = 0.19 + 0.1 * Math.min(1, (b.catch + haulCount) / JETTY.catchPerTrip);
+    const bag = size * (casting ? lerp(0.19, tow ? load : 0.075, gather) : load);
     const radius = size * lerp(0.07, 0.95, spread);
     const settle = smoothstep(lift, 0.72, 1);
     for (let i = 0; i <= COLS; i++) {
@@ -160,8 +167,8 @@ export class FishingNet extends THREE.Group {
         lerp(this.cord.getY(0), handY, t) - 0.33 * t * (1 - t), lerp(this.cord.getZ(0), handZ, t));
     }
     this.cord.needsUpdate = true;
-    this.fish.count = casting ? Math.min(JETTY.catchPerCast, Math.max(0, Math.floor(b.school?.stock ?? 0) - 2)) : Math.min(9, b.catch);
-    this.fish.visible = (!View.ready || View.dist2(x, y, z) < 32 * 32) && close > 0.15 && this.fish.count > 0;
+    this.fish.count = casting && !tow ? haulCount : Math.min(9, b.catch + haulCount);
+    this.fish.visible = (tow || gather < 0.6) && (!View.ready || View.dist2(x, y, z) < 32 * 32) && close > 0.15 && this.fish.count > 0;
     if (!this.fish.visible) return;
     for (let i = 0; i < this.fish.count; i++) {
       const a = i * 2.4, flick = Math.sin(time * 11 + i * 13.1);
