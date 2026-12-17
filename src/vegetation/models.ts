@@ -14,11 +14,11 @@ const PAL = {
   trunk: c(0x9c7a52),
   trunkDark: c(0x6e5236),
   frondBase: c(0x145431),
-  frondMid: c(0x75a627),
+  frondMid: c(0x75973b),
   frondTip: c(COLORS.frondTip),
   jungleDark: c(COLORS.jungleDark),
   jungleBright: c(COLORS.jungleBright),
-  jungleSun: c(0xa0bd35),
+  jungleSun: c(0x9db849),
   bark: c(0x6b4a2e),
   fern: c(0x3e6d30),
   fernTip: c(0x7c9a46),
@@ -92,8 +92,8 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
     // turning down at the tip, curving sideways in the prevailing breeze.
     const spine = (t: number) => top.clone()
       .addScaledVector(dir, reach * (1.32 * t - 0.32 * t * t))
-      .addScaledVector(side, 0.16 * Math.sin(a + variant) * t * t)
-      .add(new THREE.Vector3(0, lift * t - droop * t ** 2.65, 0));
+      .addScaledVector(side, 0.23 * Math.sin(a + variant) * t * t)
+      .add(new THREE.Vector3(0, lift * t - droop * t ** 2.32, 0));
     const frondCol = (p: THREE.Vector3) => {
       const d = Math.hypot(p.x - top.x, p.z - top.z) / reach;
       const col = d < 0.5 ? mix(PAL.frondBase, PAL.frondMid, d * 2) : mix(PAL.frondMid, PAL.frondTip, (d - 0.5) * 1.6);
@@ -121,7 +121,7 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
         const across = tan.clone().addScaledVector(ax, -tan.dot(ax)).normalize().multiplyScalar(sd);
         const normal = new THREE.Vector3().crossVectors(ax, across);
         const frame = new THREE.Matrix4().makeBasis(across, normal, ax).setPosition(p0);
-        const blade = leafOf(len, 0.125 - 0.045 * t, 0.32);
+        const blade = leafOf(len, 0.106 - 0.043 * t, 0.32);
         b.add(blade, { color: frondCol(p0).multiplyScalar(0.9 + dr.next() * 0.2), leaf: 1, sway: frondSway(p0) + 0.15 }, frame);
       }
     }
@@ -304,7 +304,7 @@ export function bananaGeometry(lo: boolean, seed: number): THREE.BufferGeometry 
     color: (p) => {
       // Overlapping leaf sheaths: green bands, dry and brown toward the foot.
       const band = (p.y * 3.1 + Math.atan2(p.z, p.x) * 0.25 + 9) % 1 < 0.3 ? 0.84 : 1;
-      return mix(c(0x6f7a34), c(0x9fba3f), p.y / h).lerp(BANANA_DRY, THREE.MathUtils.clamp(0.55 - p.y * 1.1, 0, 0.55)).multiplyScalar(band);
+      return mix(c(0x6f7a34), c(0x96aa52), p.y / h).lerp(BANANA_DRY, THREE.MathUtils.clamp(0.55 - p.y * 1.1, 0, 0.55)).multiplyScalar(band);
     },
     sway: (p) => p.y * 0.12,
     ao: { y0: 0, y1: 1, min: 0.7 },
@@ -497,12 +497,12 @@ export function contactTexture(): THREE.Texture {
 // ---------------- Tree catalogue (broadleaf variants 2–8, fruit tree) ----------------
 
 const TREE = {
-  lime: c(0x86ac35),
+  lime: c(0x809e41),
   limeDark: c(0x4a7230),
-  yellowGreen: c(0x9fba3f),
+  yellowGreen: c(0x96aa52),
   olive: c(0x446b31),
   deep: c(0x224823),
-  deepLight: c(0x468239),
+  deepLight: c(0x397440),
   pink: c(0xcf78a6),
   pinkLight: c(0xffa5a7),
   vine: c(0x4c702f),
@@ -618,21 +618,21 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
   const len = pal.len ?? 0.3, w = pal.w ?? 0.12;
   const full = Math.max(5, Math.round(R * R * (pal.density ?? 19)));
   const step = lo ? 7 : canopy && !fine ? 2 : 1;
-  const sz = lo ? 1.74 : fine ? 1.13 : canopy ? 1.46 : 1.37;
+  const sz = lo ? 1.74 : fine ? 1.24 : canopy ? 1.46 : 1.37;
   for (let k = 0; k < full; k++) {
     // Spread over the top and sides (golden-angle spiral) with jitter; little goes underneath.
     const cph = THREE.MathUtils.clamp(0.96 - 1.5 * ((k + 0.5) / full) + rng.range(-0.08, 0.08), -0.6, 0.98);
     const th = k * 2.39996 + rng.range(-0.4, 0.4);
     const sph = Math.sqrt(1 - cph * cph);
     _d.set(Math.cos(th) * sph, cph, Math.sin(th) * sph);
-    const reach = rng.range(0.8, 1.02);
+    const reach = rng.range(0.81, 1.08) + 0.075 * Math.sin(3 * th + seed);
     const sc = new THREE.Vector3(cx + _d.x * span * reach, cy + _d.y * R * squash * reach * (cph < 0 ? UNDER : 1), cz + _d.z * span * reach);
     const up = _d.y * 0.5 + 0.5;
     const tone = mix(pal.dark, pal.light, rng.range(0.25, 0.95) * (0.55 + up * 0.6));
     // Colour in groups so the tiers remain readable at overview scale.
     if (canopy) tone.lerp(pal.sun, 0.36 * Math.max(0, cph));
     const sprayRoll = rng.range(0, Math.PI * 2);
-    const droop = rng.range(0.25, 0.6);
+    const droop = rng.range(0.28, 0.72);
     const tw = rng.range(0.3, 0.5);
     const sway = sway0 + Math.max(0, sc.y - cy + R) * 0.1;
     const show = k % step === 0;

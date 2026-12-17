@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { leafDetail } from './LeafDetail';
 import { FOLIAGE_FX } from './FoliageReactions';
 import { GROUND_FX, TRAMPLERS } from '../terrain/groundFx';
 
 /** Uniforms shared by every patched material, updated once per frame. */
 export const FX = {
+  uSurfaceDetail: { value: 1 },
   uTime: { value: 0 },
   uWind: { value: 1 },
   /** Sun direction in view space (towards the sun). */
@@ -98,11 +100,13 @@ function patchTreeStyle(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMate
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     prev.call(mat, shader, renderer);
+    shader.uniforms.uLeafTile = { value: leafDetail() };
     // Keep the interpolated model normal for the silhouette while the lighting
     // uses flat face normals. Otherwise whole grazing facets turn into black bands.
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTreeEdgeNormal;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTreeEdgeNormal; varying vec2 vLeafUV;')
       .replace('#include <color_vertex>', `#include <color_vertex>
+        vLeafUV = (position.xz + position.y * vec2(0.41, -0.60)) * 0.31;
         #ifdef USE_INSTANCING_COLOR
           // Restore normal bark tint and map leaf brightness to rose and blush.
           if (instanceColor.b > 1.5) {
@@ -115,9 +119,13 @@ function patchTreeStyle(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMate
         #endif`)
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvTreeEdgeNormal = normalize(transformedNormal);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTreeEdgeNormal;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uLeafTile; uniform float uSurfaceDetail; varying vec3 vTreeEdgeNormal; varying vec2 vLeafUV;')
       .replace('#include <opaque_fragment>', `
         {
+          if (uSurfaceDetail > 0.0) {
+            float dapple = texture2D(uLeafTile, vLeafUV).r - 0.5;
+            outgoingLight *= 1.0 + vLeaf * uSurfaceDetail * dapple * 1.12;
+          }
           float facing = abs(dot(normalize(vTreeEdgeNormal), normalize(vViewPosition)));
           float edge = 1.0 - smoothstep(0.06, 0.24, facing);
           // Fade tiny distant outlines so a zoomed-out forest stays green.
