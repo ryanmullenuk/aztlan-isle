@@ -323,8 +323,12 @@ const waterFrag = /* glsl */ `
     float edgeFade = 1.0 - smoothstep(0.0, 6.0, edgeIn);
     // Surf only close in, and broken along the coast into stretches that come and go (never a
     // continuous line tracing the shore).
-    float surfPatch = smoothstep(0.08, 0.42, vnoise(p * 0.21 + vec2(t * 0.03, -t * 0.02)) * 0.7 + vnoise(p * 0.6 - vec2(0.0, t * 0.05)) * 0.3);
-    float surfZone = (1.0 - smoothstep(3.0, 7.5 + 1.0 * along, sd)) * inMap * uSwash * surfPatch * mix(0.45, 1.0, exposure) * stormSurf;
+    float surfPatch = smoothstep(0.28, 0.72, vnoise(p * 0.21 + vec2(t * 0.03, -t * 0.02)) * 0.7 + vnoise(p * 0.6 - vec2(0.0, t * 0.05)) * 0.3);
+    // Sheltered bays carry isolated crests. Open coasts keep the longer sets.
+    float fetch = mix(.22, 1.0, max(exposure, uStorm));
+    float farBreak = 3.0 + fetch * (3.8 + along);
+    float surfZone = (1.0 - smoothstep(1.1, farBreak, sd)) * inMap * uSwash
+      * mix(.13,1.0,surfPatch) * fetch * stormSurf;
     float fSw = fract(surfP / TAU);
     float runup = shorePulse(fSw);
     float reach = mix(0.03, uSurface, mix(0.5, 1.0, exposure)) * setK * mix(0.6, 1.0, beachK);
@@ -490,7 +494,7 @@ const waterFrag = /* glsl */ `
     col = mix(col, cMid, smoothstep(0.6, 2.8, cd));
     col = mix(col, cDeep2, smoothstep(2.2, 5.6, cd));
     col = mix(col, cDeep, smoothstep(5.0, 10.0, cd));
-    col = mix(col, vec3(0.009, 0.36, 0.32), lagoon * 0.32);
+    col = mix(col, vec3(0.006, 0.295, 0.265), lagoon * 0.52);
     col = mix(col, vec3(0.004, 0.112, 0.25), channel * shelf * 0.38);
     // Very soft, very large colour drift (like light and shade from passing clouds) — no visible tiling.
     float drift = vnoise(p * 0.018 + vec2(t * 0.006, -t * 0.004)) * 0.6 + vnoise(p * 0.05 - vec2(t * 0.01, 0.0)) * 0.4;
@@ -510,6 +514,10 @@ const waterFrag = /* glsl */ `
       float visibility = uDeepShadow.w * deep * view * mix(.55, 1.0, uDay);
       col *= 1.0 - visibility * (silhouette.x * .27 + silhouette.y * .025);
     }
+    // Streaks of pale shell sand and shadowed water over the reef use
+    // the existing colour field, leaving lakes and the open sea alone.
+    float sandbar = smoothstep(.52,.79,reefN);
+    col *= 1.0 - lagoon * (.24 - .28*sandbar);
     float dayK = mix(0.3, 1.0, uDay);
     float ndl = max(dot(n, L), 0.0);
     vec3 lit = col * (0.78 + 0.22 * ndl) * mix(vec3(1.0), uSunCol, 0.15) * dayK;
@@ -636,7 +644,11 @@ const waterFrag = /* glsl */ `
       // Let the swash feather into disconnected fingers on sheltered sand.
       float flecks = vnoise(p * 5.6 - outward * runup * 0.8 + t * 0.14);
       float fringe = 1.0 - smoothstep(0.015, 0.29, depth);
-      shore = shore * (0.62 + 0.48 * flecks)
+      // A thin white leading edge, widening into bubbles only during run-up.
+      float lip = 1.0 - smoothstep(.008,.045+.024*flecks,depth);
+      float fizz = caustic(p*2.7 - outward * runup * .42, t);
+      shore = max(shore * (.54 + .55*flecks), lip * beachK * (.64+.31*fn))
+            + fizz * fringe * beachK * (.58+.42*surge)
             + fringe * beachK * smoothstep(0.49, 0.75, flecks) * (0.32 + 0.35 * surge);
     }
     // Breakers, shaded (see "Breakers" above for wu, xu, pr).
@@ -680,7 +692,7 @@ const waterFrag = /* glsl */ `
       lit *= 1.0 - 0.3 * (1.0 - foamFront) * smoothstep(-ahead - 0.06 - aa, -ahead, wu) * tip * dK;
     }
     // Far off, where a wave is only a pixel or two across, the plain crest line stands in.
-    float farLine = line * (1.0 - detailK);
+    float farLine = line * (1.0 - detailK) * (.38 + .62*fn);
     lit += vec3(0.24, 0.4, 0.4) * farLine * (1.0 - breaking) * dayK;
     surfFoam += farLine * mix(0.3, 1.0, breaking) * 0.6;
     // The foam left behind as a wave drains back down the beach: a sheet that opens into a net of
@@ -777,7 +789,7 @@ const waterFrag = /* glsl */ `
     // Reveal the reef when looking down in clear daylight. Keep grazing reflections intact.
     float reef = smoothstep(0.12, 0.75, cdepth) * (1.0 - smoothstep(1.35, 3.6, cdepth));
     alpha -= (0.13 * reef + 0.058 * lagoon) * uSwash * uDay * (1.0 - uStorm) * V.y * V.y;
-    alpha = mix(alpha, max(alpha, 0.69), tidal * 0.91);
+    alpha = mix(alpha, max(alpha, .65), tidal * .84);
     alpha = mix(alpha, 0.86, openK * uSwash);
     // Crystal-clear over the coral, so its colours show through.
     // Keep the edge texel from stretching a transparent reef out to the horizon.
