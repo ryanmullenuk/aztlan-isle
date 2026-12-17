@@ -65,6 +65,10 @@ for(let i=0;i<6;i++)leafMesh.setMatrixAt(i,leafMatrix.makeTranslation(i%2===0?-.
 leafMesh.instanceMatrix.needsUpdate=true;branch.add(leafMesh);
 const wood=new THREE.MeshStandardMaterial({color:0x69432b,roughness:1});
 for(const z of [-.45,.45]){const twig=new THREE.Mesh(new THREE.CylinderGeometry(.014,.023,.52,7),wood);twig.rotation.x=Math.PI/2;twig.position.set(0,1.02,z);branch.add(twig);}
+const perch=new THREE.Mesh(new THREE.CylinderGeometry(.026,.036,1.08,9),wood);
+perch.rotation.z=Math.PI/2;
+perch.position.y=.172;
+scene.add(perch);
 const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.04,.06,1.6,8),wood);trunk.position.set(0,.8,.07);branch.add(trunk);
 const supports=new THREE.Group();scene.add(supports);
 const dotMaterial=new THREE.MeshBasicMaterial({color:0xf3c95b,depthTest:false});
@@ -76,14 +80,19 @@ const actions:Record<string,string[]>={shark:['swim','bank'],dolphin:['swim','le
 function reset(){clock=0;monkey.social=companion.social=undefined;companion.seen=false;companion.velocity.fill(0);monkey.brach=monkey.gait=0;monkey.last='';monkey.seen=false;monkey.velocity.fill(0);monkey.px=monkey.x;monkey.py=monkey.y;monkey.pz=monkey.z;for(const b of [heron,pelican]){b.posed=false;b.feetOk=false;b.fold=1;b.amp=b.flap=0;b.legPh=0;b.phase=b.id*.2;}meter.running=false;}
 function changeAnimal(){select('action').replaceChildren(...actions[select('animal').value].map(a=>new Option(a==='company'?'Neighbour landing':a==='groom'?'Pair grooming':a[0].toUpperCase()+a.slice(1),a)));reset();frameCamera('three');}
 function perching(){return select('animal').value==='monkey'&&['sit','eat','groom'].includes(select('action').value);}
-function frameCamera(view:string){const high=select('animal').value==='monkey'&&['swing','climb','hang','jump'].includes(select('action').value);const kind=select('animal').value;
- const large=kind==='shark'||kind==='dolphin', poultry=kind==='hen'||kind==='cockerel';
- const y=large?.43:high?.92:perching()?.29:poultry?(kind==='hen'?.13:.19):kind==='turtle'&&select('action').value!=='swim'?.07:.2;
- const perched=perching();
- const distance=(large?1.36:kind==='cockerel'?.74:kind==='hen'?.49:kind==='turtle'?.61:perched?.64:1)/Math.min(1,camera.aspect);
- controls.target.set(0,y,0);
- camera.position.set((view==='side'?1.2:view==='front'?0:.97)*distance,y+(kind==='turtle'?.69:.35)*distance,(view==='side'?0:1.1)*distance);
- controls.update();
+function frameCamera(view:string) {
+  const kind=select('animal').value, action=select('action').value;
+  const swimmer=kind==='shark'||kind==='dolphin';
+  const high=kind==='monkey'&&['swing','climb','hang','jump'].includes(action);
+  const targets: Record<string,number> = {hen:.13,cockerel:.19,turtle:action==='swim' ? .2 : .07};
+  const framing: Record<string,number> = {hen:.49,cockerel:.74,turtle:.61};
+  const y=swimmer ? .43 : high ? .92 : perching() ? .29 : targets[kind] ?? .2;
+  const scale=swimmer ? 1.36 : perching() ? .64 : framing[kind] ?? 1;
+  const distance=scale/Math.min(1,camera.aspect);
+  controls.target.set(0,y,0);
+  camera.position.set((view==='side' ? 1.2 : view==='front' ? 0 : .97)*distance,
+    y+(kind==='turtle' ? .69 : .35)*distance,view==='side' ? 0 : 1.1*distance);
+  controls.update();
 }
 function setGround(){const p=groundGeo.getAttribute('position') as THREE.BufferAttribute;for(let i=0;i<p.count;i++)p.setY(i,bed(p.getX(i),p.getZ(i))-.005);p.needsUpdate=true;groundGeo.computeVertexNormals();}
 function poseActors(dt:number){
@@ -91,10 +100,8 @@ function poseActors(dt:number){
  monkeys.group.visible=kind==='monkey';birds.meshes.group.visible=kind==='heron'||kind==='pelican';
  waterStage=kind==='pelican'&&action==='swim';pool.visible=waterStage;ground.visible=!waterStage&&kind!=='shark'&&kind!=='dolphin'&&!(kind==='turtle'&&action==='swim');const signature=waterStage+select("ground").value;if(signature!==groundSignature){groundSignature=signature;setGround();}
  const perched=perching();
- branch.visible=kind==='monkey'&&(['swing','climb','hang','jump'].includes(action)||perched);
- branch.position.y=perched?-.85:0;
- leafMesh.visible=!perched;
- monkeyShadow.visible=!perched;
+ branch.visible=kind==='monkey'&&['swing','climb','hang','jump'].includes(action);
+ perch.visible=perched;
  if(perched) ground.visible=false;
  trunk.visible=action==='climb';
  if(poseWildlife(kind,action,t,dt)){supports.visible=false;return;}
@@ -116,8 +123,8 @@ function poseActors(dt:number){
    else {monkey.z=.45;monkey.state=u<1.75?'land':'sit';monkey.timer=Math.max(0,1.75-u);}
   }else if(action==='run'){monkey.z=Math.sin(t*.8)*.3;monkey.heading=Math.cos(t*.8)>0?0:Math.PI;}
   if(perched)monkey.y=companion.y=.2;
-  if(!branch.visible)monkey.y=bed(monkey.x,monkey.z);
-  mr.time=t;mr.render(dt);
+  if(!branch.visible && !perched)monkey.y=bed(monkey.x,monkey.z);
+  mr.time=t;mr.render(dt);monkeyShadow.visible=!perched;
   const parts=(monkeys as any).parts;
   for(let i=0;i<4;i++){const mesh=i<2?parts.hand.mesh:parts.foot.mesh;mesh.getMatrixAt(i%2,mat);dots[i].position.setFromMatrixPosition(mat);}
  }else{
