@@ -1,4 +1,4 @@
-import { beachHeight } from '../terrain/BeachProfile';
+import { shoreSample } from './BeachProfile';
 import * as THREE from 'three';
 import { COLORS, WORLD } from '../config';
 import { Simplex2, clamp, smoothstep } from '../world/noise';
@@ -82,6 +82,7 @@ export class Terrain {
     uCaustic: { value: 1 },
     /** The sea's coastline field (offshore direction, exposure, beach) and storm level, shared with
      * the water so each wave's swash carries on up the sand in step with the sea's own. */
+    uReefBed: { value: null as THREE.Texture | null },
     uShore: { value: null as THREE.Texture | null },
     uStorm: { value: 0 },
     /** Hand-painted detail (grass, sand, rock, earth in R, G, B, A; see groundDetail). */
@@ -257,7 +258,7 @@ export class Terrain {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const x = i - w.half, z = j - w.half, v = j * V + i;
       A[v * 3] = x;
-      A[v * 3 + 1] = beachHeight(x, z, w.heightAt(x, z)) - Terrain.SHADOW_SINK;
+      A[v * 3 + 1] = shoreSample(w, x, z) - Terrain.SHADOW_SINK;
       A[v * 3 + 2] = z;
     }
     P.needsUpdate = true;
@@ -303,13 +304,13 @@ export class Terrain {
       for (let i = i0; i <= i1; i++) {
         const x = i * this.step - w.half;
         const z = j * this.step - w.half;
-        const y = beachHeight(x, z, w.heightAt(x, z));
+        const y = shoreSample(w, x, z);
         const v = j * V + i;
         P[v * 3] = x;
         P[v * 3 + 1] = y;
         P[v * 3 + 2] = z;
-        const hx = w.heightAt(x + e, z) - w.heightAt(x - e, z);
-        const hz = w.heightAt(x, z + e) - w.heightAt(x, z - e);
+        const hx = shoreSample(w, x + e, z) - shoreSample(w, x - e, z);
+        const hz = shoreSample(w, x, z + e) - shoreSample(w, x, z - e);
         n.set(-hx, 2 * e, -hz).normalize();
         NR[v * 3] = n.x;
         NR[v * 3 + 1] = n.y;
@@ -684,10 +685,10 @@ export class Terrain {
           return mix(mix(th21(i), th21(i + vec2(1.0, 0.0)), f.x), mix(th21(i + vec2(0.0, 1.0)), th21(i + vec2(1.0, 1.0)), f.x), f.y); }
         float caustic(vec2 p, float t){
           // Intersect two refracted wave trains. Narrow ribbons meet at bright knots.
-          vec2 q = p * 2.35;
+          vec2 q = p * 3.15 + 1.5 * sin(p.yx * 0.74 + t * 0.18);
           q += sin(q.yx * vec2(0.81, 0.73) + vec2(t * 0.67, -t * 0.51)) * 0.83;
           vec2 ridge = abs(sin(q + sin(q.yx * 1.42 - t * 0.34) * 0.36));
-          vec2 lines = 1.0 - smoothstep(vec2(0.01), vec2(0.25), ridge);
+          vec2 lines = 1.0 - smoothstep(vec2(0.01), vec2(0.19), ridge);
           return (lines.x + lines.y + lines.x * lines.y) * 0.64;
         }
         vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
@@ -705,6 +706,7 @@ export class Terrain {
           return vec3(sqrt(d2) - sqrt(d1), 0.0, th21(id + 5.0));
         }
         uniform sampler2D uShore;
+        uniform sampler2D uReefBed;
         uniform float uStorm;
         // The sea shader's noise and swash pulse, so the surf on the sand matches the water's.
         float swH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -869,7 +871,7 @@ export class Terrain {
             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.83, 0.86), damp);
             tDamp = damp;
             float wrack = (1.0 - smoothstep(0.0, 0.024, abs(vWPos.y - dampTop - 0.03))) * smoothstep(0.4, 0.8, vMask.z) * nearK;
-            diffuseColor.rgb = mix(diffuseColor.rgb, lin(vec3(0.3, 0.27, 0.16)), wrack * smoothstep(0.4, 0.62, vn2(xz * 1.7 + 9.0)) * 0.4);
+            diffuseColor.rgb = mix(diffuseColor.rgb, lin(vec3(0.3, 0.27, 0.16)), wrack * smoothstep(0.58, 0.82, vn2(xz * 3.7 + 9.0)) * 0.22);
             // Shell and grit flecks, seen only close to.
             float fleckK = vMask.z * (1.0 - smoothstep(14.0, 30.0, vViewDist));
             if (fleckK > 0.3) {
@@ -987,6 +989,11 @@ export class Terrain {
             float absorb = 1.0 - exp(-max(depth - 0.1, 0.0) * 0.8);
             vec3 tint = mix(vec3(0.014, 0.35, 0.31), vec3(0.03, 0.15, 0.24), smoothstep(0.85, 3.45, depth));
             diffuseColor.rgb = mix(diffuseColor.rgb, tint, absorb);
+            // Let the field beneath a coral colony read as a shaded patch of reef
+            // even after individual sponges have faded from the overview.
+            float bedShade = 1.0 - texture2D(uReefBed, vWPos.xz / uWorld + 0.5).a;
+            diffuseColor.rgb *= 1.0 - bedShade * smoothstep(0.12, 0.65, depth)
+              * (1.0 - smoothstep(2.7, 4.0, depth)) * (0.55 + 0.54 * dt.b);
           }
         }`
       );

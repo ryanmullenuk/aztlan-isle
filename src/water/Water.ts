@@ -1,4 +1,4 @@
-import { beachHeight } from '../terrain/BeachProfile';
+import { shoreSample } from '../terrain/BeachProfile';
 import { DeepSeaShadow, DEEP_SHADOW_GLSL } from './DeepSeaShadow';
 import * as THREE from 'three';
 import { buildShoreField, SHORE_SURF_GLSL } from './Shoreline';
@@ -484,7 +484,7 @@ const waterFrag = /* glsl */ `
     cd += shelf * ((reefN - 0.5) * 1.12 - 0.29);
     // Optical depth grows away from the sand, even on a flat reef terrace.
     float tidal = uSwash * smoothstep(0.04, 0.27, localDepth) * smoothstep(0.15, 4.8, sd);
-    cd += tidal * (0.48 + reefN * 0.78) * (1.0 - smoothstep(0.7, 2.6, cd));
+    cd += tidal * (0.62 + reefN * 0.94) * (1.0 - smoothstep(0.7, 2.6, cd));
     float channel = smoothstep(0.85, 4.9, cd);
     float lagoon = shelf * (1.0 - channel);
     vec3 col = mix(cShallowB, cShallow, smoothstep(0.05, 0.75, cd));
@@ -529,7 +529,7 @@ const waterFrag = /* glsl */ `
     float caus = pow(clamp(1.0 - abs(vnoise(cq) * 2.0 - 1.0), 0.0, 1.0), 7.0) * 0.6
                + pow(clamp(1.0 - abs(vnoise(cq * 1.7 + 3.1) * 2.0 - 1.0), 0.0, 1.0), 7.0) * 0.4;
     float causK = (1.0 - smoothstep(0.4, 2.8, cdepth)) * smoothstep(0.02, 0.2, depth) * (1.0 - smoothstep(0.12, 0.45, fw));
-    lit += vec3(0.85, 1.0, 0.95) * caus * causK * 0.34 * uDay * (1.0 - uStorm * 0.7);
+    lit += vec3(0.85, 1.0, 0.95) * caus * causK * 0.19 * uDay * (1.0 - uStorm * 0.7);
 
     // Sky reflection (Fresnel), kept soft so the water keeps its colour.
     vec3 R = reflect(-V, n);
@@ -776,7 +776,7 @@ const waterFrag = /* glsl */ `
     // Reveal the reef when looking down in clear daylight. Keep grazing reflections intact.
     float reef = smoothstep(0.12, 0.75, cdepth) * (1.0 - smoothstep(1.35, 3.6, cdepth));
     alpha -= (0.13 * reef + 0.058 * lagoon) * uSwash * uDay * (1.0 - uStorm) * V.y * V.y;
-    alpha = mix(alpha, max(alpha, 0.62), tidal * 0.83);
+    alpha = mix(alpha, max(alpha, 0.69), tidal * 0.91);
     alpha = mix(alpha, 0.86, openK * uSwash);
     // Crystal-clear over the coral, so its colours show through.
     // Keep the edge texel from stretching a transparent reef out to the horizon.
@@ -1400,7 +1400,7 @@ export class Water {
         const k = (j * r + i) * 4;
         const h = w.heightAt(x, z);
         this.heightF[j * r + i] = h;
-        this.heightData[k] = toH(beachHeight(x, z, h));
+        this.heightData[k] = toH(shoreSample(w, x, z, h));
         this.heightData[k + 1] = toH(w.sampleField(w.foam, x, z));
         // Alpha: how much of the water's own colour lies over the floor (less over coral).
         this.heightData[k + 3] = toH(1 - 0.62 * w.sampleField(w.clearWater, x, z));

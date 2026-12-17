@@ -550,6 +550,7 @@ export class Game {
     // The surf carries on up the beaches: the terrain reads the sea's coastline field and storm.
     this.water.oceanMat.uniforms.uCloudShade.value = this.driftClouds.shadowMap;
     this.water.oceanMat.uniforms.uShadeScale.value = 0.5 / DRIFT_CLOUDS.span;
+    this.terrain.uniforms.uReefBed.value = this.water.heightTex;
     this.terrain.uniforms.uShore.value = this.water.shoreTex;
     this.terrain.uniforms.uStorm = this.water.shared.uStorm;
     this.bridges = new Bridges(this.world);
