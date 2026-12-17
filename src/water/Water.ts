@@ -903,8 +903,8 @@ const plungeFrag = /* glsl */ `
     float t = uTime;
     float churn = vnoise(p * 5.0 + vec2(0.0, -t * 1.8)) * 0.6 + vnoise(p * 9.0 + vec2(t * 0.9, -t * 1.3)) * 0.4;
     float core = 1.0 - smoothstep(0.1, 0.62, r + (churn - 0.5) * 0.3);
-    vec2 wake = p * 12.0 + churn * 1.4 - vec2(0.0, t * 1.25);
-    float lace = 1.0 - smoothstep(0.025, 0.12, abs(vnoise(wake) - 0.5));
+    vec2 wake = p * 17.0 + churn * 1.6 - vec2(0.0, t * 1.25);
+    float lace = 1.0 - smoothstep(0.012, 0.084, abs(vnoise(wake) - 0.5));
     float froth = lace * smoothstep(0.25, 0.6, churn) * (1.0 - smoothstep(0.4, 0.93, r));
     // Round bubbles drifting away from the churn.
     vec2 bq = (p + vec2(0.0, -t * 0.06)) * 14.0;
@@ -1749,18 +1749,28 @@ export class Water {
     const fern = fernGeometry(false, 31), bush = bushGeometry(false, false, 41), flower = bushGeometry(true, false, 42);
     const vine = new THREE.Color(0x4c702f), vineLeaf = new THREE.Color(0x7aa83f);
     for (const L of ledges) {
-      const n = rng.int(1, 3);
+      const n = rng.int(2, 4);
       for (let k = 0; k < n; k++) {
         const ox = rng.range(-0.35, 0.35) * L.w, oz = rng.range(-0.35, 0.35) * L.d;
         const g = rng.chance(0.5) ? fern : rng.chance(0.7) ? bush : flower;
-        const sc = g === fern ? rng.range(0.8, 1.3) : rng.range(0.55, 0.8);
-        leafy.push(g.clone().applyMatrix4(M.t(L.x + ox, L.top - 0.06, L.z + oz, 0, rng.next() * 6.28, 0, sc)));
+        const sc = g === fern ? rng.range(1.1, 1.6) : rng.range(0.72, 1.05);
+        leafy.push(g.clone().applyMatrix4(M.t(L.x + ox, L.top - 0.13, L.z + oz, 0, rng.next() * 6.28, 0, sc)));
       }
       // Vines down the face turned toward the pool.
       for (let v = 0; v < rng.int(1, 3); v++) {
         const off = rng.range(-0.4, 0.4) * L.w;
         const top = new THREE.Vector3(L.x + f.dx * L.d * 0.42 + px * off, L.top - 0.05, L.z + f.dz * L.d * 0.42 + pz * off);
         hangingVine(plants, top, rng.range(0.6, Math.min(2.2, L.top - f.poolY)), rng, vine, vineLeaf);
+      }
+    }
+    // Plant the exposed shoulders of the actual slope, tucked beneath each ledge.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 18; i++) {
+        const [x, z] = at(side * rng.range(2.2, 5.1), rng.range(-3.6, 1.9));
+        const y = this.world.heightAt(x, z);
+        if (y < f.poolY + 0.18) continue;
+        const g = i % 5 === 0 ? flower : i % 2 ? bush : fern;
+        leafy.push(g.clone().applyMatrix4(M.t(x, y - 0.08, z, 0, rng.next() * 6.28, 0, rng.range(0.83, 1.36))));
       }
     }
     const rocks = new THREE.Mesh(b.build(), rockMaterial());
