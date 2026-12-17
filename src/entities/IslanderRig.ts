@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { characterModelKey, isElder, type CharacterModelKey } from './CharacterVariants';
+import { characterModelKey, facialHair, isElder, type CharacterModelKey } from './CharacterVariants';
 import { View } from '../render/View';
 import { SoftShadows } from '../render/SoftShadows';
 import { warmLoads } from '../render/WarmUp';
@@ -1283,7 +1283,7 @@ export class IslanderRig {
     // The elders' own models already have grey and white hair; only greyed when drawn on the founding pair.
     const elder = isElder(isl) && !set.model.ownElders;
     // (A hair tone above 1.5 also flags the healer's white robe for the shader.)
-    set.look.setXYZ(i, elder ? 1 : 0, (isl.gender === 'f' ? 0.46 : 0.7) + (isl.npc === 'healer' ? 2 : 0), 0);
+    set.look.setXYZ(i, elder ? 1 : 0, (isl.gender === 'f' ? 0.46 : 0.7) + (isl.npc === 'healer' ? 2 : 0), facialHair(isl));
     set.n = i + 1;
     // Headdress: warriors wear jaguar or eagle helms, priests the grand feather fan.
     const hd = isl.warrior ? isl.warrior : isl.npc === 'healer' ? 'hd_plume' : isl.role === 'priest' && !isl.child ? 'hd_fan' : null;

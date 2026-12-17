@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { facialHair } from '../src/entities/CharacterVariants';
 import { clipFor } from '../src/entities/IslanderRig';
-import { RIGS, paintFor } from '../src/entities/islanderModels';
+import { RIGS, paintFor, prepareSkinPixels } from '../src/entities/islanderModels';
 import type { BoneName } from '../src/entities/glbPeople';
 
 const person = (o: Record<string, unknown> = {}): any => ({ id: 4, anim: 'idle', animT: 0, gender: 'm', task: null, carry: null, hidden: false, sleeping: false, floorY: null,
@@ -73,4 +74,27 @@ test('texels are read as skin (to tint by tone), hair (to grey), or cloth', asyn
   assert.equal(texelKind(...srgb(0xf4c78f)), 'other', 'cream cloth');
   assert.equal(texelKind(...srgb(0xe2382b)), 'other', 'red cloth');
   assert.equal(texelKind(...srgb(0x1f7f6c)), 'other', 'teal belt');
+});
+
+test('skin tint covers both painted complexions and preserves eyes, hair, wraps and cloth', () => {
+  const details = [9, 7, 5, 255, 255, 192, 128, 255, 190, 15, 17, 255, 6, 125, 106, 255];
+  for (const [r, g, b] of [[214, 112, 14], [235, 132, 32]]) {
+    const pixels = new Uint8Array([r, g, b, 255, 170, 78, 0, 255, 208, 112, 0, 255, ...details]);
+    prepareSkinPixels(pixels, r);
+    assert.deepEqual([...pixels.slice(0, 4)], [196, 122, 72, 0]);
+    assert.ok(pixels[7] > 0 && pixels[7] < 45 && pixels[11] < 45);
+    assert.deepEqual([...pixels.slice(12)], details);
+  }
+});
+
+test('facial hair is stable by islander and restricted to adult men', () => {
+  const styles = new Set<number>();
+  for (let id = 1; id <= 100; id++) {
+    const man = { id, gender: 'm' as const };
+    styles.add(facialHair(man));
+    assert.equal(facialHair({ ...man, child: false }), facialHair(man));
+    assert.equal(facialHair({ ...man, child: true }), 0);
+    assert.equal(facialHair({ id, gender: 'f' }), 0);
+  }
+  assert.deepEqual(styles, new Set([0, 1, 2]));
 });

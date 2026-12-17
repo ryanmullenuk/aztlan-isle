@@ -746,6 +746,7 @@ const SKIN_COMMON = `
  * holds inverse skin coverage, so a filtered edge gets only its share of tint. */
 function complexion(shader: THREE.WebGLProgramParametersWithUniforms, seated: boolean): void {
   const varyings = `
+    varying vec3 vRestPosition;
     varying vec3 vSkinTone;
     varying vec3 vPersonLook;
     varying float vGreyHair;`;
@@ -754,8 +755,9 @@ function complexion(shader: THREE.WebGLProgramParametersWithUniforms, seated: bo
     .replace('#include <common>', `#include <common>
       ${varyings}
       attribute float aHairB;
-      ${seated ? 'uniform vec3 uPassengerSkin; uniform vec3 uPassengerLook;' : 'attribute vec3 iLook;'}`)
+      ${seated ? 'attribute vec3 aRestPosition; uniform vec3 uPassengerSkin; uniform vec3 uPassengerLook;' : 'attribute vec3 iLook;'}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vRestPosition = ${seated ? 'aRestPosition' : 'position'};
       vSkinTone = ${seated ? 'uPassengerSkin' : 'instanceColor.rgb'};
       vPersonLook = ${seated ? 'uPassengerLook' : 'iLook'};
       vGreyHair = aHairB * vPersonLook.x;`);
@@ -768,6 +770,23 @@ function complexion(shader: THREE.WebGLProgramParametersWithUniforms, seated: bo
         float coverage = 1.0 - diffuseColor.a;
         diffuseColor.a = 1.0;
         diffuseColor.rgb += (vSkinTone - uBaseSkin) * coverage;
+        // Paint the jaw in bind space. Both styles follow the head through
+        // animation, including the seated pose, without an extra mesh or draw.
+        if (vPersonLook.z > 0.5 && coverage > 0.0 && vRestPosition.y < 1.41 && vRestPosition.z > 0.05) {
+          float x = abs(vRestPosition.x + 0.002);
+          float y = vRestPosition.y;
+          float cheek = smoothstep(0.075, 0.18, x);
+          float chin = 1.309 + 0.070 * cheek;
+          float beard = (1.0 - smoothstep(chin - 0.006, chin + 0.006, y))
+            * smoothstep(1.225, 1.255, y) * smoothstep(0.06, 0.14, vRestPosition.z);
+          float lobe = length(vec2((x - 0.036) / 0.044, (y - 1.348 + 0.06 * x) / 0.016));
+          float moustache = (1.0 - smoothstep(0.78, 1.1, lobe))
+            * smoothstep(0.205, 0.235, vRestPosition.z);
+          float goatee = beard * (1.0 - smoothstep(0.044, 0.068, x));
+          float shape = max(moustache, vPersonLook.z > 1.5 ? beard : goatee);
+          vec3 whiskers = mix(vec3(0.028, 0.015, 0.011), vec3(0.49, 0.45, 0.39), vPersonLook.x);
+          diffuseColor.rgb = mix(diffuseColor.rgb, whiskers, shape * coverage * 0.96);
+        }
         // Healers' white robes replace only cloth and its gold trim.
         if (vPersonLook.y > 1.5 && coverage < 0.01) {
           vec3 dc = diffuseColor.rgb;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { bakePose, GlbPeople, type BoneName } from './glbPeople';
 import { ISLANDER_UNITS_PER_METRE } from './IslanderRig';
 import { loadIslanderModels } from './islanderModels';
-import { isElder } from './CharacterVariants';
+import { facialHair, isElder } from './CharacterVariants';
 import { passengerMaterial, stylisedMaterial } from '../render/materials';
 
 /** A seated copy of the same character models used by the islanders ashore (a baked pose). */
@@ -18,7 +18,7 @@ export class CanoePassenger extends THREE.Group {
   setAppearance(person: { id: number; skin?: number; child?: boolean }): void {
     this.skin.setHex(person.skin ?? 0xc47a48);
     const elder = isElder({ id: person.id, child: !!person.child });
-    this.look.set(elder ? 1 : 0, this.gender === 'f' ? 0.46 : 0.7, 0);
+    this.look.set(elder ? 1 : 0, this.gender === 'f' ? 0.46 : 0.7, facialHair({ ...person, gender: this.gender }));
   }
 
   /** @param prop something held (a paddle), shown from the start; the body appears once the models load */
@@ -53,6 +53,8 @@ export class CanoePassenger extends THREE.Group {
       forearmL: [-1.05, 0, 0], forearmR: [-1.05, 0, 0],
     };
     const geo = bakePose(models[g], seated);
+    // Keep face coordinates independent of the baked pose and rowing morph.
+    geo.setAttribute('aRestPosition', models[g].geometry.getAttribute('position').clone());
     if (this.paddle) {
       // Only the upper body reaches. The pelvis and feet remain planted through a stroke.
       const reach = bakePose(models[g], {

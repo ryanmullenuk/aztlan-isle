@@ -29,3 +29,10 @@ export function characterModelKey(person: {id:number;gender:'m'|'f';appearance?:
   const style=person.appearance ?? (person.id > 2 && Math.floor((person.id-3)/2)%2===0 ? (person.gender==='f'?'flower':'loosehair') : 'classic');
   return person.gender==='f' && style==='flower' ? 'f_flower' : person.gender==='m' && style==='loosehair' ? 'm_loosehair' : person.gender;
 }
+
+/** Stable across saves and voyages without consuming simulation randomness. */
+export function facialHair(person: { id: number; gender: 'm' | 'f'; child?: boolean }): 0 | 1 | 2 {
+  if (person.gender !== 'm' || person.child) return 0;
+  const draw = unit(person.id * 41.13 + 99.7);
+  return draw < 0.66 ? 0 : draw < 0.83 ? 1 : 2;
+}

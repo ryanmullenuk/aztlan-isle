@@ -53,7 +53,7 @@ function model(g:'m'|'f',top:number):GlbModel {
   }
   const joint=Object.fromEntries(BONES.map(b=>[b,new THREE.Vector3(...values[b])])) as GlbModel['joint'];
   return {geometry:new THREE.BoxGeometry(.5,top,.3).translate(0,top/2,0),joint,
-    bindInv:BONES.map(()=>new THREE.Matrix4()),map:new THREE.Texture(),skinUv:new THREE.Vector2(),hat:{y:0,z:0,s:1},
+    bindInv:BONES.map(()=>new THREE.Matrix4()),map:new THREE.Texture(),hat:{y:0,z:0,s:1},
     len:{upper:joint.upper_armL.distanceTo(joint.forearmL),fore:joint.forearmL.distanceTo(joint.handL),
       thigh:joint.thighL.distanceTo(joint.shinL),shin:joint.shinL.distanceTo(joint.footL),hand:f?.29883105595:.27748873851}};
 }
