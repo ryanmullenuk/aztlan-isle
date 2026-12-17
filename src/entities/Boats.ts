@@ -43,10 +43,13 @@ export interface Vessel {
 
 export const newRide = (): Ride => ({ y: SEA_SURFACE, pitch: 0, roll: 0, init: false });
 
+const UNLOAD_SECONDS = 2.2;
+const holdCapacity = (sail: boolean) => Math.floor(JETTY.catchPerTrip * (sail ? 1.5 : 1));
+
 interface Boat extends Vessel {
   id: number;
   jetty: number;
-  state: 'docked' | 'out' | 'netting' | 'return';
+  state: 'docked' | 'out' | 'netting' | 'return' | 'unloading';
   /** Home and backing onto the berth. */
   mooring: boolean;
   crew: Islander | null;
@@ -1080,7 +1083,7 @@ export class Boats {
   /** Every hull on the water this frame: fishing boats, settlers' canoes, trade boats and visitors. */
   traffic(): Hull[] {
     const out: Hull[] = [];
-    for (const b of this.list) out.push({ x: b.x, z: b.z, heading: b.heading, half: HULL_HALF*(b.sail?1.18:1), beam: HULL_BEAM*(b.sail?1.18:1), speed: b.speed, pri: 10 + b.id, moored: b.state === 'docked' || (b.state === 'netting' && b.speed < 0.3), ref: b });
+    for (const b of this.list) out.push({ x: b.x, z: b.z, heading: b.heading, half: HULL_HALF*(b.sail?1.18:1), beam: HULL_BEAM*(b.sail?1.18:1), speed: b.speed, pri: 10 + b.id, moored: b.state === 'docked' || b.state === 'unloading' || (b.state === 'netting' && b.speed < 0.3), ref: b });
     for (const a of this.arrivals) out.push({ x: a.x, z: a.z, heading: a.heading, half: HULL_HALF * 1.1, beam: HULL_BEAM * 1.1, speed: a.speed, pri: 0, moored: a.state === 'beached', ref: a });
     for (const f of this.fleets) for (const h of f()) out.push(h);
     return out;
@@ -1467,6 +1470,21 @@ export class Boats {
     b.mooring = false;
   }
 
+  /** Release the berth and catch together, once the net is on the pier. */
+  private landCatch(b: Boat, j: Building): void {
+    const crew = b.crew, fish = b.catch;
+    b.state = 'docked';
+    b.mooring = false;
+    b.rower.visible = false;
+    b.crew = null;
+    b.catch = 0;
+    if (!crew) return;
+    if (fish > 0) this.bld.recordProgress?.('harvest');
+    const amount = Math.round(fish * catchFactor(j, this.bld.byId(crew.home)));
+    this.colony.disembark(crew, amount, j.door.x, j.door.z);
+    if (fish > 0 && Math.random() < PEARLS.fishChance) this.onPearl?.(crew, j.door.x, j.door.z);
+  }
+
   private step(b: Boat, me: Hull, dt: number, time: number, traffic: Hull[]): void {
     const j = this.bld.byId(b.jetty)!;
     if (b.onTrip) b.fishTime -= dt;
@@ -1475,18 +1493,8 @@ export class Boats {
     if (b.state === 'out' || b.state === 'return') {
       if (b.state === 'return' && b.mooring) {
         if (this.berthStep(b, me, this.berth(j, this.slot(b, j)), dt, traffic)) {
-          // Docked: crew carries the catch to storage.
-          b.state = 'docked';
-          b.mooring = false;
-          b.rower.visible = false;
-          const crew = b.crew;
-          b.crew = null;
-          if (crew && b.catch > 0) this.bld.recordProgress?.('harvest');
-          // Net racks at the jetty and a net loft at home make for a bigger catch.
-          if (crew) this.colony.disembark(crew, Math.round(b.catch * catchFactor(j, this.bld.byId(crew.home))), j.door.x, j.door.z);
-          // Now and then an oyster in the catch holds a pearl.
-          if (b.catch > 0 && Math.random() < PEARLS.fishChance) this.onPearl?.(crew, j.door.x, j.door.z);
-          b.catch = 0;
+          b.state = 'unloading';
+          b.timer = b.catch > 0 ? UNLOAD_SECONDS : 0;
           b.path = null;
         }
       } else if (!b.path || b.idx >= b.path.length) {
@@ -1526,12 +1534,12 @@ export class Boats {
       if (b.timer <= 0) {
         // Haul in: the catch comes aboard (up to what the hold takes).
         const s = b.school;
-        const room = Math.floor(JETTY.catchPerTrip * (b.sail?1.5:1)) - b.catch;
+        const room = holdCapacity(b.sail) - b.catch;
         const n = s ? Math.max(0, Math.min(JETTY.catchPerCast * (b.sail?1.5:1), room, Math.floor(s.stock) - 2)) : 0;
         if (s) s.stock -= n;
         b.catch += n;
         this.sfx('splash', b.x, b.z);
-        if (b.fishTime <= 0) this.goHome(b, j);
+        if (b.fishTime <= 0 || b.catch >= holdCapacity(b.sail)) this.goHome(b, j);
         else {
           // Fished out: move on to another school if there is one (else keep casting here).
           if (!s || s.stock < 4) b.school = this.chooseSchool(b) ?? s;
@@ -1545,6 +1553,10 @@ export class Boats {
         }
       }
     } else {
+      if (b.state === 'unloading') {
+        b.timer -= dt;
+        if (b.timer <= 0) this.landCatch(b, j);
+      }
       // Docked (follows the berth if the jetty is moved).
       const at = this.berth(j, this.slot(b, j));
       b.speed = 0;

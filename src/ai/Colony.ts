@@ -3057,9 +3057,10 @@ export class Colony {
     isl.x = x;
     isl.z = z;
     this.releaseTask(isl);
+    // The jetty receives the catch. A second carry task would credit it twice.
     if (fish > 0) {
-      isl.carry = { kind: 'fish', res: 'fish', n: fish };
-      this.deliver(isl);
+      this.eco.add('fish', fish);
+      this.hooks.sfx?.('drop', x, z);
     }
   }
 
