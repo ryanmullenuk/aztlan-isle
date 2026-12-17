@@ -898,6 +898,7 @@ const fallVert = /* glsl */ `
 
 /** Churning white water and ripples spreading from where the fall hits the pool. */
 const plungeFrag = /* glsl */ `
+  ${CAUSTIC_GLSL}
   #include <common>
   #include <fog_pars_fragment>
   uniform float uTime;
@@ -916,15 +917,16 @@ const plungeFrag = /* glsl */ `
     float t = uTime;
     float churn = vnoise(p * 5.0 + vec2(0.0, -t * 1.8)) * 0.6 + vnoise(p * 9.0 + vec2(t * 0.9, -t * 1.3)) * 0.4;
     float core = 1.0 - smoothstep(0.1, 0.62, r + (churn - 0.5) * 0.3);
-    vec2 wake = p * 17.0 + churn * 1.6 - vec2(0.0, t * 1.25);
-    float lace = 1.0 - smoothstep(0.012, 0.084, abs(vnoise(wake) - 0.5));
-    float froth = lace * smoothstep(0.25, 0.6, churn) * (1.0 - smoothstep(0.4, 0.93, r));
+    // Bubbles stretch downstream and tear apart at the edge of the spray.
+    vec2 wake = p * vec2(7.2,5.1) + churn * .65 - vec2(0.0, t * .68);
+    float lace = smoothstep(.038, .38, caustic(wake, t));
+    float froth = lace * smoothstep(.16,.56,churn) * (1.0 - smoothstep(.29,.83,r));
     // Round bubbles drifting away from the churn.
     vec2 bq = (p + vec2(0.0, -t * 0.06)) * 14.0;
     vec2 bc = floor(bq);
     vec2 bf = fract(bq) - 0.5 - (vec2(hsh(bc + 1.3), hsh(bc + 7.1)) - 0.5) * 0.6;
     float bubbles = step(0.72, hsh(bc)) * (1.0 - smoothstep(0.12, 0.22, length(bf))) * (1.0 - smoothstep(0.35, 0.95, r));
-    float a = clamp(core * (0.24 + churn * 0.85) + froth * 0.88 + bubbles * 0.55 * (1.0 - core), 0.0, 1.0);
+    float a = clamp(core * (0.19 + churn * 0.73) + froth * 0.84 + bubbles * 0.55 * (1.0 - core), 0.0, 1.0);
     if (a < 0.02) discard;
     gl_FragColor = vec4(vec3(0.95, 0.99, 1.0) * mix(0.32, 1.0, uDay), a * 0.92);
     #include <tonemapping_fragment>
@@ -984,9 +986,11 @@ const poolFrag = /* glsl */ `
     // patchy shade breaks up the deeper, otherwise flat centre of the basin.
     vec2 basin = q * uR;
     float current = vnoise(basin*1.35 + vec2(.05,-.16)*uTime);
-    float line = caustic(basin*1.45 + .28*current, uTime*1.45);
-    col *= .83 + current*.34;
-    col += vec3(.4,.93,.82) * line * mix(.61,.17,depth);
+    float line = caustic(basin*1.52 + .34*current, uTime*1.45);
+    float shelf = vnoise(basin*2.65 + current);
+    col = mix(col,mid,.38*depth*smoothstep(.28,.87,shelf));
+    col *= .72 + current*.46;
+    col += vec3(.4,.93,.82) * line * mix(.61,.21,depth);
     // Bright water line against the rim.
     float rim = 1.0 - smoothstep(0.02, 0.22, vIn);
     col = mix(col, vec3(0.85, 0.95, 0.9), rim * 0.35);
@@ -1621,7 +1625,7 @@ export class Water {
     const plunge = new THREE.Mesh(
       new THREE.PlaneGeometry(4.4, 4.4).rotateX(-Math.PI / 2).rotateY(yaw + Math.PI),
       new THREE.ShaderMaterial({
-        uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.shared.uTime, uDay: this.shared.uDay },
+        uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.shared.uTime, uDay: this.shared.uDay, uLightNet: {value: causticTexture()} },
         vertexShader: fallVert,
         fragmentShader: plungeFrag,
         transparent: true,
