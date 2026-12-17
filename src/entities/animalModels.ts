@@ -106,7 +106,7 @@ const tint = (hex: number) => {
   const c = new THREE.Color(hex);
   return new THREE.Color(c.r / RED_COAT.r, c.g / RED_COAT.g, c.b / RED_COAT.b);
 };
-const COCK_BREAST = tint(0x231a15), COCK_SADDLE = tint(0xe0a040), COCK_FLANK = tint(0x9a4222);
+const COCK_BREAST = tint(0x172c32), COCK_SADDLE = tint(0xe0a040), COCK_FLANK = tint(0xb94e22);
 
 export function chickenBody(kind: 'hen' | 'speckled' | 'rooster'): THREE.BufferGeometry {
   const b = new GeoBuilder();
@@ -154,17 +154,17 @@ export function chickenBody(kind: 'hen' | 'speckled' | 'rooster'): THREE.BufferG
         M.t(x, 0.13, -0.078, -0.55 - Math.abs(k - 2.5) * 0.05, 0, -x * 6));
     }
     for (let k = 0; k < 6; k++) {
-      const f = 1 - Math.abs(k - 2.5) * 0.1, x = (k - 2.5) * 0.006;
+      const f = 1 - Math.abs(k - 2.5) * 0.15, x = (k - 2.5) * 0.007;
       const pts = [
         new THREE.Vector3(0, 0, 0),
         new THREE.Vector3(0, 0.07 * f, -0.03 * f),
-        new THREE.Vector3(0, 0.11 * f, -0.095 * f),
+        new THREE.Vector3(0, 0.131 * f, -0.095 * f),
         new THREE.Vector3(0, 0.085 * f, -0.165 * f),
-        new THREE.Vector3(0, 0.03 * f, -0.2 * f),
+        new THREE.Vector3(0, -0.014 * f, -0.184 * f),
       ];
       // Flattened into broad ribbons, each splayed a little out to its side.
-      b.add(outward(tube(pts, (t) => 0.009 * (1 - t * 0.8), 10, 18)), C(k % 2 ? 0x24584a : 0x12302f),
-        M.t(x, 0.128, -0.074, 0, x * 5, 0, 0.42, 1, 1));
+      b.add(outward(tube(pts, (t) => 0.015 * (1 - t*t*.96), 7, 14)), {color: (_p,n) => new THREE.Color(k % 2 ? 0x17433f : 0x102835).lerp(new THREE.Color(0x428579), .52*Math.max(0,n.y))},
+        M.t(x, 0.128, -0.074, 0, -x * 8, 0, 0.36, 1, 1));
     }
   } else {
     // Hen's tail: two fans of broad feathers forming a tent, rising from the rump.
@@ -209,6 +209,15 @@ export function chickenFoldedWings(rooster: boolean): THREE.BufferGeometry {
       return rooster ? COCK_FLANK.clone().multiplyScalar(v) : new THREE.Color(v, v, v);
     };
     b.add(feather(len, 0.056, 0.009, 0.004, -side * 0.012), { color: shade, mat: 2 }, m);
+    // Overlap short copper coverts above a darker row of folded flight feathers.
+    for (let k = 0; k < 5; k++) {
+      const u = k / 4;
+      const blade = feather(.065 - .014*u, .019, .005, .002);
+      const colour = rooster ? (k < 2 ? 0x21444a : k === 2 ? 0x396264 : 0xc25d2b) : 0xffffff;
+      const value = rooster ? 1 : .42 + .13*k;
+      b.add(blade, { color: new THREE.Color(colour).multiplyScalar(value), mat: rooster ? 0 : 2 },
+        M.t(side*(.059+.005*Math.sin(Math.PI*u)), .098+.038*u, .027-.012*u, -1.53-.4*u, 0, side*.08));
+    }
   }
   return b.build();
 }

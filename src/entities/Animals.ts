@@ -122,7 +122,7 @@ interface Group {
 /** Colour variants per species (coat colours from the reference sheets). */
 const VARIANTS: Record<SpeciesKey, { body: string; head: string; colors: number[]; weight: number; scale: [number, number] }[]> = {
   chicken: [
-    { body: 'hen', head: 'hen', colors: [0xf6f2ea, 0xa85428, 0x2a2624, 0xefe0b8, 0xc8883e, 0x6e3218], weight: 7, scale: [0.9, 1.05] },
+    { body: 'hen', head: 'hen', colors: [0xefd39a, 0xb76937, 0x4d3831, 0xf4ddae, 0xd39353, 0x91502e], weight: 7, scale: [0.9, 1.05] },
     { body: 'speckled', head: 'hen', colors: [0xf2ece0], weight: 2, scale: [0.9, 1.0] },
     { body: 'rooster', head: 'rooster', colors: [0x984c28, 0xb96532, 0x473b35], weight: 2, scale: [1.34, 1.52] },
   ],
@@ -242,7 +242,7 @@ const QKEYS: Record<Quad, { legU: string; legL: string; legP: string; ear: strin
 const CHICK_STRIDE: [number, number] = [0.13, 0.24];
 const WING_ROOT: [number, number, number] = [0.066, 0.118, 0.035];
 const WING_KEYS = [0, 1, 2, 3, 4, 5].map((k) => `wing_chicken${k}`);
-const COCKEREL_HACKLE = new THREE.Color(0xdba447);
+const COCKEREL_HACKLE = new THREE.Color(0xec9e39);
 const isCockerel = (a: Animal) => a.sp === 'chicken' && a.bodyKey === 'chicken_rooster';
 export const animalName = (a: Animal): string => isCockerel(a) ? 'Cockerel' : SPECIES[a.sp].name;
 
@@ -413,7 +413,7 @@ export class Animals {
     this.ensureCockerels();
     this.spawnAmbient();
     // The models load in the background (not in Node tests): until then the procedural parts draw.
-    if (typeof document !== 'undefined') for (const n of ['chicken', 'pig', 'goat', 'ox', 'duck'] as CreatureName[]) { try { loadCreature(n).catch(() => undefined); } catch { /* no page to load from */ } }
+    if (typeof document !== 'undefined') for (const n of ['pig', 'goat', 'ox', 'duck'] as CreatureName[]) { try { loadCreature(n).catch(() => undefined); } catch { /* no page to load from */ } }
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 12), 3));
     this.leash = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xc9a86a, fog: true }));
@@ -1770,9 +1770,9 @@ export class Animals {
       // Off screen: no limbs to pose (it keeps living; the pose picks up again when seen).
       if (!View.sees(a.x, a.y + 0.2 * a.scale, a.z, 0.5 * a.scale + 0.2)) continue;
       if (!a.heldBy && View.obscured(a.x, a.y + a.scale, a.z, .7 * a.scale)) continue;
-      if (this.drawRigged(a, dt)) { /* drawn by its model */ }
-      else if (a.sp === 'chicken') this.drawChicken(a, dt);
-      else this.drawQuad(a, dt);
+      // The flock keeps its own articulated plumage, combs and pecking poses after loading.
+      if (a.sp === 'chicken') this.drawChicken(a, dt);
+      else if (!this.drawRigged(a, dt)) this.drawQuad(a, dt);
       const r = bodyR(a);
       this.shadows.add(a.x, a.y, a.z, r * 2.4, r * (a.sp === 'chicken' ? 2.6 : 4), a.heading);
       if (this.leashLine(a, lineArr, lines)) lines++;
@@ -1837,9 +1837,9 @@ export class Animals {
   }
 
   /**
-   * Chickens, pigs and goats by their rigged models once loaded: walk while wandering (sped to the
+   * Pigs and goats by their rigged models once loaded: walk while wandering (sped to the
    * ground actually covered), run when fleeing or hurried, idle standing, feeding or resting. Coats
-   * other than the model's own (dark pigs, tan goats, brown hens, cockerels) tint it.
+   * other than the model's own (dark pigs, tan goats) tint it.
    */
   private drawRigged(a: Animal, dt: number): boolean {
     const size = MODEL_SIZE[a.sp];
