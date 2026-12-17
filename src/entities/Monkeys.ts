@@ -1356,14 +1356,14 @@ function pelvisGeometry(): THREE.BufferGeometry {
 /** Narrow chest under broad, long-armed shoulders, with a short neck to the head joint. */
 function abdomenGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.add(ball(.04),coat(.04),M.t(0,.018,0,0,0,0,1,.8,.9));
+  b.add(ball(.044),coat(.058),M.t(0,.018,0,0,0,0,1,1.26,1));
   return b.build();
 }
 
 function chestGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
   b.add(new THREE.CapsuleGeometry(.037,.018,5,12),coat(.055),M.t(0,.051,0));
-  b.add(ball(.048),coat(.04),M.t(0,SHOULDER-.004,0,0,0,0,1.22,.7,.85));
+  b.add(ball(.048),coat(.085),M.t(0,SHOULDER-.004,0,0,0,0,1.22,.7,.85));
   b.add(P.cyl(.018,.024,.035,10),coat(0),M.t(0,.09,.004));
   return b.build();
 }
@@ -1388,12 +1388,12 @@ function headGeometry(): THREE.BufferGeometry {
   }
   // Face: dark bare skin, a soft brow, pale eye rings and muzzle.
   b.add(ball(0.029), C(FACE), M.t(0, 0.035, 0.024, 0, 0, 0, 1, 1.05, 0.62));
-  b.add(ball(0.022), C(DARK), M.t(0, 0.053, 0.038, 0, 0, 0, 1.25, 0.32, 0.5));
-  b.add(ball(0.016), C(PALE), M.t(0, 0.021, 0.045, 0, 0, 0, 1.05, 0.82, 0.85));
+  b.add(ball(0.022), C(FACE), M.t(0, 0.053, 0.031, 0, 0, 0, 1.22, 0.44, 0.51));
+  b.add(ball(0.017), C(PALE), M.t(0, 0.021, 0.045, 0, 0, 0, 1.05, 0.82, 0.85));
   b.add(ball(0.009), C(DARK), M.t(0, 0.013, 0.055, 0, 0, 0, 1.15, 0.2, 0.4));
   for (const x of [-1, 1]) {
     b.add(ball(0.0108), C(0x805843), M.t(x * 0.0128, 0.041, 0.042, 0, 0, 0, 1, 0.92, 0.45));
-    b.add(ball(0.0026), C(DARK), M.t(x * 0.0042, 0.027, 0.059, 0, 0, 0, 1, 0.7, 0.6));
+    b.add(ball(0.0026), C(DARK), M.t(x * 0.0042, 0.027, 0.056, 0, 0, 0, 1, 0.7, 0.6));
     b.add(ball(.007), C(0x271b19), M.t(x*.042,.041,.004,0,-x*.36,0,.39,1,.75));
     b.add(ball(0.013), C(0x73462f), M.t(x * 0.038, 0.04, 0.002, 0, 0, 0, 0.32, 1, 0.82));
   }

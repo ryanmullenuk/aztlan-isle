@@ -680,16 +680,25 @@ export function footSegment(len: number, r: number, hoof: number, kind: 'split' 
 // ---------------- Jointed monkey parts ----------------
 
 /** Geoffroy's spider monkey: golden body, black head cap, forearms, shins, hands and feet. */
-export const MONKEY = { gold: 0x96592c, black: 0x1d1714, palm: 0x2c2420 };
+export const MONKEY = { gold: 0x904621, black: 0x352420, palm: 0x2c2420 };
 
 /** One limb segment (upper arm, forearm, thigh or shin) hanging from its joint: a smooth taper. */
 const monkeyJoint = (radius: number) => P.uvSphere(radius,10,7);
 
 export function monkeySeg(len: number, r0: number, r1: number, color: number = MONKEY.gold): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.add(monkeyJoint(r0 * 1.05), C(color), M.t(0, 0, 0));
-  b.add(P.cyl(r1, r0, len, 10), C(color), M.t(0, -len / 2, 0));
-  b.add(monkeyJoint(r1), C(color), M.t(0, -len, 0));
+  // A fuller muscle just below the joint tapers into the wrist or ankle.
+  const limb = new THREE.SphereGeometry(1, 10, 12);
+  const p = limb.getAttribute('position');
+  for (let i=0; i<p.count; i++) {
+    const u = (1-p.getY(i))*.5;
+    const radius = THREE.MathUtils.lerp(r0,r1,u)*(1.28+.15*Math.sin(u*2*Math.PI));
+    p.setXYZ(i, p.getX(i)*radius, r0-u*(len+r0+r1), p.getZ(i)*radius-r1*.38*Math.sin(Math.PI*u));
+  }
+  limb.computeVertexNormals();
+  const base = new THREE.Color(color), tip = new THREE.Color(MONKEY.black);
+  b.add(limb, { color: (p,n) => base.clone().lerp(tip,smoothstep(.18,1,-p.y/len)*.86)
+    .multiplyScalar(.83+.25*Math.max(0,-n.z)) });
   return soft(b);
 }
 
