@@ -933,27 +933,32 @@ export class Game {
       const coast = { x: m.x + w.seaDir.x * (m.r + 9), z: m.z + w.seaDir.z * (m.r + 9) };
       const route = [m, w.glade ?? coast, this.volcano.group.visible ? this.volcano : m, ...w.islets, coast];
       return route[index % route.length];
-    }, () => this.wildlifeSubjects(), () => this.settings.dayNight && this.lighting.overcast < .55 &&
+    }, () => this.wildlifeSubjects(true), () => this.settings.dayNight && this.lighting.overcast < .55 &&
       auroraStrength(this.world.seed, this.time.day, this.time.t) > .35, active => {
         document.body.classList.toggle('flyover', active);
         this.input.clear();
         this.cursorActive = false;
         if (!active && this.awaitingFire && !this.boats.arriving && !this.placing) this.promptCampfire();
       });
-    this.letterbox = new Letterbox(() => this.cinematics.skip());
     this.cinematics = new Cinematics(this.rig, {
       enabled: () => !this.flyover.active && this.settings.cinematics !== false && (this.settings.motion || this.settings.eventFlyover),
       aerial: () => this.settings.eventFlyover,
       onRequest: subject => { if (this.settings.cinematics) this.flyover.event(subject); },
       canPlay: () => !this.input.touching && !this.input.navigating && !this.ui.menuOpen && !this.introFollow && !this.photoMode && !this.awaitingFire && !this.placing && !this.moving && !this.explorer?.active && !this.wildlifeView?.active && !this.ui.tutorialOpen && !this.ui.dialog.showing,
-      onStart: () => this.letterbox.show(),
-      onEnd: () => this.letterbox.hide(),
+      onStart: () => {
+        if (this.settings.eventFlyover) document.body.classList.add('flyover');
+        this.letterbox.show();
+      },
+      onEnd: () => {
+        document.body.classList.remove('flyover');
+        this.letterbox.hide();
+      },
     });
     // Consume the wake-up press before it can select, grab or issue a world action.
     const wake = (e: Event) => {
-      const touring = this.flyover.active;
+      const touring = this.flying;
       this.flyover.interrupt();
-      if (e.type === 'pointermove' && this.settings.eventFlyover && this.cinematics.playing) this.cinematics.skip();
+      if (touring && this.cinematics.playing) this.cinematics.skip();
       if (touring && e.type !== 'pointermove') {
         e.stopImmediatePropagation();
         if (e.cancelable) e.preventDefault();
@@ -963,6 +968,7 @@ export class Game {
       window.addEventListener(name, wake, { capture: true, passive: false });
     window.addEventListener('blur', () => this.flyover.interrupt());
     document.addEventListener('visibilitychange', () => this.flyover.interrupt());
+    this.letterbox = new Letterbox(() => this.cinematics.skip());
     this.encounters = new WildlifeEncounters({
       start: (kind, avoidBoat) => this.startEncounter(kind, avoidBoat),
       dismiss: () => this.ui.dismissAlert('wildlife-encounter'),
@@ -1674,6 +1680,10 @@ export class Game {
     this.applySettings();
   }
 
+  get flying(): boolean {
+    return !!this.flyover?.active || (this.settings.eventFlyover && this.cinematics?.playing);
+  }
+
   startFlyover(): void {
     if (this.flyover.active || this.explorer?.active || this.wildlifeView?.active || this.photoMode) return;
     this.cinematics.skip();
@@ -1750,7 +1760,7 @@ export class Game {
     if (!this.wildlifeView.enter(subjectId)) this.ui.toast('No wildlife is available to follow.', 'warn');
   }
 
-  private wildlifeSubjects(): WildlifeSubject[] {
+  private wildlifeSubjects(flyover = false): WildlifeSubject[] {
     const position = (x: number, y: number, z: number) => new THREE.Vector3(x, Math.max(0, y), z);
     return [
       ...this.wildlife.animals.list.map(a => ({
@@ -1793,7 +1803,7 @@ export class Game {
       ...this.marine.whales.map((w, i) => ({
         behaviour: () => wildlifeBehaviour(w.state),
         id: `whale-${i}`, name: w.mother ? 'Humpback calf' : 'Humpback whale', distance: w.length * 3.5,
-        position: () => position(w.x, w.root.position.y, w.z),
+        position: () => flyover && w.root.position.y < -1.5 ? null : position(w.x, w.root.position.y, w.z),
       })),
       ...(this.octopuses?.list ?? []).map((o, i) => ({
         id: `octopus-${i}`, name: 'Octopus', distance: 6,
@@ -2995,7 +3005,7 @@ export class Game {
       B.auto = list.some((b) => b.key === 'greattemple' && b.complete && !b.ruined);
       if (B.auto) for (const b of list) if (hasBubble(b) && B.fill(b) >= BELIEF_BUBBLE.autoAt && B.collect(b) > 0) this.beliefOrbs.pop(b);
     }
-    const shown = !this.photoMode && !this.wildlifeView?.active && !this.eco.godMode;
+    const shown = !this.photoMode && !this.flying && !this.wildlifeView?.active && !this.eco.godMode;
     this.beliefOrbs.update(list, (b) => (hasBubble(b) ? B.fill(b) : 0), BELIEF_BUBBLE.showFrom, shown, this.rig.cur.dist, realDt);
   }
 
@@ -3042,7 +3052,7 @@ export class Game {
     M.children.forEach((m, i) => {
       const r = list[i], who = r ? this.colony.byId(r.who) : undefined;
       // Like the mood badges: only when zoomed in close enough to see the islanders.
-      m.visible = !!who && !who.hidden && !this.photoMode && this.rig.cur.dist < 36;
+      m.visible = !!who && !who.hidden && !this.photoMode && !this.flying && this.rig.cur.dist < 36;
       if (!who || !m.visible) return;
       const s = 0.45 * Math.min(1.3, Math.max(1, this.rig.cur.dist / 20));
       m.position.set(who.x, who.y + 0.95 + Math.sin(this.markerTime * 2.4 + i) * 0.06 + s * 0.3, who.z);
@@ -3295,6 +3305,7 @@ export class Game {
 
   /** Twice a second, read each islander's mood; every frame, keep the badges over their heads. */
   private updateMoods(realDt: number): void {
+    this.moodMarkers.group.visible = !this.flying && !this.explorer?.active;
     this.moodTimer -= realDt;
     if (this.moodTimer <= 0) {
       this.moodTimer = 0.5;

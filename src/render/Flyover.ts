@@ -73,7 +73,9 @@ export class Flyover {
       }
       if (picked && at) {
         this.previousAnimal = picked.id;
-        this.visit({ point: picked.position, distance: Math.max(12, picked.distance * 1.25), pitch: 31, hold: 9 }, at);
+        // Look down through the canopy for land animals, skim lower over the reef.
+        const pitch = this.rig.surfaceAt(at.x, at.z) > 0 ? 46 : 31;
+        this.visit({ point: picked.position, distance: Math.max(12, picked.distance * 1.25), pitch, hold: 9 }, at);
         return;
       }
     }

@@ -243,7 +243,7 @@ export class UI {
     // Not while the player is busy: mid-drag, placing, sculpting, in Photo Mode or a cinematic.
     this.dialog.canShow = () => {
       const g = this.game;
-      return !this.zen && !g.flyover?.active && !this.photo?.open && !g.placing && !g.input?.touching && !g.input?.navigating && !g.wildlifeView?.active
+      return !this.zen && !g.flying && !this.photo?.open && !g.placing && !g.input?.touching && !g.input?.navigating && !g.wildlifeView?.active
         && g.isPlaying && (this.settings?.classList.contains('hidden') ?? true);
     };
     this.tooltip = el('div', 'tooltip hidden');
@@ -1610,6 +1610,7 @@ export class UI {
         inp.style.setProperty('--slider-fill', `${percent}%`);
       }
       if (key === 'dofStrength') inp.disabled = !s.dof;
+      if (key === 'eventFlyover') inp.disabled = !s.cinematics;
       if(key==='motion'){inp.disabled=s.preset==='low';inp.checked=s.motion&&s.preset!=='low';}
     });
     this.menuInformation?.setEnabled(s.menuInfo!==false);
