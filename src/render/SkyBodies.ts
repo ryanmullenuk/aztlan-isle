@@ -203,16 +203,21 @@ const MILKY_FS = /* glsl */ `
       vec2 dir = normalize(sky.xz);
       float a = dot(dir, vec2(3.5, 5.2)) + uDrift;
       float b = dot(dir, vec2(-8.2, 9.4)) - .65 * uDrift;
-      float fold = sin(a + .64 * sin(b)) + .36 * sin(b * 2.0 + sin(a));
-      float h = sky.y - .145 - .067 * fold;
+      float curl = sin(2.2 * b + a + .8 * sin(3. * a - uDrift));
+      float fold = sin(a + .82 * sin(b)) + .36 * curl;
+      fold += .17 * sin(4. * b + 3. * fold + 1.6 * curl);
+      float h = sky.y - .115 - .047 * fold;
       float ray = dot(dir, vec2(85., -103.)) + 5. * fold + sky.y * 3.;
       float strands = .76 + .16 * sin(ray) + .08 * sin(2.73 * ray + b);
       float hem = smoothstep(-.028, .014, h) * exp(-max(h, 0.) * 8.);
-      float veil = exp(-22. * abs(h - .105 - .048 * sin(b + a)));
-      vec3 tint = mix(vec3(.038,.55,.31), vec3(.27,.12,.55), smoothstep(.035,.25,h));
+      float veil = exp(-34. * abs(h - .078 - .043 * sin(b + a + curl)));
+      float back = exp(-48. * abs(sky.y - .154 + .056 * sin(b + .55 * curl)));
+      vec3 tint = mix(vec3(.038,.55,.31), vec3(.27,.12,.55), smoothstep(.018,.17,h));
       float fade = smoothstep(.0,.085,sky.y) * (1. - smoothstep(.48,.74,sky.y));
-      float strength = (.68 + .32 * sin(b * .5 + fold)) * fade * strands;
-      light += tint * (hem + .32 * veil) * strength * moon * uAurora * (cameraPosition.y < 0. ? .1 : 1.);
+      float strength = (.6 + .4 * sin(b * .5 + fold)) * fade * strands;
+      vec3 curtains = tint * (hem + .38 * veil) * strength;
+      curtains += vec3(.023,.082,.12) * back * fade * (.65 + .35 * curl);
+      light += curtains * moon * uAurora * (cameraPosition.y < 0. ? .1 : 1.);
     }
     gl_FragColor = vec4(light * uVis, 1.0);
   }`;
