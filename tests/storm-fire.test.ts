@@ -394,3 +394,21 @@ test('fire growth and damage agree across frame sizes and retain their current s
   }
   for(const state of results){assert.ok(Math.abs(state.fire-results[0].fire)<1e-10);assert.ok(Math.abs(state.integrity-results[0].integrity)<1e-10);}
 });
+
+test('a hot lava impact can ignite only a finished roof at the landing cell after fire unlock', () => {
+  const h = setup(), hut = h.add('hut'), other = h.add('hut', 19), camp = h.add('campfire', -15);
+  const cell = h.world.cellIndexAt(hut.x, hut.z);
+  assert.equal(h.fires.lavaImpact(cell, .1), false);
+  h.fires.unlocked = true;
+  assert.equal(h.fires.lavaImpact(h.world.cellIndexAt(camp.x, camp.z), 0), false);
+  assert.equal(h.fires.lavaImpact(h.world.cellIndexAt(0, 0), 0), false);
+  hut.complete = false;
+  assert.equal(h.fires.roofAt(cell), undefined);
+  assert.equal(h.fires.lavaImpact(cell, 0), false);
+  hut.complete = true;
+  assert.ok(h.fires.roofAt(cell)! > hut.y);
+  assert.equal(h.fires.lavaImpact(cell, .1), true);
+  assert.equal(h.fires.lavaImpact(cell, .1), false);
+  assert.ok(hut.fire > 0 && hut.integrity > 0);
+  assert.equal(other.fire, 0);
+});

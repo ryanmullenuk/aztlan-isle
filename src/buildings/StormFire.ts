@@ -81,6 +81,18 @@ export class StormFire {
     return true;
   }
 
+  roofAt(cell: number): number | undefined {
+    const building = this.buildings.at(cell);
+    return building?.complete && !building.ruined ? this.roofY(building) : undefined;
+  }
+
+  /** Only the occupied cell can catch. Retain the normal fire unlock,
+   * building protections, evacuation, firefighting and damage limits. */
+  lavaImpact(cell: number, roll: number): boolean {
+    const building = this.buildings.at(cell);
+    return !!building && roll < strikeShare(building) && this.ignite(building);
+  }
+
   private roofY(b: Building): number {
     const geometry = b.finishedHi ?? b.finished?.geometry;
     if (geometry && !geometry.boundingBox) geometry.computeBoundingBox();

@@ -943,6 +943,9 @@ export class Game {
     this.volcano.state.onErupt = () => { if (!this.volcano.state.forced) this.eco.res.belief = Math.max(0, this.eco.res.belief - 75); this.cinematics?.play('eruption', { x: this.volcano.x, z: this.volcano.z, radius: 14 }); };
     // No lava early on: until the fifth day and a skilled village, the mountain only smokes.
     this.volcano.state.allowErupt = () => this.time.day >= 5 && this.progression.stage >= 3;
+    this.volcano.roofAt = cell => this.fires.roofAt(cell);
+    this.volcano.onHotImpact = (cell, roll) => this.fires.lavaImpact(cell, roll);
+    this.volcano.onWaterImpact = (x, z) => this.water.disturb(x, z, .7);
     this.volcano.notify = message => this.ui.toast(message, 'warn', () => ({ x: this.volcano.x, z: this.volcano.z }));
     // A new game (or a save from before anyone landed) starts with the arrival canoe.
     if (this.colony.list.length === 0) this.beginSettlement();

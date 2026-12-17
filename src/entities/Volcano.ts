@@ -4,6 +4,8 @@ import { boulderGeometry } from '../render/rocks';
 import { bushGeometry } from '../vegetation/models';
 import { World } from '../world/World';
 import { RNG } from '../world/rng';
+import { lavaFlights, flightHeight, ventPulse, type LavaFlight } from './VolcanicBombs';
+import { SEA_SURFACE } from '../water/Water';
 import { Particles } from '../render/Particles';
 
 /** Small deterministic generator for textures (keeps the game's random stream untouched). */
@@ -58,13 +60,37 @@ export class VolcanoCycle {
   /** Smoking, and lava is on its way: the ground shakes. */
   get rumbling(): boolean { return this.phase === 'smoking' && this.remaining <= VOLCANO.rumble && this.erupts && (this.forced || this.allowErupt()); }
   onErupt: () => void = () => {};
+  onFlightLanded: (flight: LavaFlight) => void = () => {};
+  private flightCycle = -1;
+  private throws: LavaFlight[] = [];
+  get flights(): readonly LavaFlight[] {
+    if (this.flightCycle !== this.cycle) {
+      this.flightCycle = this.cycle;
+      this.throws = lavaFlights(this.seed, this.cycle);
+    }
+    return this.throws;
+  }
+
+  // Intersect the simulation step with the eruption, including a step
+  // crossing either boundary. A restored save cannot replay past hits.
+  private landings(from: number, to: number): void {
+    for (const flight of this.flights) {
+      const remaining = VOLCANO.eruptSecs - (flight.launch + flight.duration);
+      if (from > remaining && to <= remaining) this.onFlightLanded(flight);
+    }
+  }
   update(dt: number): void {
     if (!Number.isFinite(dt) || dt <= 0) return;
+    if (this.phase === 'erupting') this.landings(this.remaining, this.remaining - dt);
     this.remaining -= dt;
     while (this.remaining <= 0) {
       if (this.phase === 'dormant') { this.phase = 'smoking'; this.remaining += VOLCANO_SMOKE_SECONDS; }
       else if (this.phase === 'smoking') {
-        if (this.erupts && (this.forced || this.allowErupt())) { this.phase = 'erupting'; this.remaining += VOLCANO.eruptSecs; this.onErupt(); }
+        if (this.erupts && (this.forced || this.allowErupt())) {
+          this.phase = 'erupting'; this.remaining += VOLCANO.eruptSecs;
+          this.onErupt();
+          this.landings(VOLCANO.eruptSecs, this.remaining);
+        }
         // Only smoke this time: it thins away and the mountain sleeps again.
         else { this.coolingHot = false; this.phase = 'cooling'; this.remaining += VOLCANO.coolSecs; }
       }
@@ -260,8 +286,8 @@ export function texturedRock(material: THREE.MeshStandardMaterial, lava?: { heat
 }
 
 /** Vertices across each molten flow, rolling lobes on the flows, lip lobes, fountain bombs, smoke puffs. */
-/** Spurts from the crater: one every so many seconds (a little irregular), lasting this share of that. */
-const SPURT = { every: 5.5, window: 0.2 };
+// The long arcs never overlap. Reserve just one rock and its trailing droplets.
+const FLIGHT_PARTS = 4;
 const LAVA_ACROSS = 9, BLOBS = 30, SPILL = 4, BOMBS = 44, SMOKE = 54;
 /** Height of the crater lake when quiet, and brimming at the breach. */
 const LAKE_LOW = 8.8, LAKE_FULL = 9.42;
@@ -373,7 +399,7 @@ export class Volcano {
   private craterGlow!: THREE.Sprite;
   private lavaFrame = { value: new THREE.Matrix4() };
   private blobTransform = new THREE.Object3D();
-  private blobUp = new THREE.Vector3(0, 1, 0);
+  private jetClock = 0;
   private readonly glow = new THREE.MeshStandardMaterial({ color: 0xff6b13, emissive: 0xffffff, emissiveIntensity: 1, roughness: 0.55 });
   /** 0 at night … 1 in daylight: the smoke is unlit, so it darkens with the sky (its glow from below does not). */
   daylight = 1;
@@ -393,7 +419,13 @@ export class Volcano {
   }
   notify: (message: string) => void = () => {};
 
-  constructor(w: World, saved?: VolcanoSave) {
+  /** Resolve the actual footprint at impact, even if a building has moved. */
+  roofAt: (cell: number) => number | undefined = () => undefined;
+  onHotImpact: (cell: number, roll: number) => void = () => {};
+  onWaterImpact: (x: number, z: number) => void = () => {};
+
+  constructor(private world: World, saved?: VolcanoSave) {
+    const w = world;
     this.state = new VolcanoCycle(w.seed, saved);
     // Prefer the broad inland crown of island two, clear of existing buildings and landmarks.
     // The ground under it must be clear land. A whole square round it is asked for first (where
@@ -694,7 +726,7 @@ export class Volcano {
     this.flowBlobs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.flowBlobs.frustumCulled = false;
     this.flowBlobs.name = 'Downhill molten lobes'; this.lava.add(this.flowBlobs);
-    this.bombs = new THREE.InstancedMesh(lavaKind(new THREE.IcosahedronGeometry(1, 1), -2), this.glow, BOMBS);
+    this.bombs = new THREE.InstancedMesh(lavaKind(new THREE.IcosahedronGeometry(1, 1), -3), this.glow, BOMBS + FLIGHT_PARTS);
     this.bombs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.bombs.frustumCulled = false;
     this.bombs.name = 'Lava fountain'; this.lava.add(this.bombs);
@@ -717,6 +749,7 @@ export class Volcano {
       m.name = 'Volcanic smoke';
       this.smoke.push(m); this.group.add(m);
     }
+    this.state.onFlightLanded = flight => this.land(flight);
     this.animate(0);
   }
   save(): VolcanoSave | undefined {
@@ -740,12 +773,62 @@ export class Volcano {
       this.notify(this.state.forced ? 'The volcano erupts at your word! The village cowers by the fire and prays.' : 'The volcano is erupting! 75 Belief lost. Use Calm for 50 Belief to stop the lava.');
     this.animate(dt);
   }
+  private landingSpot(flight: LavaFlight) {
+    const x = this.x + .38 * this.group.scale.x + flight.dx, z = this.z + flight.dz;
+    const cell = this.world.cellIndexAt(x, z);
+    const roof = cell >= 0 ? this.roofAt(cell) : undefined;
+    const ground = this.world.heightAt(x, z);
+    const river = this.world.riverY[cell];
+    const water = Number.isFinite(river) ? river : SEA_SURFACE;
+    return { x, z, cell, roof, y: roof ?? Math.max(water, ground), wet: roof === undefined && ground < water };
+  }
+
+  private land(flight: LavaFlight): void {
+    const hit = this.landingSpot(flight);
+    if (hit.wet) this.onWaterImpact(hit.x, hit.z);
+    if (flight.ignitionRoll !== null && hit.roof !== undefined) this.onHotImpact(hit.cell, flight.ignitionRoll);
+    const { position, scale } = this.group;
+    const x = (hit.x - position.x) / scale.x, y = (hit.y - position.y) / scale.y, z = (hit.z - position.z) / scale.z;
+    for (let i = 0; i < (hit.wet ? 6 : 26); i++) {
+      const a = i * 2.4, speed = .8 + (i % 5) * .42;
+      this.embers.spawn(x, y + .12, z, Math.cos(a) * speed, .75 + (i % 6) * .32, Math.sin(a) * speed,
+        hit.wet ? .22 : .46 + (i % 4) * .11, .34, -.24);
+    }
+  }
+
+  private drawFlight(since: number, dt: number): void {
+    for (const flight of this.state.flights) {
+      const age = since - flight.launch;
+      if (age < 0 || age >= flight.duration) continue;
+      const { scale, position } = this.group;
+      const hit = this.landingSpot(flight);
+      const start = position.y + scale.y * THREE.MathUtils.lerp(LAKE_LOW, LAKE_FULL, Math.min(1, flight.launch / 6));
+      const rock = this.blobTransform;
+      for (let k = 0; k < FLIGHT_PARTS; k++) {
+        const elapsed = Math.max(0, age - k * .048);
+        const fraction = elapsed / flight.duration;
+        const height = flightHeight(start, hit.y, flight.duration, elapsed);
+        rock.position.set(.38 + flight.dx * fraction / scale.x, (height - position.y) / scale.y, flight.dz * fraction / scale.z);
+        const size = flight.radius * (k === 0 ? 1 : .43 / k);
+        rock.scale.set(size / scale.x, size / scale.y, size / scale.z);
+        rock.rotation.set(3.9 * elapsed, 2.4 * elapsed, 1.7 * elapsed);
+        rock.updateMatrix();
+        this.bombs.setMatrixAt(this.bombs.count++, rock.matrix);
+        if (k === 0 && Math.floor(age * 35) !== Math.floor((age - dt) * 35)) {
+          const p = rock.position;
+          this.embers.spawn(p.x, p.y, p.z, .25 * Math.sin(age * 12), -.1, .35 * Math.cos(age * 9), .56, .44, -.45);
+        }
+      }
+    }
+  }
+
   private animate(dt: number): void {
     const phase = this.state.phase, t = this.age;
     const cooling = phase === 'cooling' ? Math.min(1, this.state.remaining / 25) : 0;
     const strength = phase === 'erupting' ? 1 : this.state.coolingHot ? cooling : 0;
     // Seconds into the eruption (the lake wells up, then the flows advance downhill).
-    const since = phase === 'erupting' ? 65 - this.state.remaining : 65;
+    const since = phase === 'erupting' ? VOLCANO.eruptSecs - this.state.remaining : VOLCANO.eruptSecs;
+    this.spurt = phase === 'erupting' ? ventPulse(since) : 0;
     this.lava.visible = strength > 0;
     this.craterLight.intensity = strength * (24 + Math.sin(t * 2.7) * 3 + Math.sin(t * 7.3) * 1.5);
     this.lavaTime.value = t; this.lavaHeat.value = strength;
@@ -830,23 +913,22 @@ export class Volcano {
       // Every few seconds the crater spurts: for a moment everything leaving it is thrown twice as
       // high and further out, in bigger gobs, with a jet of sparks and a flash from the crater.
       const fountain = phase === 'erupting' ? Math.min(1, since / 4) * (0.55 + 0.45 * Math.max(0, Math.sin(t * 0.8))) : 0;
-      const spurting = (time: number) => phase === 'erupting' && since > 3 && ((time / SPURT.every + Math.sin(Math.floor(time / SPURT.every) * 12.9898) * 0.25) % 1 + 1) % 1 < SPURT.window;
-      const nowSpurting = spurting(t);
-      this.spurt += ((nowSpurting ? 1 : 0) - this.spurt) * Math.min(1, dt * (nowSpurting ? 9 : 1.6));
-      if (dt > 0 && nowSpurting) {
-        for (let k = 0; k < 5; k++) {
-          const a = Math.random() * Math.PI * 2, v = Math.random() * 1.6;
-          this.embers.spawn(0.38 + Math.cos(a) * 0.5, lake + 0.2, Math.sin(a) * 0.4, Math.cos(a) * v, 6 + Math.random() * 6, Math.sin(a) * v, 1.2 + Math.random() * 1.4, 0.14 + Math.random() * 0.12);
-        }
+      // Emit per second, not per rendered frame.
+      this.jetClock += Math.min(dt, .1) * this.spurt * 160;
+      while (this.jetClock >= 1) {
+        this.jetClock--;
+        const a = Math.random() * Math.PI * 2, v = Math.random() * 1.6;
+        this.embers.spawn(.38, lake + .2, 0, Math.cos(a) * v, 6 + Math.random() * 6,
+          Math.sin(a) * v, 1.2 + Math.random() * 1.4, .14 + Math.random() * .12);
       }
       this.craterLight.intensity *= 1 + this.spurt * 1.3;
       for (let i = 0; i < BOMBS; i++) {
-        const period = 2.5 + (i % 7) * 0.17, u = ((t / period + i * 0.618034) % 1), s = u * period;
+        const period = 3.2 + (i % 7) * 0.17, u = ((since / period + i * 0.618034) % 1), s = u * period;
         // A bomb thrown during a spurt keeps its extra height for its whole flight.
-        const big = spurting(t - s) ? 1 : 0;
-        const a = i * 2.39996, up = (4.2 + (i % 5) * 0.75 + (i % 3) * 0.4) * (1 + big * 0.75), out = (0.35 + (i % 4) * 0.32) * (1 + big * 0.7);
+        const big = ventPulse(since - s);
+        const a = i * 2.39996 + Math.floor(since / period + i * .618034) * 1.61, up = (4.2 + (i % 5) * 0.75 + (i % 3) * 0.4) * (1 + big * 0.75), out = (0.35 + (i % 4) * 0.32) * (1 + big * 0.7);
         const y = lake + up * s - 4.6 * s * s;
-        const size = (big || i / BOMBS < fountain) && y > lake ? (0.07 + (i % 3) * 0.035) * (1 + big * 0.7) * (1 - u * 0.4) : 0;
+        const size = phase === 'erupting' && since >= s && (big > .14 || i / BOMBS < fountain) && y > lake ? (0.07 + (i % 3) * 0.035) * (1 + big * 0.7) * (1 - u * 0.4) : 0;
         blob.position.set(0.38 + Math.cos(a) * out * s, y, Math.sin(a) * out * s);
         blob.quaternion.identity();
         // Stretched along their flight while fast, rounding off at the top of the arc.
@@ -854,6 +936,8 @@ export class Volcano {
         blob.scale.set(size, size * (1 + speed * 0.09), size);
         blob.updateMatrix(); this.bombs.setMatrixAt(i, blob.matrix);
       }
+      this.bombs.count = phase === 'erupting' ? BOMBS : 0;
+      if (phase === 'erupting') this.drawFlight(since, dt);
       this.bombs.instanceMatrix.needsUpdate = true;
     }
     const glowMat = this.craterGlow.material as THREE.SpriteMaterial;

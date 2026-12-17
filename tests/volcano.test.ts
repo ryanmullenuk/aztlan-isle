@@ -171,3 +171,51 @@ test('most stirrings only smoke and settle; none erupt while lava is not allowed
   shaking.update(2); assert.equal(shaking.rumbling, true);
   assert.ok(VOLCANO.quiet[0] >= 600, 'it sleeps a day or more between stirrings');
 });
+
+test('long throws are isolated, infrequently hot and independent of frame rate and reload', () => {
+  let hot = 0;
+  for (let seed = 1; seed <= 500; seed++) {
+    const v = new VolcanoCycle(seed);
+    assert.equal(v.flights.length, 5);
+    assert.ok(v.flights.filter(f => f.ignitionRoll !== null).length <= 1);
+    for (const [i, f] of v.flights.entries()) {
+      const radius = Math.hypot(f.dx, f.dz);
+      assert.ok(radius >= 24 && radius <= 55);
+      assert.ok(f.launch + f.duration < VOLCANO.eruptSecs);
+      if (i > 0) assert.ok(f.launch > v.flights[i-1].launch + v.flights[i-1].duration);
+      if (f.ignitionRoll !== null) hot++;
+    }
+  }
+  assert.ok(hot >= 70 && hot <= 130, String(hot));
+
+  const v = lavaCycle(), landed: number[] = [];
+  v.onFlightLanded = f => landed.push(f.launch);
+  v.update(450 + 8);
+  assert.deepEqual(landed, [v.flights[0].launch]);
+  const restored = new VolcanoCycle(LAVA, { x: 0, z: 0, phase: v.phase, cycle: v.cycle, remaining: v.remaining });
+  restored.onFlightLanded = v.onFlightLanded;
+  restored.update(0);
+  for (let i = 0; i < 600; i++) restored.update(.1);
+  assert.deepEqual(landed, v.flights.map(f => f.launch));
+
+  const skipped = lavaCycle(), hits: number[] = [];
+  skipped.onFlightLanded = f => hits.push(f.launch);
+  skipped.update(530);
+  assert.deepEqual(hits, landed);
+});
+
+test('thrown lava follows gravity, returns to terrain and stops on Calm', async () => {
+  const { flightHeight, ventPulse } = await import('../src/entities/VolcanicBombs');
+  const v = lavaCycle();
+  const f = v.flights[0];
+  assert.ok(ventPulse(f.launch) > .9);
+  assert.equal(flightHeight(20, 2, f.duration, 0), 20);
+  assert.ok(flightHeight(20, 2, f.duration, f.duration / 2) > 20);
+  assert.ok(Math.abs(flightHeight(20, 2, f.duration, f.duration) - 2) < 1e-6);
+  let hits = 0;
+  v.onFlightLanded = () => hits++;
+  v.update(450 + f.launch + 1);
+  assert.equal(v.calm(() => true), true);
+  v.update(32);
+  assert.equal(hits, 0);
+});
