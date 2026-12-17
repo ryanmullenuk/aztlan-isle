@@ -915,20 +915,36 @@ export function rockMaterial(): THREE.MeshStandardMaterial {
     patch.call(stone!, shader, renderer);
     shader.uniforms.uStone = { value: islandDetailTexture() };
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-      varying vec2 vStone;`).replace('#include <project_vertex>', `#include <project_vertex>
+      varying vec4 vStone;`).replace('#include <project_vertex>', `#include <project_vertex>
       vec4 rockPos = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
         rockPos = instanceMatrix * rockPos;
       #endif
-      vStone = rockPos.xz + rockPos.y * vec2(0.59, -0.86);`);
+      rockPos = modelMatrix * rockPos;
+      vec3 rockNormal = normal;
+      #ifdef USE_INSTANCING
+        rockNormal = mat3(instanceMatrix) * rockNormal;
+      #endif
+      vStone = vec4(rockPos.xz + rockPos.y * vec2(.59, -.86), rockPos.y,
+                    normalize(mat3(modelMatrix) * rockNormal).y);`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D uStone;
       uniform float uSurfaceDetail;
-      varying vec2 vStone;`).replace('#include <color_fragment>', `#include <color_fragment>
+      varying vec4 vStone;`).replace('#include <color_fragment>', `#include <color_fragment>
       if (uSurfaceDetail > 0.0) {
-        vec4 grain = texture2D(uStone, vStone * 0.49);
-        float fissure = 1.0 - smoothstep(0.12, 0.38, grain.b);
-        diffuseColor.rgb *= 1.0 + uSurfaceDetail * ((grain.b - 0.5) * 0.65 + (grain.g - 0.5) * 0.34 - fissure * 0.32);
+        vec4 grain = texture2D(uStone, vStone.xy * .49);
+        float fissure = 1.0 - smoothstep(.12, .39, grain.b);
+        float ledge = smoothstep(.04, .82, vStone.w);
+        float splash = 1.0 - smoothstep(.02, .27, vStone.z + (grain.b - .5) * .26);
+        vec3 tone = vec3(1.0 + (grain.b - .5) * .76 + (grain.g - .5) * .44 - fissure * .32);
+        // Dry ledges catch warm light. Green growth follows the crevices
+        // and gives way to darker, cool stone at the waterline.
+        tone *= mix(vec3(1.0), vec3(1.17, 1.09, .96), ledge);
+        float moss = smoothstep(.51, .73, grain.a + .14 * fissure + .15 * (grain.r - .5));
+        moss *= (.21 + .79 * ledge) * (1.0 - splash);
+        tone *= mix(vec3(1.0), vec3(.77, 1.21, .46), moss);
+        tone *= mix(vec3(1.0), vec3(.62, .75, .79), splash);
+        diffuseColor.rgb *= mix(vec3(1.0), tone, uSurfaceDetail);
       }`);
   };
   return stone;
