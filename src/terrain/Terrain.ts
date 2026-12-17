@@ -1,3 +1,4 @@
+import { beachHeight } from '../terrain/BeachProfile';
 import * as THREE from 'three';
 import { COLORS, WORLD } from '../config';
 import { Simplex2, clamp, smoothstep } from '../world/noise';
@@ -256,7 +257,7 @@ export class Terrain {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const x = i - w.half, z = j - w.half, v = j * V + i;
       A[v * 3] = x;
-      A[v * 3 + 1] = w.heightAt(x, z) - Terrain.SHADOW_SINK;
+      A[v * 3 + 1] = beachHeight(x, z, w.heightAt(x, z)) - Terrain.SHADOW_SINK;
       A[v * 3 + 2] = z;
     }
     P.needsUpdate = true;
@@ -302,7 +303,7 @@ export class Terrain {
       for (let i = i0; i <= i1; i++) {
         const x = i * this.step - w.half;
         const z = j * this.step - w.half;
-        const y = w.heightAt(x, z);
+        const y = beachHeight(x, z, w.heightAt(x, z));
         const v = j * V + i;
         P[v * 3] = x;
         P[v * 3 + 1] = y;
@@ -863,8 +864,8 @@ export class Terrain {
             }
             // The waterline: sand the sea has just left is damp and darker, up to a ragged high-water
             // mark with a broken line of weed and shells along it.
-            float dampTop = 0.085 + vn2(xz * 0.45 + 2.0) * 0.07 + vn2(xz * 2.6) * 0.025;
-            float damp = (1.0 - smoothstep(dampTop - 0.035, dampTop + 0.03, vWPos.y)) * (0.3 + 0.7 * vMask.z);
+            float dampTop = 0.062 + vn2(xz * 0.45 + 2.0) * 0.115 + vn2(xz * 2.6) * 0.025;
+            float damp = (1.0 - smoothstep(dampTop - 0.065, dampTop + 0.065, vWPos.y)) * (0.3 + 0.7 * vMask.z);
             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.83, 0.86), damp);
             tDamp = damp;
             float wrack = (1.0 - smoothstep(0.0, 0.024, abs(vWPos.y - dampTop - 0.03))) * smoothstep(0.4, 0.8, vMask.z) * nearK;

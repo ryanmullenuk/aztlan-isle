@@ -1,3 +1,4 @@
+import { beachHeight } from '../terrain/BeachProfile';
 import { DeepSeaShadow, DEEP_SHADOW_GLSL } from './DeepSeaShadow';
 import * as THREE from 'three';
 import { buildShoreField, SHORE_SURF_GLSL } from './Shoreline';
@@ -622,8 +623,15 @@ const waterFrag = /* glsl */ `
     float fn = vnoise(p * 1.1 + t * 0.12);
     // Thickest as a wave surges up the sand, thinning as it drains away.
     float surge = smoothstep(0.0, 0.12, fSw) * (1.0 - smoothstep(0.2, 0.55, fSw)) * setK * uSwash;
-    float shoreWidth = mix(0.05 + 0.06 * fn, 0.038 + 0.06 * fn + 0.155 * surge, uSwash);
+    float shoreWidth = mix(0.05 + 0.06 * fn, 0.055 + 0.105 * fn + 0.135 * surge, uSwash);
     float shore = (1.0 - smoothstep(0.0, shoreWidth, depth)) * mix(1.0, mix(0.45, 1.0, exposure) * beachK, uSwash);
+    if (uSwash > 0.5 && depth < 0.32) {
+      // Let the swash feather into disconnected fingers on sheltered sand.
+      float flecks = vnoise(p * 5.6 - outward * runup * 0.8 + t * 0.14);
+      float fringe = 1.0 - smoothstep(0.015, 0.29, depth);
+      shore = shore * (0.62 + 0.48 * flecks)
+            + fringe * beachK * smoothstep(0.49, 0.75, flecks) * (0.32 + 0.35 * surge);
+    }
     // Breakers, shaded (see "Breakers" above for wu, xu, pr).
     float surfFoam = 0.0, foamTone = 1.0;
     if (wK > 0.004) {
@@ -1379,7 +1387,7 @@ export class Water {
         const k = (j * r + i) * 4;
         const h = w.heightAt(x, z);
         this.heightF[j * r + i] = h;
-        this.heightData[k] = toH(h);
+        this.heightData[k] = toH(beachHeight(x, z, h));
         this.heightData[k + 1] = toH(w.sampleField(w.foam, x, z));
         // Alpha: how much of the water's own colour lies over the floor (less over coral).
         this.heightData[k + 3] = toH(1 - 0.62 * w.sampleField(w.clearWater, x, z));
