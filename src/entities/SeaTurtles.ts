@@ -8,7 +8,6 @@ import { SpatialHash } from '../world/SpatialHash';
 import { World } from '../world/World';
 import { Islander } from './Islander';
 import { QuadMeshes } from './quadRig';
-import { CreatureAsset, CreatureRig, loadCreature } from './creatureAssets';
 
 type TState = 'rest' | 'crawl' | 'enter' | 'swim' | 'breathe' | 'approach' | 'exit';
 
@@ -57,8 +56,8 @@ export interface Turtle {
 
 const C = (c: number) => ({ color: c });
 /** Cream skin between the dark scales; the plates themselves; the pale underside. */
-const SKIN = 0xd6c88c, SKIN_DARK = 0x5a4a2e, SKIN_PALE = 0xe4d9a8;
-const SEAM = new THREE.Color(0xe2d3a0);
+const SKIN = 0xd8b881, SKIN_DARK = 0x403634, SKIN_PALE = 0xecd1a0;
+const SEAM = new THREE.Color(0xe2b16f);
 
 /** Mirror the geometry while preserving outward faces and reflected vertex normals. */
 function mirrorX(g: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -116,7 +115,7 @@ const SCUTES: [number, number][] = [
   ...[1, -1].flatMap((s) => [[0.5, 0.48], [0.56, 0.16], [0.52, -0.16], [0.42, -0.46]].map(([x, z]) => [s * x, z] as [number, number])),
 ];
 /** Teardrop outline: full across the front of the shell, narrowing to a point behind. */
-const shellWidth = (Z: number) => 1 - 0.3 * THREE.MathUtils.smoothstep(0.15, -1, Z);
+const shellWidth = (Z: number) => 1 - 0.3 * THREE.MathUtils.smoothstep(-Z, -.15, 1);
 
 /**
  * Carapace (tinted per turtle, mat 2): a high faceted dome, teardrop shaped with a low keel, a
@@ -126,41 +125,69 @@ const shellWidth = (Z: number) => 1 - 0.3 * THREE.MathUtils.smoothstep(0.15, -1,
  */
 function shellGeo(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  const g = new THREE.SphereGeometry(1, 60, 30);
-  const pos = g.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    let X = pos.getX(i), Y = Math.max(pos.getY(i), -0.06), Z = pos.getZ(i);
-    if (Z < 0) Z *= 1.06;
-    // Low keel down the middle, and the rim flaring out (saw-toothed along the back).
-    Y += Math.exp(-(X * X) / 0.03) * 0.08 * Math.max(0, Y);
-    const rim = 1 - THREE.MathUtils.smoothstep(Y, 0, 0.2);
-    let flare = 1 + 0.06 * rim;
-    if (Z < -0.45) {
-      const a = Math.atan2(X, Z) * (26 / (Math.PI * 2));
-      flare *= 1 + 0.05 * rim * (1 - 2 * Math.abs(a - Math.round(a)));
-    }
-    X *= flare * shellWidth(Z); Z *= flare;
-    pos.setXYZ(i, X * R, 0.02 + Y * R * SY, Z * R * SZ);
+  // Clip the dome into individual scutes. Shared edges follow the same
+  // tessellation on both sides so gold seams stay continuous even at a grazing angle.
+  const point = (x:number,z:number) => new THREE.Vector2(x,z);
+  const rim = Array.from({length:52}, (_,i) => point(Math.sin(i*Math.PI/26), Math.cos(i*Math.PI/26)));
+  const positions:number[] = [], shades:THREE.Color[] = [];
+  function vertex(p:THREE.Vector2, colour:THREE.Color, lift=0) {
+    const y = Math.sqrt(Math.max(0,1-p.lengthSq()*.94));
+    positions.push(p.x*R*shellWidth(p.y), .02+R*SY*y*(1+.07*Math.exp(-p.x*p.x/.03))+lift, p.y*R*SZ);
+    shades.push(colour);
   }
-  const SEAM_MARK = new THREE.Color(-1, -1, -1);
-  const plates: ColorFn = (p) => {
-    const Z = p.z / (R * SZ), X = p.x / (R * shellWidth(Z)), Y = (p.y - 0.02) / (R * SY);
-    if (Y < 0.24) {
-      // Marginal scutes round the rim, divided where they meet the costals.
-      if (Y > 0.205) return SEAM_MARK;
-      const a = Math.atan2(X, Z) * (26 / (Math.PI * 2)), dm = Math.abs(a - Math.round(a));
-      if (dm < 0.06) return SEAM_MARK;
-      return new THREE.Color().setScalar(0.72 + 0.25 * Math.min(1, dm * 3));
+  const gold = new THREE.Color(-1,-1,-1);
+  for (const [x,z] of SCUTES) {
+    const centre = point(x,z);
+    let polygon = rim;
+    for (const [u,v] of SCUTES) {
+      if (x===u && z===v) continue;
+      const normal = point(u-x,(v-z)*.81);
+      const mid = point((u+x)/2,(v+z)/2).dot(normal);
+      const clipped:THREE.Vector2[] = [];
+      polygon.forEach((a,i) => {
+        const b = polygon[(i+1)%polygon.length];
+        const da = a.dot(normal)-mid, db = b.dot(normal)-mid;
+        if (da<=0) clipped.push(a);
+        if ((da<0 && db>0) || (da>0 && db<0)) clipped.push(a.clone().lerp(b,da/(da-db)));
+      });
+      polygon = clipped;
     }
-    let d1 = 9, d2 = 9;
-    for (const [sx, sz] of SCUTES) {
-      const d = Math.hypot(X - sx, (Z - sz) * 0.9);
-      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-    }
-    if (d2 - d1 < 0.045) return SEAM_MARK;
-    return new THREE.Color().setScalar(1.12 - Math.min(1, d1 / 0.34) * 0.42);
-  };
-  b.add(g, { color: plates, mat: 2, facet: true });
+    // Fine amber rays fan out from the growth centre to a dark horn border.
+    const amber = new THREE.Color(2.25,2.05,1.1), horn = new THREE.Color(.42,.46,.57);
+    polygon.forEach((a,i) => {
+      const b = polygon[(i+1)%polygon.length];
+      const n = Math.max(1,Math.ceil(a.distanceTo(b)*12));
+      for(let j=0;j<n;j++){
+        const p = a.clone().lerp(b,j/n), q = a.clone().lerp(b,(j+1)/n);
+        const ray = (pt:THREE.Vector2) => .35+.65*hash3(pt.x,pt.y,z);
+        const inner = (pt:THREE.Vector2) => centre.clone().lerp(pt,.3+.38*ray(pt));
+        const outer = (pt:THREE.Vector2) => centre.clone().lerp(pt,.95);
+        const band = (pt:THREE.Vector2) => amber.clone().multiplyScalar(ray(pt));
+        const ip=inner(p), iq=inner(q), op=outer(p), oq=outer(q);
+        vertex(centre,amber,.002); vertex(ip,band(p),.002); vertex(iq,band(q),.002);
+        vertex(ip,band(p),.002); vertex(op,horn); vertex(oq,horn);
+        vertex(ip,band(p),.002); vertex(oq,horn); vertex(iq,band(q),.002);
+        vertex(op,horn); vertex(p,gold); vertex(q,gold);
+        vertex(op,horn); vertex(q,gold); vertex(oq,horn);
+      }
+    });
+  }
+  // Flared marginal plates fold under the shell and taper to the plastron.
+  const lip = new THREE.Color(1.75,1.9,1.3), edge = new THREE.Color(.72,.68,.65);
+  rim.forEach((p,i) => {
+    const q = rim[(i+1)%rim.length];
+    const outer = (pt:THREE.Vector2,k:number) => pt.clone().multiplyScalar(1.045 + (k%2)*.035);
+    const op = outer(p,i), oq = outer(q,i+1);
+    const base = (pt:THREE.Vector2) => pt.clone().multiplyScalar(.73);
+    vertex(p,gold); vertex(op,i%2?lip:edge); vertex(oq,i%2?edge:lip);
+    vertex(p,gold); vertex(oq,i%2?edge:lip); vertex(q,gold);
+    vertex(op,edge); vertex(base(p),lip,-.063); vertex(base(q),lip,-.063);
+    vertex(op,edge); vertex(base(q),lip,-.063); vertex(oq,edge);
+  });
+  const dome = new THREE.BufferGeometry();
+  dome.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  let index = 0;
+  b.add(dome,{color:()=>shades[index++],mat:2});
   // Plastron, the skin at the openings and the short tail.
   b.add(new THREE.SphereGeometry(0.12, 16, 8), { color: SKIN_PALE }, M.t(0, 0.014, 0, 0, 0, 0, 0.92, 0.18, 1.18));
   b.add(new THREE.SphereGeometry(0.05, 10, 6), { color: SKIN }, M.t(0, 0.014, 0.13, 0, 0, 0, 1.2, 0.35, 0.6));
@@ -257,12 +284,10 @@ const CRAWL = { power: 0.6, lift: 0.014, roll: 0.05 };
 const SWIM = { flap: 0.7, bob: 0.012 };
 
 const FAMILY_COUNT = 2, BABIES = 3;
-/** The procedural turtle's length, beak to tail tip (scale 1), which the artist's model is sized to. */
-const TURTLE_LEN = 0.44;
 /** Rigs further than this from the camera pause (a turtle is a speck beyond it). */
 const RIG_FAR2 = 70 * 70;
-/** Shell colours: olive green, warm brown, dark and a chestnut. */
-const SHELL = [0x7b7a3c, 0xa0532a, 0x5e5650, 0x8a5a30];
+/** Shell colours: bronze, warm brown, dark and a chestnut. */
+const SHELL = [0x85613b, 0x984923, 0x654536, 0x864225];
 
 /**
  * Sea turtles moving between beaches and the sea: resting on quiet sand, crawling slowly down
@@ -270,8 +295,6 @@ const SHELL = [0x7b7a3c, 0xa0532a, 0x5e5650, 0x8a5a30];
  * shallows and deeper coastal water with synchronised front-flipper strokes, surfacing to breathe,
  * and now and then hauling out onto a beach again.
  */
-const UP_AXIS = new THREE.Vector3(0, 1, 0), NOSE_AXIS = new THREE.Vector3(0, 0, 1);
-
 export class SeaTurtles {
   readonly meshes = new QuadMeshes();
   list: Turtle[] = [];
@@ -279,14 +302,8 @@ export class SeaTurtles {
   private beaches: { x: number; z: number }[] = [];
   people: SpatialHash<Islander> | null = null;
   private time = 0;
-  /** The artist's sea-turtle model once loaded (the procedural turtle stands in until then, and in tests). */
-  private model: CreatureAsset | null = null;
-  /** One skinned rig per turtle, made the first time it is seen. */
-  private rigs: (CreatureRig | undefined)[] = [];
 
   constructor(private world: World, private sea: number) {
-    // No models where there's no page to load them into (tests): the stand-in stays.
-    if (typeof document !== 'undefined') try { loadCreature('sea-turtle').then((a) => (this.model = a)).catch(() => undefined); } catch { /* stand-in stays */ }
     this.rng = new RNG(world.seed * 67 + 41);
     this.findBeaches();
     this.spawn();
@@ -651,71 +668,13 @@ export class SeaTurtles {
       const dh = wrapA(t.heading - t.prevH);
       t.prevH = t.heading;
       if (dt > 0) t.turnRate += (dh / dt - t.turnRate) * Math.min(1, dt * 3);
-      const rig = this.rigs[i];
-      if (!View.sees(t.x, t.y, t.z, 0.4) || (this.model && View.dist2(t.x, t.y, t.z) > RIG_FAR2)) {
-        if (rig) rig.root.visible = false;
-        continue;
-      }
-      this.drawTurtle(t, dt, i);
+      if (!View.sees(t.x, t.y, t.z, 0.4) || View.dist2(t.x, t.y, t.z) > RIG_FAR2) continue;
+      this.drawTurtle(t, dt);
     }
     m.end();
   }
 
-  /** The rig for turtle `i` (made on first sight), or null while the model is still loading. */
-  private rigFor(i: number): CreatureRig | null {
-    if (!this.model || i < 0) return null;
-    let rig = this.rigs[i];
-    if (!rig) {
-      rig = new CreatureRig(this.model, TURTLE_LEN);
-      // The model's lowest point sits a little above its origin: drop it onto the plastron line.
-      // Belly on the sand in its resting pose (the clips lift the body off the bind pose's floor).
-      rig.groundTo('Idle');
-      rig.root.matrixAutoUpdate = false;
-      this.meshes.group.add(rig.root);
-      this.rigs[i] = rig;
-    }
-    return rig;
-  }
-
-  /**
-   * Pose the artist's model with the body frame the procedural turtle uses: Idle resting on the
-   * sand, a slowed Swim for the heaving crawl (there is no walk clip), Swim through the water with
-   * its stroke rate matched to the swimming speed, and a slow scull while breathing at the surface.
-   */
-  private poseRig(rig: CreatureRig, t: Turtle, body: THREE.Matrix4, dt: number): void {
-    rig.root.visible = true;
-    rig.root.matrix.copy(body);
-    rig.root.matrixWorldNeedsUpdate = true;
-    // Small turtles stroke a little faster than big ones.
-    const size = 1 / Math.sqrt(Math.max(0.3, t.scale));
-    switch (t.state) {
-      case 'rest': rig.play('Idle', 0.6, 1 - t.shy * 0.6); break;
-      // (The crawl is made by hand below: the model has no walk, and its swim flaps like flight.)
-      case 'crawl': case 'exit': rig.play('Idle', 0.5, 0.5); break;
-      case 'breathe': rig.play('Swim', 0.8, 0.55 * size); break;
-      default: rig.play('Swim', 0.6, Math.min(1.8, (t.speed / TURTLES.swimSpeed) * 1.2 * size));
-    }
-    rig.update(dt);
-    // Hauling up the sand: flippers work in diagonal pairs, in time with the body's heave. Each
-    // reaches forward, digs in and drags back while its pair comes forward again, lifted clear.
-    if (t.state === 'crawl' || t.state === 'exit') {
-      const effort = 1 - t.shy, th = (((t.stroke % 1) + 1) % 1) * Math.PI * 2;
-      const stroke = (name: string, phase: number, reach: number) => {
-        const sd = rig.side(name);
-        if (!sd) return;
-        const c = Math.cos(th + phase), returning = Math.sin(th + phase) < 0 ? 1 : 0;
-        rig.swing(name, UP_AXIS, -sd * reach * c * effort);
-        rig.swing(name, NOSE_AXIS, sd * (returning ? 0.3 : -0.12) * Math.abs(Math.sin(th + phase)) * effort);
-      };
-      stroke('LeftFore', 0, 0.8);
-      stroke('RightHind', 0, 0.3);
-      stroke('RightFore', Math.PI, 0.8);
-      stroke('LeftHind', Math.PI, 0.3);
-      rig.swing('Head', UP_AXIS, Math.sin(th) * 0.12 * effort);
-    }
-  }
-
-  private drawTurtle(t: Turtle, dt: number, i = -1): void {
+  private drawTurtle(t: Turtle, dt: number): void {
     const m = this.meshes;
     const s = t.scale;
     const inWater = t.state === 'swim' || t.state === 'approach' || t.state === 'breathe' || t.state === 'enter';
@@ -729,7 +688,9 @@ export class SeaTurtles {
     const effort = crawling ? 1 - t.shy : 0;
     const heave = (half < CRAWL.power ? Math.sin((Math.PI * half) / CRAWL.power) : 0) * effort;
     // ---- Water: synchronised "flying" strokes; slow sculling while breathing at the surface ----
-    const ph = t.stroke * Math.PI * 2;
+    const phase = t.stroke * Math.PI * 2;
+    // Linger near the top, then drive down and let the blade trail the shoulder.
+    const ph = phase + .23 * Math.cos(phase);
     const breathing = t.state === 'breathe' && t.y > this.sea - 0.25;
     t.gasp += ((breathing ? 1 : 0) - t.gasp) * Math.min(1, dt * 1.5);
     const amp = SWIM.flap * (1 - 0.55 * t.gasp);
@@ -741,11 +702,6 @@ export class SeaTurtles {
     const pitch = lerp(-heave * 0.07, t.pitchS - t.gasp * 0.22, W);
     const roll = lerp(pull * heave * CRAWL.roll, t.roll, W);
     compose(_b, t.x, t.y + 0.02 * s + (heave * CRAWL.lift * L + bob * W) * s, t.z, pitch, t.heading, roll, s);
-    const rig = this.rigFor(i);
-    if (rig) {
-      this.poseRig(rig, t, _b, dt);
-      return;
-    }
     m.put('shell', _b, t.color);
     // ---- Neck and head: lifted with each heave and to look about; raised to breathe; tucked when shy ----
     const look = Math.max(0, Math.sin(this.time * 0.22 + t.seed));
@@ -782,7 +738,7 @@ export class SeaTurtles {
       const wSw = 0.5 - Math.sin(ph) * 0.35 * (amp / SWIM.flap);
       const wTw = -Math.cos(ph) * 0.45 * (amp / SWIM.flap);
       const sweep = lerp(lSw, wSw, W), flap = lerp(lFl, wFl, W);
-      const bFl = lerp(-0.3, Math.sin(ph - 0.8) * 0.35 * (amp / SWIM.flap), W);
+      const bFl = lerp(-0.3, Math.sin(ph - 1.05) * 0.38 * (amp / SWIM.flap), W);
       const bSw = lerp(0.35, 0.15, W);
       const tw = lerp(0.15, wTw, W);
       _m.multiplyMatrices(_b, compose(_t, side * TUR.front[0], TUR.front[1], TUR.front[2], 0, sweep * side, flap * side));
