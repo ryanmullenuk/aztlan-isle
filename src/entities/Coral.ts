@@ -40,7 +40,7 @@ function tubeCoral(seed = 5): THREE.BufferGeometry {
   const b = new GeoBuilder();
   const rng = new RNG(seed);
   // The hollow: the tube's own colour a little shaded (never a black hole).
-  const dark = SHADE.clone().multiplyScalar(0.84);
+  const dark = SHADE.clone().multiplyScalar(0.54);
   const n = rng.int(4, 6);
   for (let k = 0; k < n; k++) {
     const h = k === 0 ? 0.42 : rng.range(0.18, 0.36), r = rng.range(0.045, 0.065);
@@ -57,7 +57,7 @@ function tubeCoral(seed = 5): THREE.BufferGeometry {
 
 /** Brain coral: a squat faceted boulder, ridged by alternating light and shaded facets. */
 function brainCoral(seed = 9): THREE.BufferGeometry {
-  const g = lumpy(new THREE.IcosahedronGeometry(0.2, 1), 0.025, seed, 0.62);
+  const g = lumpy(new THREE.IcosahedronGeometry(0.2, 1), 0.018, seed, 0.71);
   const b = new GeoBuilder();
   b.add(g, { color: (p) => (Math.sin(p.x * 34 + Math.sin(p.z * 28) * 2) > 0 ? LIT : SHADE.clone().lerp(LIT, 0.5)), facet: true }, M.t(0, 0.04, 0));
   return b.build();
@@ -138,7 +138,7 @@ const PALETTE: Record<CoralKind, number[]> = {
   branch: [0xf2c14e, 0xf08a6a, 0xf4a259, 0xee7f8f, 0xe8b84a],
   brain: [0x8fb25a, 0xc9b25a, 0x9fc07a],
   table: [0xe58fb0, 0xb48ae6, 0xa9c95a, 0xd49ad8, 0xf0a0b8],
-  tube: [0xa77ad6, 0xc79be8, 0xcfd86a, 0x8e6ac8],
+  tube: [0x9267ba, 0xe89261, 0x70bba6, 0x8e6ac8],
   anemone: [0xff6fa5, 0xd85ac8, 0xa878f0, 0x4fc8a8, 0xff8f6a],
   star: [0xf07a40, 0xe86a8a, 0xb07ad8, 0xf0a040],
   base: BASE_PALETTE,

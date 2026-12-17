@@ -120,11 +120,11 @@ export function habitatMaterial(solid=false,star=false): THREE.MeshStandardMater
       }`)
     // Lit from above through the water: its own colour glows a little, so shaded sides stay bright.
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      totalEmissiveRadiance+=diffuseColor.rgb*.22*(1.0-uHabitatNight*.85);`)
+      totalEmissiveRadiance+=diffuseColor.rgb*.14*(1.0-uHabitatNight*.85);`)
     .replace('#include <color_fragment>',`#include <color_fragment>
       // Richer than the dry colour (water flattens it), and only gently cooled with depth.
-      diffuseColor.rgb=clamp(mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,1.3),0.,1.);
-      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.62,.82,.84),smoothstep(.9,3.0,vHabitatDepth));
+      diffuseColor.rgb=clamp(mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,1.09),0.,1.);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.50,.79,.88),smoothstep(.4,3.0,vHabitatDepth));
       float hDeep=max(0.0,${SEA_SURFACE}-vHabitatWorld.y);
       float hLight=hCaustic(vHabitatWorld.xz,uHabitatTime)*(1.0-smoothstep(1.2,3.0,hDeep))*(1.0-uHabitatNight)*(1.0-smoothstep(uHabitatRange*.35,uHabitatRange*.7,vHabitatDistance));
       diffuseColor.rgb*=1.0+hLight*.75;
