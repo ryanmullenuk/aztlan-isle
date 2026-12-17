@@ -69,7 +69,7 @@ export function hammerheadGeometry(): THREE.BufferGeometry {
     [0.43, 0.045, 0.035, 0.0], [0.34, 0.075, 0.07, 0.0], [0.2, 0.098, 0.095, 0.004], [0.06, 0.1, 0.1, 0.006],
     [-0.08, 0.085, 0.088, 0.004], [-0.2, 0.062, 0.068, 0.0], [-0.31, 0.038, 0.045, 0.0], [-0.4, 0.022, 0.028, 0.004], [-0.46, 0.014, 0.02, 0.008],
   ];
-  const R = 14, pos: number[] = [];
+  const R = 18, pos: number[] = [];
   const ring = (k: number) => {
     const [z, w, h, y0] = S[k];
     const pts: THREE.Vector3[] = [];
@@ -133,7 +133,7 @@ export function hammerheadGeometry(): THREE.BufferGeometry {
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const finCol = (p: THREE.Vector3) => (p.y > 0.24 || p.y < -0.2 ? DARK : GREY.clone().multiplyScalar(0.92));
   // Tall first dorsal, swept back.
-  b.add(fin(v(0, 0.09, 0.14), v(0, 0.08, -0.06), v(0, 0.31, -0.136), 0.01), { facet: true, color: finCol });
+  b.add(fin(v(0, 0.074, 0.14), v(0, 0.066, -0.084), v(0, 0.31, -0.136), 0.01), { facet: true, color: finCol });
   b.add(fin(v(0, 0.05, -0.25), v(0, 0.04, -0.31), v(0, 0.11, -0.34)), { facet: true, color: finCol });
   // Long pectorals, angled down and back.
   for (const s of [-1, 1]) {
@@ -142,19 +142,19 @@ export function hammerheadGeometry(): THREE.BufferGeometry {
   }
   b.add(fin(v(0, -0.04, -0.27), v(0, -0.035, -0.32), v(0, -0.1, -0.34), 0.006), { facet: true, color: GREY });
   // The tail: a long upper lobe and a short lower one.
-  b.add(fin(v(0, 0.012, -0.41), v(0, 0.02, -0.47), v(0, 0.27, -0.656), 0.009), { facet: true, color: finCol });
-  b.add(fin(v(0, -0.004, -0.43), v(0, 0.006, -0.47), v(0, -0.138, -0.565), 0.008), { facet: true, color: finCol });
+  b.add(fin(v(0, 0.012, -0.39), v(0, 0.02, -0.51), v(0, 0.27, -0.656), 0.009), { facet: true, color: finCol });
+  b.add(fin(v(0, -0.004, -0.4), v(0, 0.018, -0.51), v(0, -0.138, -0.565), 0.008), { facet: true, color: finCol });
   // Follow the taper of the neck so all five slits meet the flank.
   for (const side of [-1, 1]) for (let k = 0; k < 5; k++) {
     const z = 0.284 - k * 0.022;
-    const width = 0.095 - Math.max(0, z - 0.2) * 0.16;
+    const width = 0.096 - Math.max(0, z - 0.2) * 0.16;
     b.add(P.sphere(1, 0), { color: DARK }, M.t(side * width, 0, z, -0.23, 0, 0, 0.004, 0.036, 0.0035));
   }
   return b.build();
 }
 
 /** Hammerhead material: the body bends in a travelling wave and curves into turns (per shark). */
-function sharkMaterial(): THREE.MeshStandardMaterial {
+export function sharkMaterial(): THREE.MeshStandardMaterial {
   const mat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, transparent: false, opacity: 1 }), 0.08);
   // Real opaque geometry is rendered before the ocean, exactly like the whales.
   // Retain its own depth so the body occludes its fins and rocks occlude the shark.
