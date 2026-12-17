@@ -60,6 +60,9 @@ function tuftGeometry(n = 6): THREE.BufferGeometry {
   return b.build();
 }
 
+// Same limit as the CPU chunk cull. Fade each tuft ahead of that boundary
+// so a whole rectangular patch never switches off together in wide views.
+const grassRange = { value: 1e5 };
 let grassMat: THREE.MeshStandardMaterial | null = null;
 /**
  * The grass clumps' own material: the shared plant look (wind sway, sun through the blades) plus
@@ -76,11 +79,12 @@ export function grassMaterial(): THREE.MeshStandardMaterial {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     prev.call(mat, shader, renderer);
-    Object.assign(shader.uniforms, GROUND_FX);
+    Object.assign(shader.uniforms, GROUND_FX, { uGrassRange: grassRange });
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
+        uniform float uGrassRange;
         uniform vec4 uTramplers[${TRAMPLERS}];
         uniform sampler2D uGroundWear;
         uniform float uGroundSize;
@@ -115,6 +119,8 @@ export function grassMaterial(): THREE.MeshStandardMaterial {
             transformed += (gW * mat3(instanceMatrix)) / gS2;
             transformed.y *= 1.0 - gA * 0.5;
           }
+          float limit = uGrassRange * (0.89 + 0.11 * gHash);
+          transformed *= 1.0 - smoothstep(limit * 0.69, limit, distance(cameraPosition, gOrg));
         }
         #endif
         #include <project_vertex>`
@@ -267,6 +273,7 @@ export class GrassTufts {
    * pixels each by then, but thousands of them).
    */
   update(dt: number, camPos?: THREE.Vector3, far = Infinity): void {
+    grassRange.value = camPos && Number.isFinite(far) ? Math.max(1, far) : 1e5;
     this.cullTimer -= dt;
     if (camPos && this.cullTimer <= 0) {
       this.cullTimer = 0.25;
