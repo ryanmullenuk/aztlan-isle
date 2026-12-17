@@ -31,6 +31,17 @@ const PAL = {
   stumpTop: c(0xdcbb8c),
 };
 
+// The palm material is double-sided. Spend the same four triangles as a
+// two-sided diamond on a bowed blade with a broad root and a trailing tip.
+const palmBlade = new THREE.BufferGeometry();
+palmBlade.setAttribute('position', new THREE.Float32BufferAttribute([
+  -.65, 0, 0,    .65, 0, 0,
+  -1, .05, .36,  1, .08, .36,
+  -.65, .01, .72, .45, -.17, 1,
+], 3));
+palmBlade.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]);
+palmBlade.computeVertexNormals();
+
 /**
  * Palm: a ringed trunk swelling at the foot, under a crown of fronds in three ages: young ones
  * standing round the spear, full ones arching out, old ones hanging below, with coconuts tucked
@@ -141,8 +152,13 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
         const across = tan.clone().addScaledVector(ax, -tan.dot(ax)).normalize().multiplyScalar(sd);
         const normal = new THREE.Vector3().crossVectors(ax, across);
         const frame = new THREE.Matrix4().makeBasis(across, normal, ax).setPosition(p0);
-        const blade = leafOf(len, 0.106 - 0.043 * t, 0.32);
-        b.add(blade, { color: frondCol(p0).multiplyScalar(0.9 + dr.next() * 0.2), leaf: 1, sway: frondSway(p0) + 0.15 }, frame);
+        const width = .109 - .044 * t;
+        const tint = 0.89 + dr.next() * .21;
+        frame.scale(new THREE.Vector3(width, len, len));
+        b.add(palmBlade, {
+          color: p => frondCol(p).multiplyScalar(tint * (.89 + .25 * p.distanceTo(p0) / len)),
+          leaf: 1, sway: frondSway(p0) + .15,
+        }, frame);
       }
     }
   }
