@@ -14,7 +14,11 @@ import type { Animal } from './Animals';
 import { swing, applyGesture, applyLook, applySlump, blankPlan, blankState, bodyScale, easeActing, planActing, tradeCloth, LOOK_REACH, type ActPlan, type ActState } from './IslanderActing';
 
 /** World units per metre: islanders are modelled at ~1.8 m and stand ~0.62 units tall. */
-const S0 = 0.62 / 1.8;
+export const ISLANDER_UNITS_PER_METRE = 0.62 / 1.8;
+const S0 = ISLANDER_UNITS_PER_METRE;
+function modelScale(isl: Islander): number {
+  return S0 * bodyScale(isl) * (isl.gender === 'f' ? .98 : 1);
+}
 
 /**
  * Joint angles for one frame of animation (radians; metres for offsets). Conventions:
@@ -970,7 +974,16 @@ export class IslanderRig {
     return out;
   }
 
-  update(list: Islander[], selected: number, _dt: number, group?: ReadonlySet<number>): void {
+  /** Standing eye line, independent of head bob or the current working pose.
+   * The face paint places the eyes 8–13 cm above the head joint. */
+  eyeHeight(isl?: Islander): number {
+    if (!isl) return S0 * 1.434;
+    const model = (this.skins[characterModelKey(isl)] ?? this.skins[isl.gender])?.model;
+    const head = model?.joint.head.y ?? 1.329;
+    return (head + .105 * (isl.child && !hasChildModel(this.skins) ? 1.22 : 1)) * modelScale(isl);
+  }
+
+  update(list: Islander[], selected: number, _dt: number, group?: ReadonlySet<number>, eye?: THREE.Vector3): void {
     this.frameDt = _dt;
     this.clock = (this.clock ?? 0) + Math.max(0, _dt);
     this.count.clear();
@@ -994,6 +1007,9 @@ export class IslanderRig {
     world.mournAt = this.mournAt;
     for (const isl of list) {
       if (isl.hidden) continue;
+      // Free roam starts inside the selected head. Cull only bodies touching the lens.
+      if (eye && eye.y > isl.y - .1 && eye.y < isl.y + .8 &&
+          (eye.x - isl.x) ** 2 + (eye.z - isl.z) ** 2 < .16 ** 2) continue;
       // Off screen: skip posing the jointed body (the villager keeps working as normal).
       if (!View.sees(isl.x, isl.y + 0.35, isl.z, 0.6)) continue;
       const ordinary = skinned && isl.id !== selected && !group?.has(isl.id);
@@ -1016,7 +1032,7 @@ export class IslanderRig {
       const p = this.blend(isl, poseFor(isl, g === 'f', sk, this.pose), _dt);
       this.skin.setHex(isl.skin);
       this.accent.setHex(isl.cloth2);
-      const sc = S0 * bodyScale(isl) * (g === 'f' ? 0.98 : 1);
+      const sc = modelScale(isl);
       // What they are seen doing on top of their task (see IslanderActing), eased from frame to frame.
       let plan: ActPlan | undefined, st: ActState | undefined, base: ClipName | null = null;
       if (skinned && !p.lying && (isl.id === selected || View.dist2(isl.x, isl.y, isl.z) <= act2)) {

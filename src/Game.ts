@@ -1648,7 +1648,7 @@ export class Game {
       return;
     }
     const person = this.colony.byId(this.selectedIslander) ?? this.colony.list.find(i => !i.child && !i.hidden);
-    this.explorer.enter(person?.x ?? this.rig.cur.x, person?.z ?? this.rig.cur.z);
+    this.explorer.enter(person?.x ?? this.rig.cur.x, person?.z ?? this.rig.cur.z, this.rig3d.eyeHeight(person), person?.heading);
     this.setTool('select'); this.select(null); this.followId = -1; this.introFollow = false; this.rotateHold = 0;
     this.input.clear(); this.input.enabled = false; this.cursorActive = false;
     this.post.dofEnabled = false;
@@ -3961,7 +3961,7 @@ export class Game {
     // How the people carry themselves: afraid (an eclipse, the volcano), or gathered in grief at a funeral.
     this.rig3d.afraid = this.rare.afraid || this.eruptionFear;
     this.rig3d.mournAt = this.passings.mourningAt;
-    this.rig3d.update(healers.length ? [...this.colony.list, ...healers] : this.colony.list, this.selectedIslander, realDt, this.selectedIslanders);
+    this.rig3d.update(healers.length ? [...this.colony.list, ...healers] : this.colony.list, this.selectedIslander, realDt, this.selectedIslanders, this.explorer?.active ? this.rig.camera.position : undefined);
     this.updateMoods(realDt);
     this.scheduleLapse(realDt);
 

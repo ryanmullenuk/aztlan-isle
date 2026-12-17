@@ -1,4 +1,5 @@
 import type { CameraRig } from './CameraRig';
+import { ISLANDER_UNITS_PER_METRE } from '../entities/IslanderRig';
 import type { World } from '../world/World';
 
 /** Free-roaming observer: never moves an islander or issues a world action. */
@@ -10,6 +11,7 @@ export class Explore {
   private pitch = 0;
   /** How far above islander eye level the view floats (the height slider, Q/E), and the chosen pace. */
   private lift = 0;
+  private eyeHeight = 0;
   private pace = 1;
   private ground: number | null = null;
   private heightIn!: HTMLInputElement;
@@ -100,7 +102,7 @@ export class Explore {
   private setLift(v: number): void {
     this.lift = Math.max(0, Math.min(Explore.maxLift, v));
     this.heightIn.value = String(this.lift);
-    this.heightOut.textContent = this.lift < 0.25 ? 'Eye' : `${Math.round(this.lift + 1.55)} m`;
+    this.heightOut.textContent = this.lift < 0.25 ? 'Eye' : `${((this.lift + this.eyeHeight) / ISLANDER_UNITS_PER_METRE).toFixed(1)} m`;
   }
 
   private key(key: string): string {
@@ -117,12 +119,14 @@ export class Explore {
     });
   }
 
-  enter(x: number, z: number): void {
+  enter(x: number, z: number, eyeHeight: number, heading?: number): void {
     this.previous = { cur: { ...this.rig.cur }, fov: this.rig.camera.fov, near: this.rig.camera.near };
     this.x = x; this.z = z;
-    this.yaw = this.rig.cur.yaw; this.pitch = 0; this.clear(); this.ground = null;
+    this.eyeHeight = eyeHeight;
+    this.setLift(0);
+    this.yaw = heading === undefined ? this.rig.cur.yaw : heading + Math.PI; this.pitch = 0; this.clear(); this.ground = null;
     this.active = true;
-    this.rig.camera.fov = 65; this.rig.camera.near = 0.05; this.rig.camera.updateProjectionMatrix();
+    this.rig.camera.fov = 60; this.rig.camera.near = 0.025; this.rig.camera.updateProjectionMatrix();
     document.body.classList.add('exploring'); this.overlay.classList.remove('hidden');
     this.update(0);
   }
@@ -160,9 +164,10 @@ export class Explore {
     this.x = Math.max(W.centerX(0) - pad, Math.min(W.centerX(W.N - 1) + pad, this.x + (-Math.sin(this.yaw) * forward + Math.cos(this.yaw) * strafe) * step));
     this.z = Math.max(W.centerZ(0) - pad, Math.min(W.centerZ(W.N - 1) + pad, this.z + (-Math.cos(this.yaw) * forward - Math.sin(this.yaw) * strafe) * step));
     // The ground eased under the view, so floating over rocks and roofs doesn't jolt.
-    const ground = Math.max(0, this.world.heightAt(this.x, this.z));
+    const ground = Math.max(0, this.world.groundY(this.x, this.z));
     this.ground = this.ground == null ? ground : this.ground + (ground - this.ground) * Math.min(1, dt * (this.lift > 1 ? 3 : 12));
-    const eye = this.ground + 1.55 + this.lift;
+    // Keep enough clearance on sudden uphill steps, without bouncing on descents.
+    const eye = Math.max(ground - this.eyeHeight * .22, this.ground) + this.eyeHeight + this.lift;
     this.rig.cur.x = this.x; this.rig.cur.z = this.z; this.rig.cur.dist = 40;
     this.rig.camera.position.set(this.x, eye, this.z);
     this.rig.target.set(this.x - Math.sin(this.yaw) * 8, eye + Math.tan(this.pitch) * 8, this.z - Math.cos(this.yaw) * 8);
