@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { islandDetailTexture } from '../terrain/groundDetail';
 import { leafDetail } from './LeafDetail';
 import { FOLIAGE_FX } from './FoliageReactions';
 import { GROUND_FX, TRAMPLERS } from '../terrain/groundFx';
@@ -900,4 +901,34 @@ export function underwater(mat: THREE.MeshStandardMaterial, surfaceY: number): T
   };
   mat.customProgramCacheKey = () => key + '|underwater';
   return mat;
+}
+
+let stone: THREE.MeshStandardMaterial | undefined;
+/** Anchor cracks to the stone itself, including instanced outcrops. */
+export function rockMaterial(): THREE.MeshStandardMaterial {
+  if (stone) return stone;
+  stone = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 0.24, false);
+  const patch = stone.onBeforeCompile;
+  stone.customProgramCacheKey = () => 'weathered-stone';
+  stone.onBeforeCompile = (shader, renderer) => {
+    patch.call(stone!, shader, renderer);
+    shader.uniforms.uStone = { value: islandDetailTexture() };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+      varying vec2 vStone;`).replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 rockPos = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        rockPos = instanceMatrix * rockPos;
+      #endif
+      vStone = rockPos.xz + rockPos.y * vec2(0.59, -0.86);`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      uniform sampler2D uStone;
+      uniform float uSurfaceDetail;
+      varying vec2 vStone;`).replace('#include <color_fragment>', `#include <color_fragment>
+      if (uSurfaceDetail > 0.0) {
+        vec4 grain = texture2D(uStone, vStone * 0.49);
+        float fissure = 1.0 - smoothstep(0.12, 0.38, grain.b);
+        diffuseColor.rgb *= 1.0 + uSurfaceDetail * ((grain.b - 0.5) * 0.65 + (grain.g - 0.5) * 0.34 - fissure * 0.32);
+      }`);
+  };
+  return stone;
 }

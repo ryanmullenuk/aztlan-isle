@@ -1,7 +1,7 @@
 import { replaceObstacles } from '../entities/WaterObstacles';
 import * as THREE from 'three';
 import { GeoBuilder } from '../render/GeoBuilder';
-import { stylisedMaterial } from '../render/materials';
+import { rockMaterial } from '../render/materials';
 import { angularRockGeometry, boulderGeometry, rockColor } from '../render/rocks';
 import { SEA_SURFACE } from '../water/Water';
 import { World } from '../world/World';
@@ -219,7 +219,7 @@ export class Outcrops {
           geo = shapeGeometry(k as Kind, sh);
           this.geos.set(key, geo);
         }
-        mesh = new THREE.InstancedMesh(geo, stylisedMaterial(), Math.ceil(list.length * 1.3) + 8);
+        mesh = new THREE.InstancedMesh(geo, rockMaterial(), Math.ceil(list.length * 1.3) + 8);
         const scree = key.startsWith(`${Kind.Scree}:`);
         mesh.castShadow = !scree;
         mesh.receiveShadow = true;

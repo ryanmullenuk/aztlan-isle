@@ -114,3 +114,9 @@ export function groundDetailTexture(size = 256, seed = 4242): THREE.DataTexture 
   tex.needsUpdate = true;
   return tex;
 }
+
+let islandDetail: THREE.DataTexture | undefined;
+/** Terrain and exposed stone sample the same mip chain. */
+export function islandDetailTexture(): THREE.DataTexture {
+  return islandDetail ??= groundDetailTexture();
+}

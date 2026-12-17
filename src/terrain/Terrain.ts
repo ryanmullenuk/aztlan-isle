@@ -6,7 +6,7 @@ import { RNG } from '../world/rng';
 import { World } from '../world/World';
 import { SHADOW_LAYER } from '../render/ShadowLayer';
 import { FX } from '../render/materials';
-import { groundDetailTexture } from './groundDetail';
+import { islandDetailTexture } from './groundDetail';
 import { GROUND_FX } from './groundFx';
 import { reefField } from '../entities/Seabed';
 
@@ -153,7 +153,7 @@ export class Terrain {
     GROUND_FX.uGroundWear.value = this.wearTex;
     GROUND_FX.uGroundSize.value = WORLD.size;
 
-    this.uniforms.uDetail.value = groundDetailTexture();
+    this.uniforms.uDetail.value = islandDetailTexture();
     // The island type's ground (as in colorAt): black sand and ashy grass, or deep jungle green.
     if (world.islandType === 'volcanic') {
       this.uniforms.uSandCol.value.lerp(PALETTE.blackSand, 0.82);

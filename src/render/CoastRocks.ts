@@ -1,7 +1,7 @@
 import { replaceObstacles } from '../entities/WaterObstacles';
 import * as THREE from 'three';
 import { GeoBuilder, M } from './GeoBuilder';
-import { stylisedMaterial } from './materials';
+import { rockMaterial } from './materials';
 import { Particles } from './Particles';
 import { angularRockGeometry, rockColor, subdivideFacets } from './rocks';
 import { View } from './View';
@@ -160,7 +160,7 @@ export class CoastRocks {
     }
     replaceObstacles(w,this,this.rocks);
     if (b.vertexCount) {
-      const mesh = new THREE.Mesh(b.build(), stylisedMaterial());
+      const mesh = new THREE.Mesh(b.build(), rockMaterial());
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.name = 'coastRocks';

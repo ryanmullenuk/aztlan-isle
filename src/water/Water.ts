@@ -6,7 +6,7 @@ import { IslandReflection, reflectionModeFor, type ReflectionMode } from './Refl
 import { COLORS, WORLD } from '../config';
 import { World } from '../world/World';
 import { GeoBuilder, M, P, lumpy } from '../render/GeoBuilder';
-import { stylisedMaterial, treeMaterial } from '../render/materials';
+import { rockMaterial, treeMaterial } from '../render/materials';
 import { angularRockGeometry, rockColor } from '../render/rocks';
 import { bushGeometry, fernGeometry } from '../vegetation/models';
 import { hangingVine } from '../vegetation/detail';
@@ -1737,7 +1737,7 @@ export class Water {
         hangingVine(plants, top, rng.range(0.6, Math.min(2.2, L.top - f.poolY)), rng, vine, vineLeaf);
       }
     }
-    const rocks = new THREE.Mesh(b.build(), stylisedMaterial());
+    const rocks = new THREE.Mesh(b.build(), rockMaterial());
     rocks.castShadow = true;
     rocks.receiveShadow = true;
     rocks.name = 'waterfallRocks';

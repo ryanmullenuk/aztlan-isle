@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SEA_STACKS } from '../config';
 import { GeoBuilder, M } from '../render/GeoBuilder';
-import { stylisedMaterial } from '../render/materials';
+import { rockMaterial } from '../render/materials';
 import { Particles } from '../render/Particles';
 import { angularRockGeometry, rockColor, subdivideFacets } from '../render/rocks';
 import { View } from '../render/View';
@@ -292,7 +292,7 @@ export class SeaStacks {
       this.addSurf(s, rng);
     }
     if (b.vertexCount) {
-      const mesh = new THREE.Mesh(b.build(), stylisedMaterial());
+      const mesh = new THREE.Mesh(b.build(), rockMaterial());
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.name = 'seaStacks';

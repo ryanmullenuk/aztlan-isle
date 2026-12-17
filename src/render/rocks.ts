@@ -12,13 +12,13 @@ import { ColorFn } from './GeoBuilder';
 
 const c = (h: number) => new THREE.Color(h);
 export const ROCK_PAL = {
-  dark: c(0x857d76),
-  side: c(0x9a928b),
+  dark: c(0x70685e),
+  side: c(0x958b79),
   light: c(0xb3aba2),
   top: c(0xc6beb2),
   moss: c(0x5d7a36),
   mossLight: c(0x7b9443),
-  wet: c(0x4a4a4e),
+  wet: c(0x474944),
 };
 
 const hash = (x: number, y: number, z: number) => {
@@ -187,7 +187,7 @@ export function rockColor(moss = 0.5, wetY = -Infinity, seaMoss?: SeaMoss): Colo
     const v = hash(Math.floor(p.x * 3), Math.floor(p.y * 3), Math.floor(p.z * 3));
     let col = ROCK_PAL.dark.clone().lerp(ROCK_PAL.side, Math.min(1, up * 1.3)).lerp(ROCK_PAL.light, Math.max(0, up - 0.6) * 1.6);
     if (n.y > 0.8) col.lerp(ROCK_PAL.top, 0.5);
-    col.multiplyScalar(0.86 + face * 0.21 + v * 0.04);
+    col.multiplyScalar(0.83 + face * 0.25 + v * 0.085);
     // Lichen flecks on faces that see the sky.
     const lk = hash(Math.round(p.x * 2.6), Math.round(p.y * 2.6) + 11, Math.round(p.z * 2.6));
     if (n.y > -0.05 && p.y > wetY + 0.15) {
@@ -198,7 +198,7 @@ export function rockColor(moss = 0.5, wetY = -Infinity, seaMoss?: SeaMoss): Colo
     // A dark tide mark at the foot of the rock fades into dry facets above it.
     if (p.y < wetY + 0.18) {
       const damp = 1 - THREE.MathUtils.smoothstep(p.y, wetY - 0.04, wetY + 0.18);
-      col.lerp(ROCK_PAL.wet, 0.62 * damp);
+      col.lerp(ROCK_PAL.wet, 0.48 * damp);
     }
     // Patchy green weed in a ragged band round the waterline, thickest low down.
     if (seaMoss && p.y > seaMoss.y0 && p.y < seaMoss.y1) {
