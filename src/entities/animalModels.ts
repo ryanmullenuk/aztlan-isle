@@ -198,13 +198,13 @@ export function chickenFoldedWings(rooster: boolean): THREE.BufferGeometry {
   for (const side of [-1, 1]) {
     // Round the shoulder over the breast and tuck the primaries towards the tail.
     b.add(chickenSphere(1,1), rooster ? C(0x273638) : coat(.65),
-      M.t(side*.055,.113,-.007,-.07,side*.18,0,.015,.03,.059));
+      M.t(side*.053,.113,-.007,-.07,side*.13,0,.012,.029,.058));
     for (let k=0; k<6; k++) {
       const u = k/5;
-      const blade = feather(.087-.026*u,.020,.007,.001,-side*.008);
+      const blade = feather(.092-.024*u,.021,.008,.001,-side*.003);
       const colour = [0x9d5529,0x174044,0x265257,0x943c21,0xba5527,0xe58838][k];
       b.add(blade, rooster ? C(colour) : coat(.43+.115*k),
-        M.t(side*(.062+.009*Math.sin(Math.PI*u)),.093+.046*u,.037-.014*u,-1.49-.3*u,side*.04,0));
+        M.t(side*(.061+.009*Math.sin(Math.PI*u)),.093+.046*u,.036-.014*u,-1.49-.3*u,side*.075,0));
     }
   }
   return b.build();
@@ -274,13 +274,13 @@ export function chickenLegParts(): [THREE.BufferGeometry, THREE.BufferGeometry, 
   thigh.add(chickenSphere(0.0098, 0), coat(0.94), M.t(0, -L.thigh + 0.004, 0, 0, 0, 0, 1, 0.9, 1));
   // Shank: the hock joint, scaled shin and (for all birds) a little nub of a spur.
   const shank = new GeoBuilder();
-  shank.add(chickenSphere(0.0068, 1), C(Y), M.t(0, 0, 0));
+  shank.add(chickenSphere(0.0068, 0), C(Y), M.t(0, 0, 0));
   shank.add(P.cyl(0.0052, 0.0058, L.shank, 14), C(Y), M.t(0, -L.shank / 2, 0));
-  for (let k = 0; k < 4; k++) shank.add(P.cyl(0.0062, 0.0062, 0.002, 14), C(Yd), M.t(0, -0.008 - k * 0.009, 0.0008));
+  for (let k = 0; k < 4; k++) shank.add(P.cyl(0.0062, 0.0062, 0.002, 7), C(Yd), M.t(0, -0.008 - k * 0.009, 0.0008));
   shank.add(P.cone(0.0022, 0.006, 8), C(Yd), M.t(0, -L.shank * 0.72, -0.0055, -Math.PI / 2 - 0.3, 0, 0));
   // Foot: three jointed forward toes spread in a fan and a short hind toe, each ending in a claw.
   const foot = new GeoBuilder();
-  foot.add(chickenSphere(0.0062, 1), C(Y), M.t(0, -0.001, 0));
+  foot.add(chickenSphere(0.0062, 0), C(Y), M.t(0, -0.001, 0));
   const ground = -L.ankle + 0.0026;
   for (const a of [-0.55, 0, 0.55]) {
     const len = a === 0 ? 0.032 : 0.027, sa = Math.sin(a), ca = Math.cos(a);
@@ -288,8 +288,8 @@ export function chickenLegParts(): [THREE.BufferGeometry, THREE.BufferGeometry, 
       const u0 = j / 3, u1 = (j + 1) / 3, r = 0.0032 - j * 0.0004;
       const p0: V3 = [sa * len * u0, ground + 0.0012 * (1 - u0), ca * len * u0];
       const p1: V3 = [sa * len * u1, ground, ca * len * u1];
-      limb(foot, p0, p1, r, r * 0.9, C(Y), 10);
-      foot.add(chickenSphere(r * 1.12, 0), C(Yd), M.t(...p1));
+      limb(foot, p0, p1, r, r * 0.9, C(Y), 6);
+      foot.add(P.uvSphere(r * 1.12, 5, 4), C(Yd), M.t(...p1));
     }
     foot.add(P.cone(0.0024, 0.007, 8), C(CLAW), M.t(sa * (len + 0.003), ground - 0.0006, ca * (len + 0.003), Math.PI / 2 + 0.25, a, 0));
   }
