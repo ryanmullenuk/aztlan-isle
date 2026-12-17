@@ -886,6 +886,7 @@ export class Boats {
       return false;
     }
     b.crew = isl;
+    b.seats[isl.gender].setAppearance(isl);
     // Straight out from the berth first, then away to the grounds.
     b.path = [approach, ...path];
     b.idx = 0;

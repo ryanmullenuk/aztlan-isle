@@ -742,63 +742,80 @@ const SKIN_COMMON = `
     return boneMat(aSkinI.x) * aSkinW.x + boneMat(aSkinI.y) * aSkinW.y + boneMat(aSkinI.z) * aSkinW.z + boneMat(aSkinI.w) * aSkinW.w;
   }`;
 
-/** The people material with instanced GPU skinning (and the model's colour texture), and a matching shadow depth material. */
-export function peopleSkinnedMaterial(bones: THREE.DataTexture, map: THREE.Texture | null = null, skinUv = new THREE.Vector2(0.5, 0.5)): { mat: THREE.MeshStandardMaterial; depth: THREE.MeshDepthMaterial } {
+/** Shared by instanced walkers and the baked sitting pose. The texture's alpha
+ * holds inverse skin coverage, so a filtered edge gets only its share of tint. */
+function complexion(shader: THREE.WebGLProgramParametersWithUniforms, seated: boolean): void {
+  const varyings = `
+    varying vec3 vSkinTone;
+    varying vec3 vPersonLook;
+    varying float vGreyHair;`;
+  shader.uniforms.uBaseSkin = { value: new THREE.Color(0xc47a48) };
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>
+      ${varyings}
+      attribute float aHairB;
+      ${seated ? 'uniform vec3 uPassengerSkin; uniform vec3 uPassengerLook;' : 'attribute vec3 iLook;'}`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vSkinTone = ${seated ? 'uPassengerSkin' : 'instanceColor.rgb'};
+      vPersonLook = ${seated ? 'uPassengerLook' : 'iLook'};
+      vGreyHair = aHairB * vPersonLook.x;`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+      ${varyings}
+      uniform vec3 uBaseSkin;`)
+    .replace('#include <color_fragment>', `
+      #ifdef USE_MAP
+        float coverage = 1.0 - diffuseColor.a;
+        diffuseColor.a = 1.0;
+        diffuseColor.rgb += (vSkinTone - uBaseSkin) * coverage;
+        // Healers' white robes replace only cloth and its gold trim.
+        if (vPersonLook.y > 1.5 && coverage < 0.01) {
+          vec3 dc = diffuseColor.rgb;
+          float gr = dc.g / max(dc.r, 1e-3), br = dc.b / max(dc.r, 1e-3);
+          if ((dc.r > 0.12 && gr < 0.22) || (dc.r > 0.16 && gr > 0.42 && br < 0.16))
+            diffuseColor.rgb = vec3(0.86, 0.84, 0.8);
+        }
+      #endif
+      #include <color_fragment>
+      if (vGreyHair > 0.01) {
+        float hl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+        float hg = mod(vPersonLook.y, 2.0) * (0.74 + 0.26 * smoothstep(0.0, 0.05, hl));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(hg, hg * 0.985, hg * 0.955), vGreyHair);
+      }`);
+}
+
+export function passengerMaterial(skin: THREE.Color, look: THREE.Vector3): THREE.MeshStandardMaterial {
+  const mat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), 0.45);
+  const base = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, r) => {
+    base.call(mat, shader, r);
+    shader.uniforms.uPassengerSkin = { value: skin };
+    shader.uniforms.uPassengerLook = { value: look };
+    complexion(shader, true);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aMat;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nif (aMat == 1.0) vColor.rgb *= uPassengerSkin;');
+  };
+  mat.customProgramCacheKey = () => 'seated-islander';
+  return mat;
+}
+
+/** The people material with instanced GPU skinning and a matching shadow depth material. */
+export function peopleSkinnedMaterial(bones: THREE.DataTexture, map: THREE.Texture | null = null): { mat: THREE.MeshStandardMaterial; depth: THREE.MeshDepthMaterial } {
   const mat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.78, metalness: 0 }), 0.45);
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
     base.call(mat, shader, r);
     peopleColours(shader);
+    complexion(shader, false);
     shader.uniforms.uBones = { value: bones };
-    shader.uniforms.uSkinUv = { value: skinUv };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>${SKIN_COMMON}
-        attribute float aHairB;
-        attribute vec3 iLook;
-        varying float vHairK;
-        varying float vHairTone;
-        varying float vBeardK;
-        varying float vRobe;`)
+      .replace('#include <common>', `#include <common>${SKIN_COMMON}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
         mat4 skinM = skinMatrix();
         objectNormal = normalize(mat3(skinM) * objectNormal);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        // Boys: the beard is slimmed a little and painted as skin (below), so it reads as a chin.
-        float aBeard = step(1.5, aHairB), aHair = step(0.5, aHairB);
-        vBeardK = aBeard * iLook.z;
-        if (vBeardK > 0.5) transformed = mix(transformed, vec3(0.0, 1.6, 0.0), 0.12);
-        transformed = (skinM * vec4(transformed, 1.0)).xyz;
-        vHairK = aHair * iLook.x * (1.0 - vBeardK);
-        // A white robe (the Healing Centre's healer) is flagged by a hair tone above 1.5.
-        vRobe = step(1.5, iLook.y);
-        vHairTone = iLook.y - 2.0 * vRobe;`);
-    // Elders: the hair is redrawn grey (women) or white (men), keeping the texture's facet shading.
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-        uniform vec2 uSkinUv;
-        varying float vHairK;
-        varying float vHairTone;
-        varying float vBeardK;
-        varying float vRobe;`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        if (vHairK > 0.01) {
-          float hl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          float hg = vHairTone * (0.74 + 0.26 * smoothstep(0.0, 0.05, hl));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(hg, hg * 0.985, hg * 0.955), vHairK);
-        }
-        #ifdef USE_MAP
-          if (vBeardK > 0.5) diffuseColor.rgb = texture2D(map, uSkinUv).rgb;
-        #endif
-        // Dressed all in white: the red and gold cloth (sash, bands, trim) is repainted a warm
-        // white; skin (a much higher green-to-red ratio than red cloth, more blue than gold) and
-        // hair are left as they are.
-        if (vRobe > 0.5) {
-          vec3 dc = diffuseColor.rgb;
-          float gr = dc.g / max(dc.r, 1e-3), br = dc.b / max(dc.r, 1e-3);
-          bool red = dc.r > 0.12 && gr < 0.22;
-          bool gold = dc.r > 0.16 && gr > 0.42 && br < 0.16;
-          if (red || gold) diffuseColor.rgb = vec3(0.86, 0.84, 0.8);
-        }`);
+        transformed = (skinM * vec4(transformed, 1.0)).xyz;`);
   };
   mat.customProgramCacheKey = () => 'people-skinned';
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });

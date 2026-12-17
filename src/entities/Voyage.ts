@@ -420,6 +420,7 @@ export class Voyages {
     seats.length = 0;
     crew.forEach((person, i) => {
       const p = new CanoePassenger(person.gender, BOAT_SCALE * SHIP_SCALE);
+      p.setAppearance(person);
       p.position.set((i - (crew.length - 1) / 2) * 0.32, VOYAGE_SEAT.y, VOYAGE_SEAT.z);
       seats.push(p);
       ship.mesh.add(p);

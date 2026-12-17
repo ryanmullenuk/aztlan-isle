@@ -599,7 +599,7 @@ interface SkinSet {
   model: GlbModel;
   mesh: THREE.InstancedMesh;
   accent: THREE.InstancedBufferAttribute;
-  /** Per islander: elder hair (0 or 1), its tone, and whether to hide the beard (boys). */
+  /** Per islander: elder hair (0 or 1), its tone, and facial hair style. */
   look: THREE.InstancedBufferAttribute;
   tex: THREE.DataTexture;
   data: Float32Array;
@@ -728,7 +728,7 @@ export class IslanderRig {
     const data = new Float32Array(BONE_COUNT * 16 * rows);
     const tex = new THREE.DataTexture(data, BONE_COUNT * 4, rows, THREE.RGBAFormat, THREE.FloatType);
     tex.needsUpdate = true;
-    const { mat, depth } = peopleSkinnedMaterial(tex, model.map, model.skinUv);
+    const { mat, depth } = peopleSkinnedMaterial(tex, model.map);
     tradeCloths(mat);
     const geo = model.geometry;
     const accent = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
@@ -1283,7 +1283,7 @@ export class IslanderRig {
     // The elders' own models already have grey and white hair; only greyed when drawn on the founding pair.
     const elder = isElder(isl) && !set.model.ownElders;
     // (A hair tone above 1.5 also flags the healer's white robe for the shader.)
-    set.look.setXYZ(i, elder ? 1 : 0, (isl.gender === 'f' ? 0.46 : 0.7) + (isl.npc === 'healer' ? 2 : 0), isl.child && isl.gender === 'm' ? 1 : 0);
+    set.look.setXYZ(i, elder ? 1 : 0, (isl.gender === 'f' ? 0.46 : 0.7) + (isl.npc === 'healer' ? 2 : 0), 0);
     set.n = i + 1;
     // Headdress: warriors wear jaguar or eagle helms, priests the grand feather fan.
     const hd = isl.warrior ? isl.warrior : isl.npc === 'healer' ? 'hd_plume' : isl.role === 'priest' && !isl.child ? 'hd_fan' : null;

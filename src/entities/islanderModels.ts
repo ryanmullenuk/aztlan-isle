@@ -16,14 +16,11 @@ import { BI, BONES, BONE_COUNT, type BoneName, type ClipName, type GlbModel, typ
  * looking back, jog, crawl) are sampled once at load into the same 19 bone frames and played by
  * the rig for the moods and states they belong to.
  *
- * Colour comes from the model's texture. Skin is found by its colour there and tinted by each
- * islander's own tone (the middle tone draws it exactly as painted), and hair by its darkness, so
- * elders' hair can be greyed. A model without a texture is coloured by body part instead.
+ * Both textures store skin coverage in alpha. Hair is tagged separately for elders.
+ * A model without a texture is coloured by body part instead.
  */
 
 const FILES = { m: 'models/islander_male.glb', f: 'models/islander_female.glb' } as const;
-/** The skin tone the texture is painted in: islanders of this tone look exactly as painted. */
-const PAINTED_TONE = new THREE.Color(0xc47a48);
 
 /** Source bones (the file's Mixamo-style names) folded into each rig bone; the first drives it in clips. */
 const fingers = (s: 'Left' | 'Right') => ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'].flatMap((f) => [1, 2, 3, 4].map((k) => `${s}Hand${f}${k}`));
@@ -55,8 +52,7 @@ export const RIGS: Record<'m', { joint: Record<BoneName, V3> }> = {
 // ---------------- Colours ----------------
 
 const C = { cream: 0xf4c78f, red: 0xe2382b, teal: 0x1f7f6c, sole: 0x6b3a1d, eye: 0x1c1410, hair: 0x2b201b };
-/** Skin is white × this × the islander's skin tone: warmer and more orange, as in the character sheets. */
-const SKIN_TINT = new THREE.Color(1.2, 0.86, 0.5);
+
 
 type Paint = { color: number | 'skin'; hair?: boolean };
 
@@ -145,12 +141,27 @@ export function texelKind(r: number, g: number, b: number): 'skin' | 'hair' | 'o
   const max = Math.max(r, g, b), min = Math.min(r, g, b), lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   if (lum < 0.16 && max - min < 0.16) return 'hair';
   // Orange-brown: red well above green, green well above blue, and saturated (cream is pale, red cloth has little green).
-  if (r > 0.45 && g > r * 0.38 && g < r * 0.78 && b < g * 0.75 && (max - min) / max > 0.45) return 'skin';
+  if (r > 0.51 && g > r * 0.34 && g < r * 0.685 && b < g * 0.71) return 'skin';
   return 'other';
 }
 
-/** Read a texture's pixels (once, at load) to tell skin and hair apart. */
-function texels(map: THREE.Texture): ((u: number, v: number) => [number, number, number]) | null {
+/** The two JPEGs use different oranges for skin. Replace them with the same
+ * midtone, retaining a little painted shading. Inverse coverage in alpha lets
+ * the hardware filter skin and clothing together at seams and in mip levels. */
+export function prepareSkinPixels(data: Uint8Array, referenceRed: number): void {
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    if (texelKind(r / 255, g / 255, b / 255) !== 'skin') continue;
+    const shade = THREE.MathUtils.clamp(1 + (r - referenceRed) * 0.002, 0.83, 1);
+    const light = Math.sqrt(shade);
+    data[i] = Math.round(196 * light);
+    data[i + 1] = Math.round(122 * light);
+    data[i + 2] = Math.round(72 * light);
+    data[i + 3] = Math.round(255 * (1 - shade));
+  }
+}
+
+function complexionMap(map: THREE.Texture, referenceRed: number): THREE.DataTexture | null {
   const img = map.image as CanvasImageSource & { width: number; height: number };
   if (!img?.width) return null;
   const cv = document.createElement('canvas');
@@ -159,14 +170,17 @@ function texels(map: THREE.Texture): ((u: number, v: number) => [number, number,
   const ctx = cv.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
   ctx.drawImage(img, 0, 0);
-  const d = ctx.getImageData(0, 0, cv.width, cv.height).data, W = cv.width, H = cv.height;
-  return (u, v) => {
-    // glTF texture coordinates: (0, 0) at the image's top left (the texture isn't flipped).
-    const x = Math.min(W - 1, Math.max(0, Math.floor((u - Math.floor(u)) * W)));
-    const y = Math.min(H - 1, Math.max(0, Math.floor((v - Math.floor(v)) * H)));
-    const i = (y * W + x) * 4;
-    return [d[i] / 255, d[i + 1] / 255, d[i + 2] / 255];
-  };
+  const pixels = new Uint8Array(ctx.getImageData(0, 0, cv.width, cv.height).data.buffer);
+  prepareSkinPixels(pixels, referenceRed);
+  const texture = new THREE.DataTexture(pixels, cv.width, cv.height);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = map.wrapS;
+  texture.wrapT = map.wrapT;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipMapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 async function loadModel(file: string): Promise<GlbModel> {
@@ -198,7 +212,7 @@ async function loadModel(file: string): Promise<GlbModel> {
   const src = sk.geometry.index ? sk.geometry.toNonIndexed() : sk.geometry;
   const P = src.getAttribute('position'), N = src.getAttribute('normal'), UV = src.getAttribute('uv');
   const map = ((Array.isArray(sk.material) ? sk.material[0] : sk.material) as THREE.MeshStandardMaterial).map ?? null;
-  const read = map && UV ? texels(map) : null;
+  const painted = map && UV ? complexionMap(map, file === FILES.m ? 210 : 228) : null;
   const SI = src.getAttribute('skinIndex'), SW = src.getAttribute('skinWeight');
   const n = P.count;
   const si = new Float32Array(n * 4), sw = new Float32Array(n * 4), col = new Float32Array(n * 3), mat = new Float32Array(n), hairB = new Float32Array(n);
@@ -224,31 +238,22 @@ async function loadModel(file: string): Promise<GlbModel> {
       }
     }
     nn.normalize();
-    if (read && UV) {
-      // Textured: the texel at the triangle's corners and middle decides skin or hair.
-      const votes = { skin: 0, hair: 0, other: 0 };
-      let mu = 0, mv = 0;
-      for (let i = t; i < t + 3; i++) {
-        votes[texelKind(...read(UV.getX(i), UV.getY(i)))]++;
-        mu += UV.getX(i) / 3; mv += UV.getY(i) / 3;
-      }
-      votes[texelKind(...read(mu, mv))] += 2;
-      // Only clearly skin (or hair): a triangle straddling cloth and skin stays as painted.
-      const kind = votes.skin >= 4 ? 'skin' : votes.hair >= 4 ? 'hair' : 'other';
-      // Skin: white over the painted tone, so the islander's own tone takes its place.
-      if (kind === 'skin') c.setRGB(1 / PAINTED_TONE.r, 1 / PAINTED_TONE.g, 1 / PAINTED_TONE.b);
-      else c.setRGB(1, 1, 1);
-      for (let i = t; i < t + 3; i++) {
-        col.set([c.r, c.g, c.b], i * 3);
-        mat[i] = kind === 'skin' ? 1 : 0;
-        hairB[i] = kind === 'hair' ? 1 : 0;
+    if (painted && UV) {
+      col.fill(1, t * 3, (t + 3) * 3);
+      // Sample hair away from UV island edges. Keep eyes and brows dark on elders.
+      if (p.y > 1.18 && !(p.z > 0.18 && p.y < 1.54)) {
+        const { width, height, data } = painted.image;
+        const u = (UV.getX(t) + UV.getX(t + 1) + UV.getX(t + 2)) / 3;
+        const v = (UV.getY(t) + UV.getY(t + 1) + UV.getY(t + 2)) / 3;
+        const k = (Math.floor(v * height) * width + Math.floor(u * width)) * 4;
+        if (data && texelKind(data[k] / 255, data[k + 1] / 255, data[k + 2] / 255) === 'hair') hairB.fill(1, t, t + 3);
       }
       continue;
     }
     let top = 0, topW = -1;
     for (const [b, wt] of boneW) if (wt > topW) { topW = wt; top = b; }
     const paint = paintFor(p, nn, bones[top]?.name ?? 'Hips', joint, faceZ);
-    if (paint.color === 'skin') c.copy(SKIN_TINT); else c.setHex(paint.color);
+    if (paint.color === 'skin') c.setRGB(1, 1, 1); else c.setHex(paint.color);
     for (let i = t; i < t + 3; i++) {
       col.set([c.r, c.g, c.b], i * 3);
       mat[i] = paint.color === 'skin' ? 1 : 0;
@@ -320,8 +325,7 @@ async function loadModel(file: string): Promise<GlbModel> {
   const tip = joint.handL.clone().multiplyScalar(2).sub(joint.forearmL).lerp(joint.handL, 0.35);
   return {
     geometry,
-    map: map as unknown as THREE.Texture,
-    skinUv: new THREE.Vector2(0.5, 0.5),
+    map: painted,
     // Headdresses were fitted to a head about 0.39 m across sitting just above the head joint.
     hat: { y: 0.05, z: 0, s: 1.9 },
     joint,

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { bakePose, GlbPeople, type BoneName } from './glbPeople';
 import { ISLANDER_UNITS_PER_METRE } from './IslanderRig';
 import { loadIslanderModels } from './islanderModels';
-import { patchStylised, stylisedMaterial } from '../render/materials';
+import { isElder } from './CharacterVariants';
+import { passengerMaterial, stylisedMaterial } from '../render/materials';
 
 /** A seated copy of the same character models used by the islanders ashore (a baked pose). */
 export class CanoePassenger extends THREE.Group {
@@ -10,7 +11,15 @@ export class CanoePassenger extends THREE.Group {
   private figure?: THREE.Mesh;
   private disposed = false;
   private geometries: THREE.BufferGeometry[] = [];
-  private material = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 }), 0.45);
+  private skin = new THREE.Color(0xc47a48);
+  private look = new THREE.Vector3();
+  private material = passengerMaterial(this.skin, this.look);
+
+  setAppearance(person: { id: number; skin?: number; child?: boolean }): void {
+    this.skin.setHex(person.skin ?? 0xc47a48);
+    const elder = isElder({ id: person.id, child: !!person.child });
+    this.look.set(elder ? 1 : 0, this.gender === 'f' ? 0.46 : 0.7, 0);
+  }
 
   /** @param prop something held (a paddle), shown from the start; the body appears once the models load */
   constructor(readonly gender: 'm' | 'f', private hullScale: number, prop?: THREE.BufferGeometry) {

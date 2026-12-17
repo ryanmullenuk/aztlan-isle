@@ -29,9 +29,7 @@ export interface GlbModel {
   /** Inverse bind frames, one per bone. */
   bindInv: THREE.Matrix4[];
   /** Colour texture. */
-  map: THREE.Texture;
-  /** A texture coordinate on the bare face, to paint over a hidden beard. */
-  skinUv: THREE.Vector2;
+  map: THREE.Texture | null;
   /** How headdresses sit on this head (offset from the head joint, metres, and scale). */
   hat: { y: number; z: number; s: number };
   /** Limb lengths (joint to joint; hand = wrist to finger tips). */

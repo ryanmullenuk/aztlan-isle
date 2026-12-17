@@ -21,7 +21,7 @@ interface GhostUniforms { fade: { value: number }; time: { value: number } }
  * A spirit's look: pale sea-green light with the model's own face and clothing showing through,
  * a soft glow within, brighter at the edges, and the body thinning to wisps below the knees.
  */
-function ghostMaterial(map: THREE.Texture, u: GhostUniforms, hips: number): THREE.MeshStandardMaterial {
+function ghostMaterial(map: THREE.Texture | null, u: GhostUniforms, hips: number): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, roughness: 1, metalness: 0 });
   m.onBeforeCompile = (s) => {
     s.uniforms.uFade = u.fade;
