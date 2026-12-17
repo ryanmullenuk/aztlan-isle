@@ -103,8 +103,8 @@ function cells(x: number, y: number, z: number): [number, number, number] {
 const scaled = (size: number): ColorFn => (p, n) => {
   if (n.y < -0.3) return new THREE.Color(SKIN_PALE);
   const [d1, d2, id] = cells(p.x / size, p.y / size, p.z / size);
-  if (d2 - d1 < 0.16) return new THREE.Color(SKIN);
-  return new THREE.Color(SKIN_DARK).multiplyScalar(0.85 + id * 0.35);
+  const plate = new THREE.Color(SKIN_DARK).multiplyScalar(.8+id*.48);
+  return new THREE.Color(SKIN).lerp(plate, THREE.MathUtils.smoothstep(d2-d1,.04,.21));
 };
 
 /** Shell dimensions: dome radius, height and length factors. */
@@ -131,7 +131,10 @@ function shellGeo(): THREE.BufferGeometry {
   const rim = Array.from({length:52}, (_,i) => point(Math.sin(i*Math.PI/26), Math.cos(i*Math.PI/26)));
   const positions:number[] = [], shades:THREE.Color[] = [];
   function vertex(p:THREE.Vector2, colour:THREE.Color, lift=0) {
-    const y = Math.sqrt(Math.max(0,1-p.lengthSq()*.94));
+    // The clipper can insert extra vertices along the outer polygon.
+    // Keep the last few millimetres level where they meet the rim.
+    const r2 = p.lengthSq();
+    const y = Math.sqrt(Math.max(0,1-(r2 > .995 && r2 <= 1.001 ? 1 : r2)*.94));
     positions.push(p.x*R*shellWidth(p.y), .02+R*SY*y*(1+.07*Math.exp(-p.x*p.x/.03))+lift, p.y*R*SZ);
     shades.push(colour);
   }
@@ -156,7 +159,7 @@ function shellGeo(): THREE.BufferGeometry {
     const amber = new THREE.Color(2.25,2.05,1.1), horn = new THREE.Color(.42,.46,.57);
     polygon.forEach((a,i) => {
       const b = polygon[(i+1)%polygon.length];
-      const n = Math.max(1,Math.ceil(a.distanceTo(b)*12));
+      const n = Math.max(1,Math.ceil(a.distanceTo(b)*12 - 1e-8));
       for(let j=0;j<n;j++){
         const p = a.clone().lerp(b,j/n), q = a.clone().lerp(b,(j+1)/n);
         const ray = (pt:THREE.Vector2) => .35+.65*hash3(pt.x,pt.y,z);
@@ -178,7 +181,7 @@ function shellGeo(): THREE.BufferGeometry {
     const q = rim[(i+1)%rim.length];
     const outer = (pt:THREE.Vector2,k:number) => pt.clone().multiplyScalar(1.045 + (k%2)*.035);
     const op = outer(p,i), oq = outer(q,i+1);
-    const base = (pt:THREE.Vector2) => pt.clone().multiplyScalar(.73);
+    const base = (pt:THREE.Vector2) => pt.clone().multiplyScalar(.69);
     vertex(p,gold); vertex(op,i%2?lip:edge); vertex(oq,i%2?edge:lip);
     vertex(p,gold); vertex(oq,i%2?edge:lip); vertex(q,gold);
     vertex(op,edge); vertex(base(p),lip,-.063); vertex(base(q),lip,-.063);
@@ -202,7 +205,7 @@ function shellGeo(): THREE.BufferGeometry {
 /** Neck from its base (inside the shell) forward along +z; scaled skin with folds. */
 function neckGeo(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.add(new THREE.CylinderGeometry(0.026, 0.034, NECK_LEN, 24, 6, true), { color: scaled(0.013), facet: true }, M.t(0, 0, NECK_LEN / 2, Math.PI / 2, 0, 0));
+  b.add(new THREE.CylinderGeometry(0.026, 0.034, NECK_LEN, 24, 6, true), { color: scaled(.018) }, M.t(0, 0, NECK_LEN / 2, Math.PI / 2, 0, 0));
   for (let k = 0; k < 2; k++) b.add(P.torus(0.03 - k * 0.003, 0.003, 4, 10), { color: SKIN }, M.t(0, 0, 0.014 + k * 0.016));
   return facet(b.build());
 }
@@ -210,7 +213,7 @@ function neckGeo(): THREE.BufferGeometry {
 /** Head from the end of the neck: big blunt skull with plated scales, hooked beak, large dark eyes. */
 function headGeo(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.add(new THREE.SphereGeometry(0.04, 30, 20), { color: scaled(0.014), facet: true }, M.t(0, 0.006, 0.032, 0, 0, 0, 0.92, 0.82, 1.2));
+  b.add(new THREE.SphereGeometry(0.04, 30, 20), { color: scaled(.021) }, M.t(0, 0.006, 0.032, 0, 0, 0, 0.92, 0.82, 1.2));
   // Beak: the upper jaw hooked over the lower.
   b.add(P.cone(0.016, 0.026, 8), { color: 0x4a4230 }, M.t(0, -0.004, 0.078, Math.PI / 2 + 0.3, 0, 0, 1, 1, 0.8));
   b.add(P.rbox(0.022, 0.007, 0.022, 0.002, 1), { color: 0x5a5038 }, M.t(0, -0.017, 0.066));
@@ -226,8 +229,8 @@ function headGeo(): THREE.BufferGeometry {
 /** Short, thick upper arm of a flipper from the shoulder out along +x. */
 function armGeo(len: number, r: number): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.add(new THREE.SphereGeometry(r * 1.1, 16, 10), { color: scaled(0.013), facet: true });
-  b.add(new THREE.CylinderGeometry(r * 0.9, r, len, 18, 5), { color: scaled(0.013), facet: true }, M.t(len / 2, 0, 0, 0, 0, -Math.PI / 2, 1, 1, 0.6));
+  b.add(new THREE.SphereGeometry(r * 1.1, 16, 10), { color: scaled(.018) });
+  b.add(new THREE.CylinderGeometry(r * 0.9, r, len, 18, 5), { color: scaled(.018) }, M.t(len / 2, 0, 0, 0, 0, -Math.PI / 2, 1, 1, 0.6));
   return facet(b.build());
 }
 
@@ -248,7 +251,7 @@ function bladeGeo(len: number, w: number, sweep: number, claw: boolean): THREE.B
     const y = p.getY(i) * 0.016 * (0.4 + 0.6 * v) * (1 - 0.6 * u);
     p.setXYZ(i, u * len, y, lead - (1 - v) * chord);
   }
-  b.add(g, { color: scaled(0.017), facet: true });
+  b.add(g, { color: scaled(.022) });
   if (claw) b.add(P.cone(0.004, 0.012, 6), C(0x2a2820), M.t(len * 0.3, 0.004, w * 0.3 + 0.002, 0, 0, -Math.PI / 2));
   return facet(b.build());
 }
