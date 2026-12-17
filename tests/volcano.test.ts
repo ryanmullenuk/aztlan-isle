@@ -219,3 +219,23 @@ test('thrown lava follows gravity, returns to terrain and stops on Calm', async 
   v.update(32);
   assert.equal(hits, 0);
 });
+
+test('Calm stops a partial flow in place, including when cooling resumes from a save', () => {
+  const w = new World(); generateIsland(w, WORLD.islandSeed); growIslets(w);
+  const v = new Volcano(w); toLava(v);
+  v.update(458);
+  const fronts = (volcano: Volcano) => volcano.group.getObjectByName('Active lava')!.children
+    .filter(m => m.type === 'Mesh' && (m as import('three').Mesh).geometry.getAttribute('aLava').getX(0) >= 0)
+    .map(m => (m as import('three').Mesh).geometry.drawRange.count);
+  const before = fronts(v);
+  assert.ok(before[0] > 0 && before[1] === 0 && before[2] === 0);
+  assert.ok(v.shaking <= .28);
+  v.state.calm(() => true);
+  v.update(3);
+  assert.equal(v.shaking, 0);
+  assert.deepEqual(fronts(v), before);
+  const restored = new Volcano(w, v.save());
+  assert.deepEqual(fronts(restored), before);
+  const fountain = restored.group.getObjectByName('Lava fountain') as import('three').InstancedMesh;
+  assert.equal(fountain.count, 0);
+});

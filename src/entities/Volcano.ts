@@ -15,7 +15,7 @@ function lcg(seed: number): () => number {
 }
 
 export type VolcanoPhase = 'dormant' | 'smoking' | 'erupting' | 'cooling';
-export interface VolcanoSave { x: number; z: number; phase: VolcanoPhase; remaining: number; cycle: number; coolingHot?: boolean; warningVersion?: number; forced?: boolean }
+export interface VolcanoSave { x: number; z: number; phase: VolcanoPhase; remaining: number; cycle: number; coolingHot?: boolean; cooledAt?: number; warningVersion?: number; forced?: boolean }
 export const VOLCANO_SMOKE_SECONDS = 300;
 export const VOLCANO_COST = 50;
 export const VOLCANO_HAPPINESS = 0.15;
@@ -38,6 +38,8 @@ export class VolcanoCycle {
   remaining = VOLCANO.firstStir;
   cycle = 0;
   coolingHot = false;
+  /** Seconds of flow reached before Calm. Older saves show fully developed channels. */
+  cooledAt = VOLCANO.eruptSecs;
   /** Woken by the god (Wake the Volcano): this stirring ends in lava, soon, whatever the cycle says. */
   forced = false;
   /** Whether lava may come at all just now (none early in a game); set by the game. */
@@ -50,6 +52,8 @@ export class VolcanoCycle {
       if (saved.phase === 'smoking' && saved.warningVersion !== 2)
         this.remaining = Math.max(0, VOLCANO_SMOKE_SECONDS - (35 - Math.min(35, saved.remaining)));
       this.coolingHot = saved.coolingHot === true;
+      if (saved.cooledAt !== undefined && Number.isFinite(saved.cooledAt))
+        this.cooledAt = THREE.MathUtils.clamp(saved.cooledAt, 0, VOLCANO.eruptSecs);
       this.cycle = Number.isSafeInteger(saved.cycle) && saved.cycle >= 0 ? saved.cycle : 0;
       this.forced = saved.forced === true && (this.phase === 'smoking' || this.phase === 'erupting');
     }
@@ -88,6 +92,7 @@ export class VolcanoCycle {
       else if (this.phase === 'smoking') {
         if (this.erupts && (this.forced || this.allowErupt())) {
           this.phase = 'erupting'; this.remaining += VOLCANO.eruptSecs;
+          this.cooledAt = VOLCANO.eruptSecs;
           this.onErupt();
           this.landings(VOLCANO.eruptSecs, this.remaining);
         }
@@ -118,6 +123,7 @@ export class VolcanoCycle {
     if (!this.active || !pay(VOLCANO_COST)) return false;
     this.forced = false;
     this.coolingHot = this.phase === 'erupting';
+    if (this.coolingHot) this.cooledAt = VOLCANO.eruptSecs - this.remaining;
     this.phase = 'cooling'; this.remaining = 25;
     return true;
   }
@@ -773,7 +779,8 @@ export class Volcano {
     this.animate(0);
   }
   save(): VolcanoSave | undefined {
-    return this.group.visible ? { x: this.x, z: this.z, phase: this.state.phase, remaining: this.state.remaining, cycle: this.state.cycle, coolingHot: this.state.coolingHot, warningVersion: 2, ...(this.state.forced ? { forced: true } : {}) } : undefined;
+    return this.group.visible ? { x: this.x, z: this.z, phase: this.state.phase, remaining: this.state.remaining, cycle: this.state.cycle, coolingHot: this.state.coolingHot, warningVersion: 2,
+      ...(this.state.phase === 'cooling' && this.state.coolingHot ? { cooledAt: this.state.cooledAt } : {}), ...(this.state.forced ? { forced: true } : {}) } : undefined;
   }
   /** The ground was shaking last update (to announce it once). */
   private rumbled = false;
@@ -847,14 +854,16 @@ export class Volcano {
     const cooling = phase === 'cooling' ? Math.min(1, this.state.remaining / 25) : 0;
     const strength = phase === 'erupting' ? 1 : this.state.coolingHot ? cooling : 0;
     // Seconds into the eruption (the lake wells up, then the flows advance downhill).
-    const since = phase === 'erupting' ? VOLCANO.eruptSecs - this.state.remaining : VOLCANO.eruptSecs;
+    const since = phase === 'erupting' ? VOLCANO.eruptSecs - this.state.remaining : this.state.cooledAt;
     this.spurt = phase === 'erupting' ? ventPulse(since) : 0;
     this.lava.visible = strength > 0;
     this.craterLight.intensity = strength * (14 + Math.sin(t * 2.7) * 3 + Math.sin(t * 7.3) * 1.5);
-    this.lavaTime.value = t;
+    // Slow the drifting crust to rest along with the cooling front.
+    const settling = phase === 'cooling' ? 1 - cooling : 0;
+    this.lavaTime.value = t - .5 * VOLCANO.coolSecs * settling * settling;
     this.lavaHeat.value = strength;
     this.lavaPulse.value = this.spurt;
-    const lake = LAKE_LOW + (LAKE_FULL - LAKE_LOW) * (phase === 'erupting' ? Math.min(1, since / 6) : cooling);
+    const lake = LAKE_LOW + (LAKE_FULL - LAKE_LOW) * Math.min(1, since / 6) * strength;
     this.pool.position.y = lake + Math.sin(t * 1.7) * 0.04 * strength;
     const widen = 1 + (lake - LAKE_LOW) * 0.16;
     this.pool.scale.set(1.1 * widen, 1, 0.88 * widen);
@@ -874,6 +883,9 @@ export class Volcano {
         }
       }
     });
+    // Stop advancing immediately on Calm, even when the lava has barely
+    // reached the rim. Sparks, tumbling lobes and ribbons share one front.
+    const fronts = [0, 1, 2].map(i => THREE.MathUtils.clamp((since - 4 - i * 5) / 24, 0, 1));
     // A steady drift of sparks off the lake, and a few off the flows.
     if (dt > 0 && strength > 0) {
       this.emberClock += dt * (phase === 'erupting' ? 70 : 25) * strength;
@@ -882,14 +894,13 @@ export class Volcano {
         const r = Math.sqrt(Math.random()) * 2.2, a = Math.random() * Math.PI * 2;
         if (Math.random() < 0.8) this.embers.spawn(0.38 + Math.cos(a) * r, lake + 0.15, Math.sin(a) * r * 0.85, (Math.random() - 0.5) * 0.8 + 0.4, 1.5 + Math.random() * 3.2, (Math.random() - 0.5) * 0.8, 1.2 + Math.random() * 1.6, 0.1 + Math.random() * 0.12, -0.02);
         else {
-          const k = Math.floor(Math.random() * 3), f = Math.random() * (k === 1 ? 0.6 : 1) * (phase === 'erupting' ? Math.min(1, Math.max(0, (since - 4 - k * 5) / 24)) : 1);
+          const k = Math.floor(Math.random() * 3), f = Math.random() * (k === 1 ? 0.6 : 1) * fronts[k];
           const p = volcanoSurface(f, volcanoChannel(f, k));
           this.embers.spawn(p.x, p.y + 0.25, p.z, (Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 1.2, (Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 0.8, 0.08 + Math.random() * 0.08);
         }
       }
     }
     this.embers.update(dt, 2.2);
-    const fronts = [0, 1, 2].map(i => phase === 'erupting' ? Math.max(0, Math.min(1, (since - 4 - i * 5) / 24)) : 1);
     this.streams.forEach((m, i) => {
       // Fill each flow downhill as the overflow begins.
       m.geometry.setDrawRange(0, Math.floor(fronts[i] * 64) * (LAVA_ACROSS - 1) * 6);
@@ -913,7 +924,7 @@ export class Volcano {
       for (let i = 0; i < BLOBS; i++) {
         const branch = i % 3, reach = branch === 1 ? 0.60 : 1;
         // Viscous: lobes slow as they cool on the way down.
-        const run = (t * (0.018 + (i % 5) * 0.0016) + i * 0.381966) % 1;
+        const run = (this.lavaTime.value * (0.018 + (i % 5) * 0.0016) + i * 0.381966) % 1;
         const f = (1 - (1 - run) ** 1.35) * reach;
         const size = f < fronts[branch] * reach ? (0.13 + (i % 4) * 0.03 + 0.08 * f) * Math.min(1, f * 12) * strength : 0;
         place(i, f, branch, size, 0.55, 0.2);
@@ -927,7 +938,7 @@ export class Volcano {
       // Lava brimming over the breached lip, rolling down into the flows.
       for (let k = 0; k < SPILL; k++) {
         const f = 0.004 + k * 0.016, swell = 1 + Math.sin(t * 2.1 - k * 0.9) * 0.08;
-        const brim = phase === 'erupting' ? Math.min(1, Math.max(0, (since - 3) / 3)) : strength;
+        const brim = THREE.MathUtils.clamp((since - 3) / 3, 0, 1) * strength;
         place(BLOBS + 3 + k, f, 0, (0.5 - k * 0.05) * swell * brim, 0.55, 0.25);
       }
       this.flowBlobs.instanceMatrix.needsUpdate = true;
