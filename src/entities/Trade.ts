@@ -61,11 +61,13 @@ const VISITOR_LOOK: BoatLook = { hull: 0x1f4f63, keel: 0x163746, inner: 0x3a2a1c
 /** The visitors' deck: clay jars and bright bales, and a forked gold-and-teal pennant. */
 function visitorCargoGeometry(canoe = false): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  for (const [x, z] of [[-0.09, -0.2], [0.09, -0.28], [0, -0.45]]) {
-    b.add(P.uvSphere(0.1, 8, 6), { color: 0xb5653a }, M.t(x, 0.3, z, 0, 0, 0, 1, 1.3, 1));
-    b.add(P.cyl(0.04, 0.05, 0.08, 6), { color: 0x9a5230 }, M.t(x, 0.45, z));
+  // Jars stand on a strapped cargo board above the stern bench.
+  b.add(P.box(0.45, 0.028, 0.46), { color: 0x976138 }, M.t(0, 0.229, -0.33));
+  for (const [x, z] of [[-0.105, -0.22], [0.105, -0.23], [0, -0.424]]) {
+    b.add(P.uvSphere(0.1, 8, 6), { color: 0xb5653a }, M.t(x, 0.357, z, 0, 0, 0, 1, 1.3, 1));
+    b.add(P.cyl(0.04, 0.05, 0.08, 6), { color: 0x9a5230 }, M.t(x, 0.51, z));
   }
-  b.add(P.rbox(0.22, 0.16, 0.22, 0.03), { color: 0x138a8a }, M.t(0, 0.26, -0.66, 0, 0.3, 0));
+  b.add(P.rbox(0.22, 0.16, 0.22, 0.03), { color: 0x138a8a }, M.t(0, 0.307, -0.86, 0, 0.1, 0));
   if (!canoe) {
   // Two pennant tails, gold over teal.
   b.add(P.box(0.02, 0.06, 0.38), { color: 0xe0b43c, sway: 0.6 }, M.t(0, 1.29, 0.16));
@@ -89,9 +91,9 @@ export class TradeFleet {
   /** The dock's own trade boats: the trade ship (its cargo and pennant are part of it). */
   private hull = tradeShipGeometry();
   private cargoGeo = new THREE.BufferGeometry();
-  private visitorHull = boatGeometry(true, VISITOR_LOOK);
+  private visitorHull = boatGeometry(true, VISITOR_LOOK, true);
   private visitorCargo = visitorCargoGeometry();
-  private canoeHull = boatGeometry(false, VISITOR_LOOK);
+  private canoeHull = boatGeometry(false, VISITOR_LOOK, true);
   private canoeCargo = visitorCargoGeometry(true);
   population: () => number = () => 0;
   private mat = patchStylised(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }));

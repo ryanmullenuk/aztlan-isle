@@ -98,6 +98,7 @@ export const HOME_LOOK: BoatLook = { hull: 0xb8452f, keel: 0x8b5a34, inner: 0x5e
 const CANOE_SEAT = { y: 0.215, z: -0.32 };
 const BOW_SEAT = { y: 0.215, z: 0.34 };
 const SAIL_SEAT = { y: 0.263, z: -0.18 };
+export const VOYAGE_SEAT = { y: 0.218, z: -0.16 };
 
 function bench(b: GeoBuilder, seat: { y: number; z: number }, width: number, floor: number): void {
   const { y, z } = seat;
@@ -185,7 +186,7 @@ function gunwaleRail(side: number): THREE.BufferGeometry {
  * a painted top strake, rough log gunwales, two seat planks for the crew, a slatted floor, and
  * upswept prow and stern posts bound with cord. Optionally a mast and striped sail.
  */
-export function boatGeometry(sail: boolean, look: BoatLook = HOME_LOOK): THREE.BufferGeometry {
+export function boatGeometry(sail: boolean, look: BoatLook = HOME_LOOK, cargo = false): THREE.BufferGeometry {
   const b = new GeoBuilder();
   const wood = [0x7a5233, 0x8a5e3a, 0x6c4729, 0x946a42, 0x75502f];
   const shade = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k);
@@ -210,7 +211,7 @@ export function boatGeometry(sail: boolean, look: BoatLook = HOME_LOOK): THREE.B
     },
   });
   // Rough log gunwales over the joint between the skins.
-  for (const side of [-1, 1]) b.add(gunwaleRail(side), { color: (p) => shade(0x5a3a20, 0.9 + rough(Math.round(p.z * 12), side) * 0.25) });
+  for (const side of [-1, 1]) b.add(gunwaleRail(side), { color: (p) => shade(look.hull, 1.1 + rough(Math.round(p.z * 12), side) * 0.25) });
   // Slatted floor and two seat planks (the crew sit on these).
   for (let k = -2; k <= 2; k++) {
     b.add(P.box(0.07, 0.014, 1.5), { color: shade(look.deck, 0.88 + rough(k, 3) * 0.24) }, M.t(k * 0.075, 0.052, -0.02));
@@ -224,19 +225,38 @@ export function boatGeometry(sail: boolean, look: BoatLook = HOME_LOOK): THREE.B
     for (const dy of [-0.05, 0.0]) b.add(new THREE.TorusGeometry(0.034, 0.009, 3, 8).rotateX(Math.PI / 2), { color: 0xd8c79a }, M.t(0, y + dy, z - end * 0.012));
   }
   b.add(P.sphere(0.04, 1), { color: look.rim }, M.t(0, canoeTop(1) + 0.12, CANOE.len * 1.0));
-  // Net pile at the stern.
-  b.add(P.sphere(0.12, 1), { color: 0xd9c9a0 }, M.t(0, 0.13, -0.66, 0, 0, 0, 1.2, 0.5, 1));
+  // Lashings straddle the plank ends. Small woven end decks follow the taper.
+  for (const seat of [CANOE_SEAT, BOW_SEAT]) for (const side of [-1, 1]) {
+    for (const dz of [-0.023, 0.023]) {
+      const z = seat.z + dz;
+      b.add(P.box(0.065, 0.053, 0.02), { color: 0xd6ae6e }, M.t(side * canoeW(z / CANOE.len), canoeTop(z / CANOE.len) + 0.01, z));
+    }
+  }
+  for (const end of [-1, 1]) for (let i = 0; i < 5; i++) {
+    const z = end * (0.78 + i * 0.065);
+    b.add(P.box(canoeW(z / CANOE.len) * 1.74, 0.026, 0.062),
+      { color: i % 2 ? look.deck : 0x9f693b }, M.t(0, 0.209 + i * 0.007, z, -end * 0.11));
+  }
+  if (!cargo) {
+    // Coiled reed line tucked under the stern post.
+    for (let i = 0; i < 3; i++) b.add(new THREE.TorusGeometry(0.056 + i * 0.024, 0.014, 4, 12).rotateX(Math.PI / 2),
+      { color: i % 2 ? 0xc79755 : 0xe0b979 }, M.t(0, 0.247, -0.894, 0.11));
+  }
   if (sail) {
-    b.add(P.cyl(0.015, 0.02, 1.1, 5), { color: 0x6e4428 }, M.t(0, 0.7, 0.35));
-    const s = new THREE.Shape();
-    s.moveTo(0, 0);
-    s.lineTo(0, 0.95);
-    s.lineTo(0.6, 0.05);
-    s.lineTo(0, 0);
-    const sg = new THREE.ShapeGeometry(s);
-    sg.rotateY(-Math.PI / 2);
-    const sailCol = (p: THREE.Vector3) => new THREE.Color(look.band !== undefined && p.y < 0.42 ? look.band : (p.y * 6) % 1 < 0.2 ? look.stripe : look.sail);
-    b.add(sg, { color: sailCol, sway: 0.15 }, M.t(0, 0.22, 0.38));
+    b.add(P.cyl(0.015, 0.024, 1.22, 6), { color: 0x6e4428 }, M.t(0, 0.706, 0.35));
+    // A panelled lateen sail with a convex belly, teal foot and ochre seams.
+    const panels = 7;
+    for (let i = 0; i < panels; i++) {
+      const strip = new THREE.PlaneGeometry(1, 1, 5, 1);
+      const pos = strip.getAttribute('position');
+      for (let k = 0; k < pos.count; k++) {
+        const u = pos.getX(k) + 0.5, v = (i + pos.getY(k) + 0.5) / panels;
+        pos.setXYZ(k, 0.13 * Math.sin(Math.PI * u) * (1 - v),
+          0.325 + 0.86 * v + 0.06 * u * (1 - v), 0.37 + 0.65 * u * (1 - v));
+      }
+      strip.computeVertexNormals();
+      b.add(doubleSide(strip), { color: !i ? look.band ?? look.hull : i === 1 || i === 5 ? look.stripe : look.sail, sway: 0.12 });
+    }
   }
   return b.build();
 }
@@ -323,19 +343,13 @@ function plankSkin(h: HullShape, inner: boolean): THREE.BufferGeometry {
  * faces: the red sun of the trade ships or the blue fish of the fishing boats, and a stepped fret
  * along its foot.
  */
-function squareSail(b: GeoBuilder, y0: number, z: number, w: number, h: number, emblem: 'sun' | 'fish', ink: number): void {
-  const sail = new THREE.PlaneGeometry(w, h, 6, 4);
-  const p = sail.getAttribute('position');
-  // A gentle belly where the wind fills it.
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i) / (w / 2), v = p.getY(i) / (h / 2);
-    p.setZ(i, 0.07 * (1 - u * u) * (1 - 0.6 * v * v));
-  }
-  sail.computeVertexNormals();
-  b.add(doubleSide(sail), { color: 0xf1e6cc, sway: (q) => 0.05 + Math.max(0, y0 + h - q.y) * 0.08 }, M.t(0, y0 + h / 2, z));
+function squareSail(hull: GeoBuilder, y0: number, z: number, w: number, h: number, emblem: 'sun' | 'fish', ink: number): void {
+  const b = new GeoBuilder();
+  const sail = new THREE.PlaneGeometry(w, h, 8, 6);
+  b.add(doubleSide(sail), { color: 0xf1e6cc }, M.t(0, y0 + h / 2, z));
   const inkCol = new THREE.Color(ink);
   for (const side of [1, -1]) {
-    const face = (x: number, y: number) => M.t(x, y0 + h / 2 + y, z + side * 0.076, 0, side > 0 ? 0 : Math.PI, 0);
+    const face = (x: number, y: number) => M.t(x, y0 + h / 2 + y, z + side * 0.01, 0, side > 0 ? 0 : Math.PI, 0);
     if (emblem === 'sun') {
       b.add(P.cyl(h * 0.16, h * 0.16, 0.004, 14), { color: inkCol }, face(0, h * 0.08).multiply(M.t(0, 0, 0, Math.PI / 2, 0, 0)));
       b.add(P.cyl(h * 0.08, h * 0.08, 0.006, 12), { color: 0xf1e6cc }, face(0, h * 0.08).multiply(M.t(0, 0, 0.002, Math.PI / 2, 0, 0)));
@@ -350,12 +364,22 @@ function squareSail(b: GeoBuilder, y0: number, z: number, w: number, h: number, 
     }
     // A fret band along the foot.
     const band = face(0, -h / 2 + h * 0.1);
-    b.add(P.box(w * 0.92, h * 0.11, 0.004), { color: inkCol }, band);
+    b.add(new THREE.BoxGeometry(w * 0.92, h * 0.11, 0.004, 8), { color: inkCol }, band);
     for (let k = 0; k < 6; k++) b.add(P.box(w * 0.05, h * 0.05, 0.006), { color: 0xf1e6cc }, band.clone().multiply(M.t(-w * 0.38 + k * w * 0.152, 0, 0.001)));
   }
+  // Bend the emblems with the canvas so they stay on it viewed edge-on.
+  const cloth = b.build(), pos = cloth.getAttribute('position'), veg = cloth.getAttribute('aVeg');
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) * 2 / w, v = (pos.getY(i) - y0) / h;
+    const billow = Math.sin(Math.PI * v) * (1 - u * u);
+    pos.setZ(i, pos.getZ(i) + 0.09 * billow);
+    veg.setX(i, 0.08 * billow);
+  }
+  cloth.computeVertexNormals();
+  hull.addBuilt(cloth, undefined, false);
   // Yard and boom.
-  b.add(P.cyl(0.016, 0.016, w + 0.12, 5), { color: 0x6e4428 }, M.t(0, y0 + h + 0.02, z, 0, 0, Math.PI / 2));
-  b.add(P.cyl(0.012, 0.012, w + 0.04, 5), { color: 0x6e4428 }, M.t(0, y0 - 0.01, z, 0, 0, Math.PI / 2));
+  hull.add(P.cyl(0.016, 0.016, w + 0.12, 5), { color: 0x6e4428 }, M.t(0, y0 + h + 0.02, z, 0, 0, Math.PI / 2));
+  hull.add(P.cyl(0.012, 0.012, w + 0.04, 5), { color: 0x6e4428 }, M.t(0, y0 - 0.01, z, 0, 0, Math.PI / 2));
 }
 
 /** A hanging glass-and-reed lantern. */
@@ -371,9 +395,9 @@ function lantern(b: GeoBuilder, x: number, y: number, z: number, col: number): v
  * a fret along its foot; a red and cream striped awning over the after deck; crates, baskets of
  * fruit and painted jars stowed amidships; lanterns hung over the sides; a red pennant at the mast.
  */
-export function tradeShipGeometry(): THREE.BufferGeometry {
+export function tradeShipGeometry(voyage = false): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  const H: HullShape = { len: 1.16, beam: 0.4, depth: 0.24, top: 0.24, fullness: 3.2 };
+  const H: HullShape = { len: 1.16, beam: 0.375, depth: 0.299, top: 0.26, fullness: 3.2 };
   const red = 0xb2412f, gold = 0xd7a53e, cream = 0xf0dfc0;
   b.add(plankSkin(H, false), {
     color: (p) => {
@@ -387,6 +411,7 @@ export function tradeShipGeometry(): THREE.BufferGeometry {
   b.add(plankSkin(H, true), { color: 0x5e3a22 });
   // Deck planks and gold end blocks with red fret faces.
   deckPlanks(b, H, 3, 0.13, [0x8a5e3a, 0x7a5233]);
+  if (voyage) bench(b, VOYAGE_SEAT, 0.65, 0.14);
   // Cream stepped frets painted along the red band.
   hullMotifs(b, H, 0.08, 0.36, 0.13, (m) => {
     b.add(P.box(0.006, 0.04, 0.05), { color: cream }, m.clone().multiply(M.t(0, -0.008, 0)));
@@ -401,11 +426,11 @@ export function tradeShipGeometry(): THREE.BufferGeometry {
   // Mast, stays and the sun sail.
   b.add(P.cyl(0.02, 0.026, 1.3, 6), { color: 0x6e4428 }, M.t(0, 0.78, 0.12));
   for (const [z1, len] of [[1.05, 1.35], [-1.05, 1.5]] as const) {
-    const dz = z1 - 0.12, dy = 0.24 - 1.38, a = Math.atan2(dz, -dy);
+    const dz = z1 - 0.12, dy = 0.24 - 1.38, a = Math.atan2(-dz, -dy);
     b.add(P.cyl(0.004, 0.004, Math.hypot(dz, dy), 3), { color: 0xc9a86a }, M.t(0, 1.38 + dy / 2, 0.12 + dz / 2, a, 0, 0));
     void len;
   }
-  squareSail(b, 0.48, 0.18, 0.86, 0.72, 'sun', red);
+  squareSail(b, 0.49, 0.18, 0.94, 0.82, 'sun', red);
   b.add(P.box(0.02, 0.06, 0.32), { color: red, sway: 0.6 }, M.t(0, 1.4, -0.02));
   b.add(P.box(0.02, 0.05, 0.22), { color: cream, sway: 0.6 }, M.t(0, 1.34, -0.03));
   // Striped awning over the after deck, on four posts.
@@ -438,7 +463,7 @@ export function tradeShipGeometry(): THREE.BufferGeometry {
  */
 export function fishingBoatGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  const H: HullShape = { len: 1.16, beam: 0.36, depth: 0.22, top: 0.22, fullness: 2.6 };
+  const H: HullShape = { len: 1.16, beam: 0.37, depth: 0.29, top: 0.255, fullness: 2.6 };
   const teal = 0x237a74, blue = 0x2f5f9a, cream = 0xf0dfc0;
   b.add(plankSkin(H, false), {
     color: (p) => {
@@ -457,8 +482,12 @@ export function fishingBoatGeometry(): THREE.BufferGeometry {
   for (const end of [1, -1]) b.add(P.box(0.16, 0.08, 0.08), { color: teal }, M.t(0, H.top + 0.06, end * H.len * 0.97));
   // Mast forward of the fisher, and the fish sail.
   b.add(P.cyl(0.017, 0.022, 1.12, 6), { color: 0x6e4428 }, M.t(0, 0.68, 0.42));
-  squareSail(b, 0.46, 0.47, 0.62, 0.56, 'fish', blue);
+  squareSail(b, 0.47, 0.47, 0.74, 0.66, 'fish', blue);
   b.add(P.box(0.02, 0.05, 0.26), { color: blue, sway: 0.6 }, M.t(0, 1.21, 0.3));
+  // Bound shrouds either side of the mast.
+  for (const side of [-1, 1]) {
+    b.add(P.cyl(0.006, 0.006, 0.968, 4), { color: 0xd8bc85 }, M.t(side * 0.158, 0.722, 0.42, 0, 0, side * 0.333));
+  }
   // The catch, traps, a barrel and the net over the side.
   b.add(P.box(0.24, 0.08, 0.2), { color: 0xa87a4a }, M.t(0, 0.17, 0.78));
   for (let k = 0; k < 4; k++) b.add(P.uvSphere(0.03, 6, 4), { color: k % 2 ? 0x7f97a8 : 0x6a8496 }, M.t(-0.08 + k * 0.055, 0.22, 0.78, 0, 0.3, 0, 2.2, 0.6, 1));
