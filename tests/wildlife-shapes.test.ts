@@ -1,3 +1,6 @@
+import { View } from "../src/render/View";
+import { FX } from "../src/render/materials";
+import type { WildlifeDetail } from "../src/entities/WildlifeDetail";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -52,4 +55,33 @@ test('turtles share a bounded faceted shell with untinted seams and contrasting 
   assert.ok(shell.some((p,i)=>p.y>.07 && tag.getX(i)===0));
   assert.ok(shell.some((p,i)=>p.y>.07 && tag.getX(i)===2 && colours.getX(i)>1.5));
   assert.ok(colours.array.every(value=>value>=0));
+});
+
+test('distant animals draw fewer triangles without changing joints or swapping at every small camera movement', () => {
+  const w = new World(); w.layer.fill(-3); w.computeSmooth();
+  const turtles = new SeaTurtles(w, SEA_SURFACE);
+  const parts = turtles.meshes.group.children.filter((m): m is THREE.InstancedMesh =>
+    m instanceof THREE.InstancedMesh && m.geometry.hasAttribute('iAccent'));
+  const detail = (turtles as unknown as {detail:WildlifeDetail}).detail;
+  const triangles = () => parts.reduce((sum,m) => sum+m.geometry.drawRange.count/3,0);
+  const ready = View.ready, surface = FX.uSurfaceDetail.value;
+  try {
+    View.ready = true;
+    FX.uSurfaceDetail.value = 0;
+    const full = triangles();
+    assert.ok(full>0 && Number.isFinite(full));
+    detail.update(24**2);
+    const far = triangles();
+    assert.ok(far>0 && far < full*.5);
+    detail.update(20**2);
+    assert.equal(triangles(), far);
+    detail.update(16**2);
+    assert.equal(triangles(),full);
+    FX.uSurfaceDetail.value = 1;
+    detail.update(24**2);
+    assert.equal(triangles(),full);
+  } finally {
+    View.ready = ready;
+    FX.uSurfaceDetail.value = surface;
+  }
 });

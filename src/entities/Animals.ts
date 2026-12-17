@@ -1,3 +1,4 @@
+import { WildlifeDetail } from './WildlifeDetail';
 import { clearWaterMove, detour } from './WaterObstacles';
 import { buildingOperational } from '../buildings/BuildingCondition';
 import * as THREE from 'three';
@@ -424,6 +425,8 @@ export class Animals {
 
   // ---------------- Meshes ----------------
 
+  private flockDetail = new WildlifeDetail();
+
   private buildMeshes(): void {
     const mat = peopleMaterial();
     const add = (key: string, geo: THREE.BufferGeometry, cap: number) => {
@@ -455,6 +458,7 @@ export class Animals {
     add('legU_chicken', cu, hens * 2);
     add('legL_chicken', cl, hens * 2);
     add('foot_chicken', cf, hens * 2);
+    for (const {mesh} of this.meshes.values()) this.flockDetail.add(mesh.geometry,.009);
     // Quadrupeds: front / rear body halves (split at the spine joint) and three-segment legs.
     const halves = (key: string, h: [THREE.BufferGeometry, THREE.BufferGeometry], n: number) => {
       add(`${key}_F`, h[0], n);
@@ -1763,7 +1767,7 @@ export class Animals {
     for (const r of this.rigs.values()) r.rig.root.visible = false;
     this.shadows.begin();
     const lineArr = (this.leash.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
-    let lines = 0;
+    let lines = 0, nearestBird = Infinity;
     for (const a of this.list) {
       if (!a.alive) continue;
       if (a.heldMode === 'carry') continue; // drawn in the islander's arms
@@ -1771,8 +1775,10 @@ export class Animals {
       if (!View.sees(a.x, a.y + 0.2 * a.scale, a.z, 0.5 * a.scale + 0.2)) continue;
       if (!a.heldBy && View.obscured(a.x, a.y + a.scale, a.z, .7 * a.scale)) continue;
       // The flock keeps its own articulated plumage, combs and pecking poses after loading.
-      if (a.sp === 'chicken') this.drawChicken(a, dt);
-      else if (!this.drawRigged(a, dt)) this.drawQuad(a, dt);
+      if (a.sp === 'chicken') {
+        nearestBird = Math.min(nearestBird, View.dist2(a.x,a.y,a.z)/(a.scale*a.scale));
+        this.drawChicken(a, dt);
+      } else if (!this.drawRigged(a, dt)) this.drawQuad(a, dt);
       const r = bodyR(a);
       this.shadows.add(a.x, a.y, a.z, r * 2.4, r * (a.sp === 'chicken' ? 2.6 : 4), a.heading);
       if (this.leashLine(a, lineArr, lines)) lines++;
@@ -1792,6 +1798,7 @@ export class Animals {
       this.showRig(r, b, b.x, b.y, b.z, b.heading, 1, dt);
       this.shadows.add(b.x, b.y, b.z, b.size * (b.sp === 'ox' ? 0.55 : 0.8), b.size * 1.1, b.heading);
     }
+    this.flockDetail.update(nearestBird);
     this.shadows.end();
     this.leash.geometry.setDrawRange(0, lines * 4);
     (this.leash.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;

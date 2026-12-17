@@ -1,3 +1,4 @@
+import { WildlifeDetail } from './WildlifeDetail';
 import { clearWaterMove, detour } from './WaterObstacles';
 import * as THREE from 'three';
 import { TURTLES, WORLD } from '../config';
@@ -300,6 +301,7 @@ const SHELL = [0x85613b, 0x984923, 0x654536, 0x864225];
  */
 export class SeaTurtles {
   readonly meshes = new QuadMeshes();
+  private detail = new WildlifeDetail();
   list: Turtle[] = [];
   private rng: RNG;
   private beaches: { x: number; z: number }[] = [];
@@ -323,6 +325,11 @@ export class SeaTurtles {
     this.meshes.add('flipL', mirrorX(bladeF), n);
     this.meshes.add('rearR', bladeR, n);
     this.meshes.add('rearL', mirrorX(bladeR), n);
+    for (const child of this.meshes.group.children) {
+      if (child instanceof THREE.InstancedMesh && child.geometry.hasAttribute('iAccent')) {
+        this.detail.add(child.geometry,.014);
+      }
+    }
   }
 
   private findBeaches(): void {
@@ -665,6 +672,7 @@ export class SeaTurtles {
   private draw(dt: number): void {
     const m = this.meshes;
     m.begin();
+    let nearest = Infinity;
     for (let i = 0; i < this.list.length; i++) {
       const t = this.list[i];
       // Turning rate (for the rudders and banking), tracked on or off screen.
@@ -672,8 +680,10 @@ export class SeaTurtles {
       t.prevH = t.heading;
       if (dt > 0) t.turnRate += (dh / dt - t.turnRate) * Math.min(1, dt * 3);
       if (!View.sees(t.x, t.y, t.z, 0.4) || View.dist2(t.x, t.y, t.z) > RIG_FAR2) continue;
+      nearest = Math.min(nearest, View.dist2(t.x,t.y,t.z)/(t.scale*t.scale));
       this.drawTurtle(t, dt);
     }
+    this.detail.update(nearest);
     m.end();
   }
 
