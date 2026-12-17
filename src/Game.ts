@@ -32,7 +32,7 @@ import { Terrain } from './terrain/Terrain';
 import { Sculptor, SculptMode } from './terrain/Sculpt';
 import { Water } from './water/Water';
 import { Lighting } from './render/Lighting';
-import { SkyBodies } from './render/SkyBodies';
+import { auroraStrength, SkyBodies } from './render/SkyBodies';
 import { Rainbow } from './render/Rainbow';
 import { Fireworks } from './render/Fireworks';
 import { buildingOperational } from './buildings/BuildingCondition';
@@ -3834,7 +3834,9 @@ export class Game {
     fog.far = fog.near + RENDER.fogFar * (1 - haze * 0.7);
     this.renderer.toneMappingExposure = ls.exposure;
     // The sun and moon in the sky (seen when the view looks up: free-roam, or tilted low).
-    this.skyBodies.update(this.rig.camera, ls, this.lighting.overcast, this.settings.dayNight ? this.time.t : RENDER.fixedTimeOfDay, t, this.rare.cover);
+    const skyTime = this.photoLight ?? (this.settings.dayNight ? this.time.t : RENDER.fixedTimeOfDay);
+    this.skyBodies.update(this.rig.camera, ls, this.lighting.overcast, skyTime, t, this.rare.cover,
+      auroraStrength(this.world.seed, this.time.day, skyTime), ambient);
     this.rainbow.update(realDt, this.rig.camera, this.rig.target, ls, this.lighting.overcast);
     this.fireworks.update(realDt, this.rig.camera, this.renderer.domElement.height, ls.night);
     this.lanternNight.lanterns.update(realDt, this.renderer.domElement.height, ls.night);

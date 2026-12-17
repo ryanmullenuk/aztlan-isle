@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hash2 } from '../world/rng';
 import type { LightState } from './Lighting';
 
 /** A disc with a soft, bright edge (the sun), or a glow falling off from the middle. */
@@ -137,20 +138,34 @@ const STAR_FS = /* glsl */ `
     gl_FragColor = vec4(vCol * vA * a * a, 1.0);
   }`;
 
+/** One evening per four-night block. Count the small hours against the
+ * previous evening so saving, reloading and midnight don't change the sky. */
+export function auroraStrength(seed: number, day: number, t: number): number {
+  const night = t < .5 ? day - 1 : day;
+  const block = Math.floor(night / 4);
+  if (night !== block * 4 + Math.floor(hash2(block, seed, 7) * 4)) return 0;
+  const phase = t < .5 ? t + 1 : t;
+  return THREE.MathUtils.smoothstep(phase, .855, .922) * (1 - THREE.MathUtils.smoothstep(phase, 1.10, 1.16));
+}
+
 const MILKY_VS = /* glsl */ `
   varying vec3 vDir;
   varying float vUp;
+  varying vec3 vSky;
   void main() {
     vDir = normalize(position);
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    vUp = normalize(wp.xyz - cameraPosition).y;
+    vSky = mat3(modelMatrix) * vDir;
+    vUp = vSky.y;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }`;
 const MILKY_FS = /* glsl */ `
   uniform float uVis;
   uniform vec3 uPole, uCore, uMoon;
+  uniform float uAurora, uDrift;
   varying vec3 vDir;
   varying float vUp;
+  varying vec3 vSky;
   float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float vnoise(vec3 x) {
     vec3 i = floor(x), f = fract(x);
@@ -180,7 +195,26 @@ const MILKY_FS = /* glsl */ `
     // Washed out low in the haze and near the bright moon.
     float haze = smoothstep(0.0, 0.35, vUp);
     float moon = 1.0 - 0.7 * smoothstep(0.75, 0.99, dot(d, uMoon));
-    gl_FragColor = vec4(col * I * uVis * haze * moon * 0.26, 1.0);
+    vec3 light = col * I * haze * moon * 0.26;
+    // Anchor the curtains to the horizon while the star field turns behind them.
+    // Use a continuous circular coordinate so there is no seam at north.
+    if (uAurora > 0.0 && vUp > 0.0 && vUp < .76) {
+      vec3 sky = normalize(vSky);
+      vec2 dir = normalize(sky.xz);
+      float a = dot(dir, vec2(3.5, 5.2)) + uDrift;
+      float b = dot(dir, vec2(-8.2, 9.4)) - .65 * uDrift;
+      float fold = sin(a + .64 * sin(b)) + .36 * sin(b * 2.0 + sin(a));
+      float h = sky.y - .145 - .067 * fold;
+      float ray = dot(dir, vec2(85., -103.)) + 5. * fold + sky.y * 3.;
+      float strands = .76 + .16 * sin(ray) + .08 * sin(2.73 * ray + b);
+      float hem = smoothstep(-.028, .014, h) * exp(-max(h, 0.) * 8.);
+      float veil = exp(-22. * abs(h - .105 - .048 * sin(b + a)));
+      vec3 tint = mix(vec3(.038,.55,.31), vec3(.27,.12,.55), smoothstep(.035,.25,h));
+      float fade = smoothstep(.0,.085,sky.y) * (1. - smoothstep(.48,.74,sky.y));
+      float strength = (.68 + .32 * sin(b * .5 + fold)) * fade * strands;
+      light += tint * (hem + .32 * veil) * strength * moon * uAurora * (cameraPosition.y < 0. ? .1 : 1.);
+    }
+    gl_FragColor = vec4(light * uVis, 1.0);
   }`;
 
 const _p = new THREE.Vector3();
@@ -248,7 +282,7 @@ export class SkyBodies {
     this.stars.frustumCulled = false;
     this.stars.renderOrder = -9;
     this.milkyMat = new THREE.ShaderMaterial({
-      uniforms: { uVis: { value: 0 }, uPole: { value: GAL_POLE }, uCore: { value: GAL_CORE }, uMoon: { value: new THREE.Vector3(0, 1, 0) } },
+      uniforms: { uVis: { value: 0 }, uAurora: { value: 0 }, uDrift: { value: 0 }, uPole: { value: GAL_POLE }, uCore: { value: GAL_CORE }, uMoon: { value: new THREE.Vector3(0, 1, 0) } },
       vertexShader: MILKY_VS, fragmentShader: MILKY_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide, fog: false,
     });
     this.milky = new THREE.Mesh(new THREE.SphereGeometry(STAR_R * 1.02, 64, 32), this.milkyMat);
@@ -263,7 +297,7 @@ export class SkyBodies {
    * Place them for this frame, around the camera. `overcast` 0..1 hides them behind cloud;
    * `eclipse` 0..1 is how much of the sun the moon covers.
    */
-  update(camera: THREE.Camera, ls: LightState, overcast: number, dayT = 0, time = 0, eclipse = 0): void {
+  update(camera: THREE.Camera, ls: LightState, overcast: number, dayT = 0, time = 0, eclipse = 0, aurora = 0, drift = true): void {
     const cam = camera.position, D = SkyBodies.DIST;
     const size = (angle: number) => 2 * D * Math.tan((angle * deg) / 2);
     const clouds = 1 - Math.min(1, overcast * 1.1);
@@ -277,6 +311,8 @@ export class SkyBodies {
       this.starMat.uniforms.uVis.value = starVis;
       this.starMat.uniforms.uTime.value = time;
       this.milkyMat.uniforms.uVis.value = starVis;
+      this.milkyMat.uniforms.uAurora.value = aurora;
+      this.milkyMat.uniforms.uDrift.value = drift ? time * .075 : 0;
       // The moon, in the sky's own (turning) frame.
       this.milkyMat.uniforms.uMoon.value.copy(ls.moonSky).applyQuaternion(_q.copy(this.sky.quaternion).invert());
     }
