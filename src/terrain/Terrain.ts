@@ -814,7 +814,11 @@ export class Terrain {
               // Hand-painted texture: blades in the grass, grain in the sand, earth on bare slopes.
               float grassK = vMask.x * (1.0 - vMask.z), sandK = vMask.z, earthK = (1.0 - vMask.y) * (1.0 - vMask.w) * (1.0 - vMask.z);
               float g = (dt.r - 0.5) * 0.5 + broad * 0.12;
-              diffuseColor.rgb *= 1.0 + grassK * g * texK;
+              // Retain fine meadow colour as the last tuft meshes recede.
+              // Use the already filtered clods and grass instead of point noise.
+              float meadow = (dt.r - .5) * .76 + (dt.a - .5) * .26 + (grain - .5) * .19;
+              float meadowK = smoothstep(25.0, 90.0, vViewDist) * (1.0 - wear) * (1.0 - soil);
+              diffuseColor.rgb *= 1.0 + grassK * (g * texK + meadow * meadowK);
               // Sunlit blade tips lean warm, shaded ones cool.
               diffuseColor.rgb *= mix(vec3(1.0), g > 0.0 ? vec3(1.05, 1.03, 0.9) : vec3(0.95, 1.0, 1.02), grassK * abs(g) * 2.0 * texK);
               // Warm mineral streaks follow patches of coarse sand. Keep
