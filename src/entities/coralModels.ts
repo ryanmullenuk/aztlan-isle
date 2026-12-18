@@ -210,7 +210,7 @@ export function coralBaseGeometry(seed = 61): THREE.BufferGeometry {
   // Instance tint is rock-coloured. Lift the sand towards shell white.
   const grain = new THREE.Color().setRGB(1.74, 1.64, 1.32);
   b.add(soup(sand), {
-    color: (p) => grain.clone().multiplyScalar(1 - Math.max(0, p.y) * 1.42),
+    color: (p) => grain.clone().multiplyScalar(1 - Math.max(0, p.y) * 1.24),
   });
   const hash = (p: V) => Math.abs(Math.sin(p.x * 91.7 + p.y * 47.3 + p.z * 63.1)) % 1;
   b.add(soup(tris), {
