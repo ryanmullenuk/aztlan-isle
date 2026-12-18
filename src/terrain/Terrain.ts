@@ -25,7 +25,7 @@ const C = {
   seabed: col(0xe6d3a2),
   seabedDeep: col(0x9fb7a8),
   seagrass: col(0x2f5d3e),
-  reefRock: col(0x5d4e60),
+  reefRock: col(0x455857),
   grass: col(COLORS.grass),
   grassBright: col(COLORS.grassBright),
   olive: col(COLORS.grassOlive),
@@ -987,6 +987,10 @@ export class Terrain {
             float depth = -vWPos.y;
             float c = 0.0;
             if (resolveLight * uCaustic > 0.01 && depth < 4.0) {
+              // Shallow ripple marks bend around darker reef outcrops.
+              float ripple = sin(dot(vWPos.xz, vec2(9., 16.)) + dt.b * 5. + dt.r * 2.);
+              diffuseColor.rgb *= 1. + .095 * ripple * resolveLight * smoothstep(.02,.22,depth)
+                * (1. - smoothstep(.65,1.8,depth)) * uCaustic;
               c = caustic(vWPos.xz, uTime) * exp(-depth * 0.65) * smoothstep(0.0, 0.25, depth)
                 * resolveLight * uCaustic * (1.0 - 0.85 * uStorm) * (1.0 - smoothstep(2.8, 4.0, depth));
             }

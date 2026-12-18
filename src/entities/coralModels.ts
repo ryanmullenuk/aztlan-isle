@@ -119,9 +119,9 @@ export function tableCoral(seed: number, thin = false): THREE.BufferGeometry {
   const table = (c: V, R: number, tilt: THREE.Euler, root: V) => {
     const n = thin ? 9 : 16, ph = rng.range(0, Math.PI * 2), up: V[] = [], lo: V[] = [];
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + rng.range(-0.12, 0.12), rr = R * (1 + 0.1 * Math.sin(a * 3 + ph)) * rng.range(0.88, 1.06);
+      const a = (i / n) * Math.PI * 2 + rng.range(-0.12, 0.12), rr = R * (1 + 0.15 * Math.sin(a * 3 + ph) + .05 * Math.cos(a * 2 - ph)) * rng.range(0.88, 1.06);
       // Dished: the growing edge stands a little higher than the middle.
-      const y = rr * 0.13 + 0.012 * Math.sin(5 * a + ph) + rng.range(-0.006, 0.006);
+      const y = rr * (0.19 + 0.085 * Math.sin(5 * a + ph)) + rng.range(-0.006, 0.006);
       up.push(v3(Math.cos(a) * rr, y, Math.sin(a) * rr).applyEuler(tilt).add(c));
       growingEdges.add(up[i]);
       lo.push(v3(Math.cos(a) * rr * 0.93, y - 0.022, Math.sin(a) * rr * 0.93).applyEuler(tilt).add(c));
@@ -153,7 +153,7 @@ export function tableCoral(seed: number, thin = false): THREE.BufferGeometry {
   let vertex = 0;
   b.add(soup(tris), { color: (_p, n) => {
     const rim = growingEdges.has(tris[vertex++]);
-    return rim ? lip : n.y > .5 ? bowl : underside;
+    return rim ? lip.clone().multiplyScalar(.93 + .16 * Math.cos(_p.x * 34 + _p.z * 19)) : n.y > .5 ? bowl : underside;
   } });
   return b.build();
 }
@@ -184,7 +184,7 @@ export function coralBaseGeometry(seed = 61): THREE.BufferGeometry {
   const sand: V[] = [], edge: V[] = [];
   for (const p of rim) {
     const lee = (1 + p.x) * 0.5;
-    const width = 1.27 + lee * 0.77 + rng.range(-0.08, 0.08);
+    const width = 1.18 + lee * .94 + rng.range(-.13, .13);
     // The rock triangles reference the same rim, so the seam stays closed.
     p.multiplyScalar(0.8);
     p.y = 0.13 + lee * 0.14;
@@ -208,9 +208,9 @@ export function coralBaseGeometry(seed = 61): THREE.BufferGeometry {
   }
   const b = new GeoBuilder();
   // Instance tint is rock-coloured. Lift the sand towards shell white.
-  const grain = new THREE.Color().setRGB(1.95, 1.78, 1.4);
+  const grain = new THREE.Color().setRGB(1.74, 1.64, 1.32);
   b.add(soup(sand), {
-    color: (p) => grain.clone().multiplyScalar(1 - Math.max(0, p.y) * 0.94),
+    color: (p) => grain.clone().multiplyScalar(1 - Math.max(0, p.y) * 1.42),
   });
   const hash = (p: V) => Math.abs(Math.sin(p.x * 91.7 + p.y * 47.3 + p.z * 63.1)) % 1;
   b.add(soup(tris), {
