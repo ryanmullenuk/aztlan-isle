@@ -412,7 +412,7 @@ const waterFrag = /* glsl */ `
         float r = length(dv) + 1e-3;
         if (smallContact) {
           if (age > 2.2) continue;
-          float offset = r - (0.09 + age * 1.25);
+          float offset = r - (0.09 + age * 1.25 + clamp(h0 * .32, -.04, .04));
           float wave = cos(offset * 23.0);
           float energy = rp.w * exp(-offset * offset / 0.07 - age * 1.45);
           grad += (dv / r) * wave * energy * 0.85;
@@ -621,7 +621,11 @@ const waterFrag = /* glsl */ `
 
     // A broad apricot reflection around the low sun, outside the tight specular path.
     float halo = smoothstep(0.52, 1.0, dot(R, L)) * (1.0 - smoothstep(0.12, 0.62, L.y));
-    lit += uSunCol * (0.13 * halo * sunVis * uDay * uSwash);
+    lit += uSunCol * (0.19 * halo * sunVis * uDay * uSwash);
+
+    // A soft path across the wave faces, independent of the star highlights.
+    float silver = smoothstep(.84, .995, dot(R, L)) * (1.0 - uDay) * sunVis;
+    lit += vec3(.13, .22, .32) * silver * uSwash;
 
     // Whitecaps: thick in storms; in fair weather a few flecks where the wind ruffles the open water.
     float capN = vnoise(p * 1.7 + vec2(t * 0.25, -t * 0.15));
@@ -678,14 +682,14 @@ const waterFrag = /* glsl */ `
       float n2 = mix(vnoise(washUV * 6.5 - vec2(t * 0.45, t * 0.3)), 0.5, smoothstep(0.055, 0.22, fw));
       float tip = smoothstep(0.0, 0.14, pr);
       float aa = fw / lamS;
-      float ahead = 0.03 + 0.17 * smoothstep(0.0, 0.8, pr) + 0.04 * (n1 - 0.5) + 0.014 * (n2 - 0.5);
+      float ahead = 0.03 + 0.17 * smoothstep(0.0, 0.8, pr) + 0.074 * (n1 - 0.5) + 0.029 * (n2 - 0.5);
       float foamFront = smoothstep(-ahead - aa, -ahead + 0.012 + aa, wu);
       float roller = foamFront * (1.0 - smoothstep(-0.005, 0.03 + 0.02 * n1, wu));
       float tu = clamp((wu - 0.01) / (0.05 + 0.3 * pr), 0.0, 1.0);
       float lace = (1.0 - abs(n1 * 2.0 - 1.0)) * 0.65 + n2 * 0.35;
       float gap = mix(0.18, 0.92, tu);
       float tail = step(0.0, wu) * smoothstep(gap, gap + 0.14, lace) * (1.0 - tu * tu);
-      surfFoam = max(roller * (0.84 + 0.16 * n2), tail * 0.85) * tip * dK * mix(0.75, 1.0, exposure);
+      surfFoam = max(roller * smoothstep(.14, .54, n2 * .6 + n1 * .4), tail * (.54 + .43 * n1)) * tip * dK * mix(0.75, 1.0, exposure);
       // The tumbling front is shaded underneath and throws a thin shadow on the water ahead of it,
       // so it reads as a rolling bank of foam rather than a painted line.
       foamTone = mix(1.0, mix(0.8, 1.05, smoothstep(-ahead, -ahead * 0.3, wu)), roller);
@@ -716,7 +720,7 @@ const waterFrag = /* glsl */ `
     float rebound = smoothstep(0.54, 0.94, sin(shorePhase - hr.g * 4.2 - fn));
     float rock = hr.g * (0.32 + 0.22 * fn + 0.84 * hit + 0.4 * rebound * fn);
     rock *= mix(1.0, 0.72 + 0.48 * exposure, uSwash);
-    float foam = clamp(shore * 0.9 + bands * 0.4 + rock * 0.85 + surfFoam * 0.95 + backwash * 0.6, 0.0, 1.0);
+    float foam = clamp(shore * 0.9 + bands * 0.4 + rock * 0.85 + surfFoam * 0.95 + backwash * 0.6 + bloom * ripFoam * .46, 0.0, 1.0);
     foam *= smoothstep(0.2, 0.5, vnoise(p * 2.6 + vec2(t * 0.3, -t * 0.2)) + shore * 0.8 + rock * 0.4 + surfFoam * 1.6);
     foam *= inside * step(bed, level);
     // The white water round a disturbance, broken into lacy foam (out at sea too, beyond the map).
@@ -755,7 +759,8 @@ const waterFrag = /* glsl */ `
       ribbon = max(ribbon, smoothstep(0.78, 0.97, ridge2) * 0.5);
       // Rich near the islands; a thinner scatter carries on across the open sea, past the map.
       float habitat = (midK * 0.85 + shallowK * 0.55) * nearIsle + 0.12 * openK;
-      float stream = ribbon * habitat * bioNight;
+      float bloom = smoothstep(.48, .96, sin(t * .049 + .9 * sin(t * .021))) * (1.0 - uStorm);
+      float stream = ribbon * habitat * bioNight * (.32 + .88 * bloom);
       // Specks drift along the stream a little faster than the water.
       vec2 sq = q + vec2(t * 0.12, 0.0);
       float specks = plankton(sq * 5.5, t, fw * 5.5) * 0.75 + plankton(sq * 2.7 + 19.0, t * 0.8, fw * 2.7);
@@ -775,7 +780,7 @@ const waterFrag = /* glsl */ `
       // Stirred water: the surf, swash and backwash light up where they churn.
       float churn = 0.4 + 0.6 * smoothstep(0.3, 0.75, vnoise(p * 1.4 + vec2(t * 0.25, -t * 0.18)));
       float stir = clamp(surfFoam * 0.8 + shore * 0.55 + backwash * 0.6, 0.0, 1.0) * inside;
-      lit += vec3(0.08, 0.7, 1.45) * stir * churn * bioNight;
+      lit += vec3(0.08, 0.7, 1.45) * stir * churn * bioNight * (.45 + bloom);
       // Glowing water is seen, not seen through.
       bioA = clamp(shallowK * 0.5 + stream * 0.5 + stir * 0.6, 0.0, 0.85) * bioNight;
       // Torches, fires and the volcano's glow still show in the mirror over the night sea's own light.

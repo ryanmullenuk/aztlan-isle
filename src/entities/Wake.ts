@@ -135,7 +135,7 @@ export class WakeTrails {
             // it leaves the bow, fraying into lace and then flecks as it spreads. Inside it, foam
             // feathers back towards the boat's track; outside, the raised wave's flank is a thin
             // dark line, which is what makes the V read as a wave and not a painted stripe.
-            float crest = 1.0 - smoothstep(0.0, 0.2 + 0.22 * age, abs(side - 0.42));
+            float crest = 1.0 - smoothstep(0.0, 0.2 + 0.22 * age, abs(side - 0.42 + (lace - .5) * (.14 + .42 * age)));
             float feather = smoothstep(-1.0, 0.42, side) * (1.0 - smoothstep(0.42, 0.62, side));
             float body = max(crest, feather * (0.6 - 0.35 * age));
             float bow = exp(-age * 9.0);
@@ -149,6 +149,8 @@ export class WakeTrails {
             // The inner arms rise out of the churn a little way behind the bow.
             if (inner) a *= smoothstep(0.03, 0.12, age);
           }
+          // Disturbed plankton flash in pockets of the wake.
+          col += vec3(.02,.44,.66) * smoothstep(.6,1.,uNight) * smoothstep(.59,.85,fleck) * fade;
           a *= clamp(strength, 0.0, 1.0);
           if (a < 0.02) discard;
           gl_FragColor = vec4(col, a);
@@ -160,7 +162,7 @@ export class WakeTrails {
       depthWrite: false,
       fog: true,
     });
-    material.customProgramCacheKey = () => 'boat-wake-v5';
+    material.customProgramCacheKey = () => 'boat-wake-v6';
     this.mesh = new THREE.Mesh(g, material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 14;
@@ -253,7 +255,8 @@ export class WakeTrails {
           for (let u = -1; u <= 1; u += 2) {
             const o = vi * 3, q = vi * 4;
             this.pos[o] = cx + qx * w * u;
-            this.pos[o + 1] = SEA_SURFACE + 0.05 + (kind === 2 ? 0 : kind < 2 ? 0.006 : 0.003);
+            const lift = kind === 2 ? 0 : (kind < 2 ? .046 : .022) * tr.size * p.s * (1 - age);
+            this.pos[o + 1] = SEA_SURFACE + 0.05 + lift * (1 + .62 * u * side);
             this.pos[o + 2] = cz + qz * w * u;
             // On the arms, +1 is the edge furthest from the boat's track.
             this.info[q] = u * side;
