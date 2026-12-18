@@ -878,7 +878,10 @@ const fallFrag = /* glsl */ `
     float wob = (vnoise(vec2(v * 6.0 - t * 1.2, uLayer * 5.0)) - 0.5) * 0.12 * (0.3 + v);
     float edge = smoothstep(0.0, 0.1 + 0.08 * v, u + wob) * smoothstep(0.0, 0.1 + 0.08 * v, 1.0 - u - wob);
     float gaps = mix(1.0, smoothstep(0.25, 0.55, ropes), smoothstep(0.15, 0.8, v) * (0.55 + uLayer * 0.35));
-    float a = edge * gaps * mix(0.34, 0.94, flow) * (0.55 + 0.55 * ropes);
+    float thread = smoothstep(.42,.76, .65 * ropes + .35 * streak);
+    float glint = 1. - smoothstep(.0,.064,abs(v - .092 + .035 * (flow - .5)));
+    col = mix(col, white, glint * .44 + thread * .34);
+    float a = edge * gaps * mix(.23,.95,flow) * (.52 + .32 * ropes + .24 * thread);
     // Blend in from the river at the top; soften into the plunge foam at the bottom.
     a *= smoothstep(0.0, 0.06, v) * (1.0 - smoothstep(0.93, 1.0, v));
     a *= mix(1.0, 0.7, uLayer);
@@ -933,6 +936,9 @@ const plungeFrag = /* glsl */ `
     vec2 bc = floor(bq);
     vec2 bf = fract(bq) - 0.5 - (vec2(hsh(bc + 1.3), hsh(bc + 7.1)) - 0.5) * 0.6;
     float bubbles = step(0.72, hsh(bc)) * (1.0 - smoothstep(0.12, 0.22, length(bf))) * (1.0 - smoothstep(0.35, 0.95, r));
+    // Broken wavelets move beyond the plunge foam and dissipate in the pool.
+    float pulse = smoothstep(.58,.98,sin(27. * r - 5.6 * t + 2.8 * churn));
+    froth += pulse * smoothstep(.31,.54,r) * (1. - smoothstep(.55,.94,r)) * churn * .53;
     float a = clamp(core * (0.19 + churn * 0.73) + froth * 0.84 + bubbles * 0.55 * (1.0 - core), 0.0, 1.0);
     if (a < 0.02) discard;
     gl_FragColor = vec4(vec3(0.95, 0.99, 1.0) * mix(0.32, 1.0, uDay), a * 0.92);
