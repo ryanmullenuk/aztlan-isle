@@ -103,7 +103,7 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
     // turning down at the tip, curving sideways in the prevailing breeze.
     const spine = (t: number) => top.clone()
       .addScaledVector(dir, reach * (1.32 * t - 0.32 * t * t))
-      .addScaledVector(side, 0.23 * Math.sin(a + variant) * t * t)
+      .addScaledVector(side, 0.32 * Math.sin(a + variant) * t * t)
       .add(new THREE.Vector3(0, lift * t - droop * t ** 2.32, 0));
     const frondCol = (p: THREE.Vector3) => {
       const d = Math.hypot(p.x - top.x, p.z - top.z) / reach;
@@ -111,7 +111,7 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
       if (tier === 0) return col.lerp(PAL.frondTip, 0.34);
       return tier === 2 ? col.lerp(PALM_DRY, 0.12 + d * 0.3) : col;
     };
-    const frondSway = (p: THREE.Vector3) => 0.5 + (Math.hypot(p.x - top.x, p.z - top.z) / reach) * 0.9;
+    const frondSway = (p: THREE.Vector3) => 0.5 + 1.12 * Math.pow(Math.min(1, Math.hypot(p.x - top.x, p.z - top.z) / reach), 1.55);
     if (lo || !FINE.on) {
       const wide = (lo ? 0.43 : 0.35) * (tier === 0 ? 0.8 : 1);
       const blade = ribbon(spine, (t) => wide * Math.sin(Math.PI * Math.pow(t, 0.75)) + 0.02, segs, side.clone().negate(), 0.38);
@@ -445,7 +445,7 @@ export function rockGeometry(variant: number, seed: number, reef = false, alt = 
     return b.build();
   }
   const stone = (moss: number) => ({ facet: true, color: rockColor(moss), ao: { y0: -0.12, y1: 0.42, min: 0.66 } });
-  const put = (g: THREE.BufferGeometry, x: number, z: number, rx: number, rz: number, y = 0, moss = 0.32, tilt = 0) =>
+  const put = (g: THREE.BufferGeometry, x: number, z: number, rx: number, rz: number, y = 0, moss = 0.44, tilt = 0) =>
     b.add(g, stone(moss), M.t(x, y, z, tilt * rng.range(-1, 1), rng.next() * 6.28, tilt * rng.range(-1, 1), rx, 1, rz));
   /** Chips and pebbles scattered round the foot. */
   const chips = (n: number, r0: number, r1: number) => {
@@ -645,9 +645,10 @@ function lobe(b: GeoBuilder, cx: number, cy: number, cz: number, R: number, squa
   b.add(core, {
     color: perFacet(core, (p, n) => {
       const j = phash(p.x * 7.1 + cx, p.y * 5.3 + cy, p.z * 6.7 + cz);
-      const t = 0.38 + n.y * 0.32 + (p.y / cr) * 0.24 + (j - 0.5) * 0.18;
+      const t = 0.38 + n.y * 0.32 + (p.y / cr) * (canopy ? .32 : .24) + (j - 0.5) * 0.18;
       const col = t < 0.4 ? mix(shade, pal.dark, t / 0.4) : mix(pal.dark, pal.light, ((t - 0.4) / 0.6) * 0.9);
-      return col.lerp(pal.sun, .32 * Math.max(0, n.y) * j);
+      if (canopy && p.y < 0) col.multiplyScalar(1 + .24 * Math.max(-1, p.y / cr));
+      return col.lerp(pal.sun, (canopy ? .39 : .32) * Math.max(0, n.y) * j);
     }),
     leaf: 1,
     sway: lo ? 0 : sway0,
@@ -750,7 +751,7 @@ function trunk(b: GeoBuilder, h: number, r0: number, r1: number, lo: boolean, rn
     sway: (p) => (p.y / h) * 0.06,
     ao: { y0: 0, y1: h * 0.5, min: 0.62 },
   });
-  if (!lo) roots(b, r0 > 0.17 ? 5 : 4, r0, r0 * 4.45, new RNG(Math.round(h * 977 + r0 * 1000)));
+  if (!lo) roots(b, r0 > 0.17 ? 5 : 4, r0, r0 * 5.12, new RNG(Math.round(h * 977 + r0 * 1000)));
   return { h, top: at(1), at, rad };
 }
 
@@ -772,7 +773,7 @@ function trunkFerns(b: GeoBuilder, t: Bole, seed: number, lo: boolean): void {
     const base = t.at(u).addScaledVector(new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)), t.rad(u) * 0.8);
     for (let j = 0; j < 7; j++) {
       const a = angle + (j * 2.4 % 3.8) - 1.9;
-      const length = rng.range(0.5, 0.97) * (k ? 0.79 : 1);
+      const length = rng.range(0.55, 1.08) * (k ? 0.72 : 1);
       const lift = rng.range(0.36, 0.94);
       if (!FINE.on && j >= 4) continue;
       const side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
@@ -1027,7 +1028,7 @@ function treeBase(variant: number, lo: boolean, seed: number): THREE.BufferGeome
       }
       if (!lo) for (let v = 0; v + 2 < pts.length; v += 2) {
         const a = pts[v], z = pts[v + 2];
-        liana(b, new THREE.Vector3(a.x * 0.8, a.y - 0.4, a.z * 0.8), new THREE.Vector3(z.x * 0.8, z.y - 0.4, z.z * 0.8), dr.range(0.5, 1.0), dr, TREE.vine, TREE.deepLight);
+        liana(b, new THREE.Vector3(a.x * 0.8, a.y - 0.4, a.z * 0.8), new THREE.Vector3(z.x * 0.8, z.y - 0.4, z.z * 0.8), dr.range(0.43, 1.36), dr, TREE.vine, TREE.deepLight);
       }
       break;
     }
