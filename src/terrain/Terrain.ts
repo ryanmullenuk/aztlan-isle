@@ -900,7 +900,7 @@ export class Terrain {
             // Jungle floor: fallen leaves in browns and olive, darker damp patches.
             float fk = vForest * (1.0 - vMask.z);
             if (fk > 0.05) {
-              float mulch = smoothstep(.33, .79, vn2(xz * .9 + 3.0)) * fk * (1. - pathK);
+              float mulch = smoothstep(.33, .79, vn2(xz * .9 + 3.0)) * fk * (1. - wr.b);
               diffuseColor.rgb = mix(diffuseColor.rgb, lin(vec3(.32,.25,.14)), mulch * .36);
               vec2 lc = floor(xz * 7.0);
               float lh = th21(lc + 11.0);
