@@ -1500,6 +1500,7 @@ export class Game {
     if (this.preset !== s.preset) this.setPreset(s.preset);
     FX.uSurfaceDetail.value = this.preset === 'low' ? 0 : this.preset === 'medium' ? 0.6 : 1;
     this.wildlife?.coral.setPreset(this.preset);
+    if (this.marine) this.marine.detailedSpray = this.preset === 'high' || this.preset === 'ultra';
     this.wildlife?.seabed.setPreset(this.preset);
     this.tubeCoral?.setPreset(this.preset);
     const ultra = this.preset === 'ultra';

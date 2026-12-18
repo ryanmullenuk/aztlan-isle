@@ -340,8 +340,10 @@ export class Marine {
   private white: Whitewater;
   private readonly sheets = new Map<Whale, BreachSpray>();
 
+  detailedSpray = true;
+
   private liftSheet(w: Whale, x: number, z: number, impact: boolean): void {
-    if (View.dist2(x, 0, z) > 55 ** 2 || !View.sees(x, 2, z, w.length)) return;
+    if (!this.detailedSpray || View.dist2(x, 0, z) > 55 ** 2 || !View.sees(x, 2, z, w.length)) return;
     let sheet = this.sheets.get(w);
     if (!sheet) {
       sheet = new BreachSpray();
