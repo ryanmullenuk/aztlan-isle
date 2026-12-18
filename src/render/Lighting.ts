@@ -172,7 +172,7 @@ export class Lighting {
     s.sunSky.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
     // Lower the grazing key gently without moving the visible sun or the moon.
     const grazing = (1 - THREE.MathUtils.smoothstep(elev, 8, 32)) * (1 - this.overcast);
-    el = Math.max(el * (1 - .14 * grazing), (6 - .75 * grazing) * Math.PI / 180);
+    el = Math.max(el * (1 - .21 * grazing), (6 - .75 * grazing) * Math.PI / 180);
     _sun.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
     // At night the light hands over smoothly to a high, silvery moon that drifts slowly across the sky
     // (its glitter path on the sea points back toward the default view).
@@ -216,11 +216,11 @@ export class Lighting {
     s.mist = at.mist;
     s.shafts = at.shafts;
     if (g > 0.001) {
-      s.sunColor.lerp(GOLD_SUN, 0.62 * g);
+      s.sunColor.lerp(GOLD_SUN, 0.72 * g);
       this.sun.color.copy(s.sunColor);
       this.hemi.color.lerp(GOLD_SKY, 0.3 * g);
-      this.hemi.groundColor.lerp(GOLD_GROUND, 0.48 * g);
-      s.fog.lerp(GOLD_FOG, 0.46 * g);
+      this.hemi.groundColor.lerp(GOLD_GROUND, 0.57 * g);
+      s.fog.lerp(GOLD_FOG, 0.32 * g);
       s.exposure *= 1 + 0.04 * g;
     }
     if (bl > 0.001) {
@@ -241,7 +241,7 @@ export class Lighting {
     }
     this.ambient.color.copy(AMB_DAY).lerp(AMB_GOLD, 0.6 * g).lerp(AMB_BLUE, Math.max(0.5 * bl, 0.35 * mo));
     // Long, low shadows fall softer-edged than the short ones of midday.
-    this.sun.shadow.radius = 1.85 + 2.05 * g;
+    this.sun.shadow.radius = 1.95 + 2.75 * g;
 
     if (this.ultra) {
       // Deeper blue-black sky, retaining moonlight and emissive lamps for navigation.

@@ -158,7 +158,7 @@ export class DriftClouds {
     const C = DRIFT_CLOUDS;
     // Keep the overview readable instead of laying a white veil over the island.
     const zoom = THREE.MathUtils.smoothstep(camDist, C.fadeIn[0], C.fadeIn[1])
-      * (1 - 0.88 * THREE.MathUtils.smoothstep(camDist, 55, 165));
+      * (1 - 0.94 * THREE.MathUtils.smoothstep(camDist, 48, 135));
     this.group.visible = zoom > 0.001;
     // The clouds keep casting shadows when their sprites are above the camera.
     this.time += dt;
@@ -183,7 +183,10 @@ export class DriftClouds {
         const d = Math.hypot(px - camPos.x, py - camPos.y, pz - camPos.z);
         const lens = THREE.MathUtils.smoothstep(d, p.sx * 0.6, p.sx * 1.6);
         const m = p.sprite.material as THREE.SpriteMaterial;
-        m.opacity = c.alpha * zoom * edgeFade * lens;
+        // Clouds below the camera can overlap in several layers over the settlement.
+        // Thin those layers as the camera climbs, retaining clouds at the horizon.
+        const overhead = THREE.MathUtils.smoothstep(camPos.y - py, 0, p.sy * 1.5);
+        m.opacity = c.alpha * zoom * edgeFade * lens * (1 - .68 * overhead);
         m.color.setRGB(light, light, light * (1.02 + (1 - day) * 0.08));
       }
     }

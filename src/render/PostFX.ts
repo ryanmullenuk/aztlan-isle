@@ -409,7 +409,7 @@ class ContactShadowPass extends Pass {
         uNear: { value: RENDER.near },
         uFar: { value: RENDER.far },
         uRadius: { value: 0.9 },
-        uStrength: { value: 0.6 },
+        uStrength: { value: 0.66 },
       },
       vertexShader: quadVert,
       fragmentShader: contactFrag,
@@ -493,7 +493,7 @@ export class PostFX {
     this.scenePass = new ScenePass(scene, camera, size.x, size.y);
     this.gtao = new HalfGTAOPass(scene, camera, size.x, size.y);
     this.gtao.updateGtaoMaterial({ radius: RENDER.ssao.radius, thickness: RENDER.ssao.thickness, scale: RENDER.ssao.scale, samples: 12 });
-    this.gtao.blendIntensity = RENDER.ssao.blend;
+    this.gtao.blendIntensity = Math.min(1, RENDER.ssao.blend * 1.09);
     // Use the scene pass's own depth (normals reconstructed from it): it already has the dithered
     // see-through trees cut out and leaves out clouds and spray, so AO never draws their silhouettes.
     // It also saves rendering the whole scene a second time.

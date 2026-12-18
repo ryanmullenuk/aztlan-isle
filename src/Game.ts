@@ -3894,7 +3894,8 @@ export class Game {
     fog.color.copy(ls.fog);
     (this.scene.background as THREE.Color).copy(ls.fog);
     // Keep the focus plane clear and separate distant ridges in low, hazy light.
-    const haze = 0.18 * ls.day + 0.22 * ls.golden + 0.15 * ls.mist;
+    const haze = (.12 * ls.day + .15 * ls.golden + .15 * ls.mist)
+      * (1 - .65 * THREE.MathUtils.smoothstep(this.rig.cur.dist, 45, 125));
     fog.near = Math.max(RENDER.fogNear * (1 - haze), this.rig.cur.dist * (1.6 - haze));
     fog.far = fog.near + RENDER.fogFar * (1 - haze * 0.7);
     this.renderer.toneMappingExposure = ls.exposure;

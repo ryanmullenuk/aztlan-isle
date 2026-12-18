@@ -520,8 +520,8 @@ export function contactTexture(): THREE.Texture {
   const g = cv.getContext('2d')!;
   const grd = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
   grd.addColorStop(0, 'rgba(29,35,26,0.67)');
-  grd.addColorStop(0.23, 'rgba(33,42,29,0.41)');
-  grd.addColorStop(0.57, 'rgba(42,49,33,0.19)');
+  grd.addColorStop(0.25, 'rgba(30,39,29,0.46)');
+  grd.addColorStop(0.61, 'rgba(37,46,33,0.21)');
   grd.addColorStop(1, 'rgba(20,30,40,0)');
   g.fillStyle = grd;
   g.fillRect(0, 0, s, s);
