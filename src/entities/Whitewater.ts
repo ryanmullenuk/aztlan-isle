@@ -43,20 +43,41 @@ export class Whitewater {
     g.setAttribute('aRot', new THREE.BufferAttribute(this.rot, 1));
     g.setAttribute('aTile', new THREE.BufferAttribute(this.tile, 1));
     this.color = new THREE.Color(1, 1, 1);
+    // Stretch only airborne spray. Surface froth and mist retain their round atlas shapes.
+    const jets = gravity > 5;
+    if (jets) g.setAttribute('velocity', new THREE.BufferAttribute(this.vel, 3).setUsage(THREE.DynamicDrawUsage));
     const mat = new THREE.ShaderMaterial({
+      defines: jets ? { JETS: 1 } : {},
       uniforms: { uMap: { value: texture }, uColor: { value: this.color }, uScale: { value: 600 }, uOpacity: { value: opacity } },
-      vertexShader: `attribute float aAlpha; attribute float aSize; attribute float aRot; attribute float aTile;
+      vertexShader: `
+        #ifdef JETS
+          attribute vec3 velocity;
+          varying vec2 vJet;
+        #endif
+        attribute float aAlpha; attribute float aSize; attribute float aRot; attribute float aTile;
         varying float vA; varying float vRot; varying vec2 vTile; uniform float uScale;
         void main(){
           vA = aAlpha; vRot = aRot; vTile = vec2(mod(aTile, 2.0), floor(aTile / 2.0)) * 0.5;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          #ifdef JETS
+            vec2 projected = (modelViewMatrix * vec4(velocity, 0.)).xy;
+            vJet = projected * vec2(1., -1.) / max(.001, length(projected)) * smoothstep(1., 6., length(projected));
+          #endif
           gl_PointSize = aSize * uScale / -mv.z;
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity;
+      fragmentShader: `
+        #ifdef JETS
+          varying vec2 vJet;
+        #endif
+        uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity;
         varying float vA; varying float vRot; varying vec2 vTile;
         void main(){
           vec2 c = gl_PointCoord - 0.5;
+          #ifdef JETS
+            vec2 across = vec2(-vJet.y, vJet.x);
+            c += 2.9 * across * dot(across, c);
+          #endif
           float s = sin(vRot), k = cos(vRot);
           vec2 r = vec2(c.x * k - c.y * s, c.x * s + c.y * k) + 0.5;
           if (r.x < 0.0 || r.y < 0.0 || r.x > 1.0 || r.y > 1.0) discard;
@@ -126,6 +147,7 @@ export class Whitewater {
     }
     this.live = alive;
     const g = this.points.geometry;
+    if (g.attributes.velocity) g.attributes.velocity.needsUpdate = true;
     for (const name of ['position', 'aAlpha', 'aSize', 'aRot']) (g.getAttribute(name) as THREE.BufferAttribute).needsUpdate = true;
     (g.getAttribute('aTile') as THREE.BufferAttribute).needsUpdate = true;
   }

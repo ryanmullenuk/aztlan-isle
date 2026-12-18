@@ -17,6 +17,7 @@ import { createWhale, type WhaleRig } from './WhaleModel';
 // above its plane so they remain visible at shallow photo angles.
 const FOAM_Y = SEA_SURFACE + 0.012;
 
+import { BreachSpray } from './BreachSpray';
 import { Whitewater, whitewaterTexture } from './Whitewater';
 
 // ---------------- Surfacing to breathe ----------------
@@ -337,6 +338,18 @@ export class Marine {
   private spray = new Particles(3200, 0xf2fcff);
   /** Heaving clumps of white water, and soft drifting mist (textured sprites). */
   private white: Whitewater;
+  private readonly sheets = new Map<Whale, BreachSpray>();
+
+  private liftSheet(w: Whale, x: number, z: number, impact: boolean): void {
+    if (View.dist2(x, 0, z) > 55 ** 2 || !View.sees(x, 2, z, w.length)) return;
+    let sheet = this.sheets.get(w);
+    if (!sheet) {
+      sheet = new BreachSpray();
+      this.sheets.set(w, sheet);
+      this.group.add(sheet.mesh);
+    }
+    sheet.launch(x, FOAM_Y, z, w.pose.yaw, impact);
+  }
   private churn: Whitewater;
   private fog: Whitewater;
   /** Fine misty spray of a whale's blow (its own pool, so other splashes never steal it). */
@@ -831,6 +844,7 @@ export class Marine {
     const day = 0.35 + 0.65 * this.water.shared.uDay.value;
     ((this.blowMist.points.material as THREE.ShaderMaterial).uniforms.uColor.value as THREE.Color).setRGB(0.95 * day, 0.98 * day, day);
     this.churn.color.setRGB(0.96 * day, 0.985 * day, day);
+    for (const sheet of this.sheets.values()) sheet.update(dt, day);
     this.white.color.setRGB(0.96 * day, 0.985 * day, day);
     this.fog.color.setRGB(0.93 * day, 0.97 * day, day);
   }
@@ -1159,7 +1173,8 @@ export class Marine {
     // Keep the breach splash directional. Radial disturbances leave a circular wake.
     once('break', headY > -0.02 * L && t > T.breakout - 1, () => {
       this.sfx('splash', hx, hz);
-      if (!w.breach) this.water.disturb(hx, hz, 1.1);
+      if (w.breach) this.liftSheet(w, hx, hz, false);
+      else this.water.disturb(hx, hz, 1.1);
       this.burst(hx, hz, 90, w.breach ? 9.2 : 2.4, w.breach ? L * 0.13 : 0.5);
       for (let m = 0; m < 44; m++) {
         const a = this.rng.next() * Math.PI * 2, r = this.rng.next() * 0.14 * L, o = 0.5 + this.rng.next() * 1.4;
@@ -1171,12 +1186,12 @@ export class Marine {
           this.white.spawn(hx + px * across + fx * along, FOAM_Y, hz + pz * across + fz * along,
             px * side * o * 2.15 - fx * 1.6, 6.2 + this.rng.next() * 4.1,
             pz * side * o * 2.15 - fz * 1.6, 1.8 + this.rng.next() * 0.5,
-            (1.18 + this.rng.next() * 0.76) * Ls, 0.66, 0.94, 0.4);
+            (1.18 + this.rng.next() * 0.76) * Ls, -0.24, 0.76, 0.4);
           // Lower, wider whitewater stays at the base as the finer jets separate.
           if (m % 3 !== 0 && View.dist2(hx, 0, hz) < 65 * 65) {
             this.white.spawn(hx + px * across, FOAM_Y, hz + pz * across,
               px * side * o * 1.4 - fx * 2.3, 4.2 + o, pz * side * o * 1.4 - fz * 2.3,
-              1.8, 1.95 * Ls, 0.82, 0.86, 0.5);
+              1.8, 1.48 * Ls, 0.18, 0.78, 0.5);
           }
           continue;
         }
@@ -1208,7 +1223,7 @@ export class Marine {
         const o = 0.6 + this.rng.next() * 1.6;
         this.white.spawn(wx, FOAM_Y, wz, px * side * o + vc.x * 0.4, 0.4 + this.rng.next() * 1.3 + 6.4 * surge,
           pz * side * o + vc.z * 0.4, 0.7 + this.rng.next() * 0.5 + 0.85 * surge,
-          (0.26 + this.rng.next() * 0.34 + 1.06 * surge) * Ls, 0.3 * Ls, 0.8, 1 - 0.55 * surge);
+          (0.26 + this.rng.next() * 0.34 + 0.83 * surge) * Ls, 0.1 * Ls, 0.8, 1 - 0.55 * surge);
       }
       // Bow wave: foam thrown forward and out at the front of the exposed stretch.
       const bs = wetEnd + 0.03;
@@ -1242,6 +1257,7 @@ export class Marine {
 
     once('impact', w.breach && t >= BREACH_IMPACT, () => {
       this.sfx('splash', cx, cz);
+      this.liftSheet(w, cx, cz, true);
       this.impactFan(w, fx, fz, false);
     });
     once('wash', w.breach && t >= BREACH_IMPACT + 0.23, () => {
