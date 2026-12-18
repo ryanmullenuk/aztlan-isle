@@ -237,7 +237,9 @@ export function homeProps(key: string, tier: number, seed: number, plain = true)
   if (primary > 0) [free[0], free[primary]] = [free[primary], free[0]];
   const b = new GeoBuilder(), used = new Set<string>();
   // Reserve one planting spot after the household's signature prop.
-  const garden = free.slice(1).reverse().find(s => /[JB]/.test(s.kinds));
+  const half = key === 'hut' ? 1 : 1.5;
+  const garden = free.slice(1).reverse().find(s =>
+    /[JB]/.test(s.kinds) && Math.max(Math.abs(s.x), Math.abs(s.z)) + .26 <= half);
   for (const s of free.filter(s => s !== garden).slice(0, propCount(key, tier))) {
     // The first thing that fits here and is not already somewhere else (jars and baskets can repeat).
     const kinds = s.kinds.split('') as Kind[];
