@@ -245,6 +245,13 @@ export function planActing(out: ActPlan, isl: Islander, base: ClipName | null, s
     return out;
   }
 
+  // A free merchant calls out to passing customers between deliveries.
+  if (standing && isl.role === 'merchant' && !isl.carry && !isl.task && base === 'idle'
+      && isl.waveT <= 0 && (w.clock + isl.id * 2.71) % 9 < 2.4) {
+    out.clip = 'talk';
+    return out;
+  }
+
   // Alone with nothing to do: a fidget now and then.
   if (standing && (base === 'idle' || base === null) && !isl.carry && !isl.warrior && isl.waveT <= 0) {
     const f = fidgetFor(isl, w.clock);

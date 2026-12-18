@@ -3406,6 +3406,16 @@ function marketStall(b: GeoBuilder, rng: RNG, m: THREE.Matrix4, cloth: THREE.Col
     b.add(P.box(W + 0.18, 0.025, len / 5 + 0.001), { color: col, leaf: 0.15 }, roof.clone().multiply(M.t(0, 0, -len / 2 + (k + 0.5) * (len / 5))));
   }
   b.add(P.box(W + 0.18, 0.09, 0.02), { color: stripe ?? cloth.clone().multiplyScalar(0.8) }, at(0, hf - 0.06, D / 2 + 0.1));
+  // Tied bunches at the outer ends leave the counter open for trading.
+  if (goods === 'maize' || goods === 'fruit') {
+    for (const side of [-1, 1]) {
+      for (let k = 0; k < 4; k++) {
+        const tint = goods === 'maize' ? 0xefb331 : k % 2 ? 0xeb6037 : 0xb53626;
+        b.add(P.cone(.037, .15, 5), { color: tint },
+          at(side * (.49 - .04 * (k % 2)), .81 - k * .049, .34, Math.PI, 0, side * .25));
+      }
+    }
+  }
   // Counter with goods, a rug in front for a seated trader.
   b.add(P.box(W - 0.08, 0.05, 0.36), { color: K.timber }, at(0, 0.36, 0.02));
   for (const x of [-W / 2 + 0.1, W / 2 - 0.1]) b.add(P.box(0.05, 0.34, 0.3), { color: K.timberDark }, at(x, 0.17, 0.02));

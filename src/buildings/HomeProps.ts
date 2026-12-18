@@ -236,7 +236,9 @@ export function homeProps(key: string, tier: number, seed: number, plain = true)
   const primary = free.findIndex(s => s.kinds.includes(focus));
   if (primary > 0) [free[0], free[primary]] = [free[primary], free[0]];
   const b = new GeoBuilder(), used = new Set<string>();
-  for (const s of free.slice(0, propCount(key, tier))) {
+  // Reserve one planting spot after the household's signature prop.
+  const garden = free.slice(1).reverse().find(s => /[JB]/.test(s.kinds));
+  for (const s of free.filter(s => s !== garden).slice(0, propCount(key, tier))) {
     // The first thing that fits here and is not already somewhere else (jars and baskets can repeat).
     const kinds = s.kinds.split('') as Kind[];
     const start = s === free[0] && primary >= 0 ? s.kinds.indexOf(focus) : rng.int(0, kinds.length - 1);
@@ -248,6 +250,22 @@ export function homeProps(key: string, tier: number, seed: number, plain = true)
     if (!kind) continue;
     used.add(kind);
     prop(b, kind, M.t(s.x, s.y ?? 0, s.z, 0, s.ry ?? 0, 0), rng, s, cloths);
+  }
+  // Use an unoccupied jar or basket spot, never a doorway or a washing line.
+  // Roof terraces take planters too. Higher tiers grow a second flowering stem.
+  if (garden) {
+    const { x, z, y = 0 } = garden;
+    b.add(P.cyl(.15, .1, .13, 7), { color: CLAY_D }, M.t(x, y + .065, z));
+    b.add(P.cyl(.16, .155, .04, 7), { color: CLAY }, M.t(x, y + .14, z));
+    const bloom = c(rng.pick([0xf0ad32, 0xde5650, 0xee8293]));
+    for (let i = 0; i < 7; ++i) {
+      const a = i * 2.4, dx = Math.sin(a), dz = Math.cos(a);
+      const h = rng.range(.17, .29);
+      b.add(P.cone(.055, h * 1.6, 4), { color: c(i % 2 ? 0x518338 : 0x86a53d), leaf: .35 },
+        M.t(x + dx * .09, y + .15 + h * .5, z + dz * .09, .74 * dz, 0, -.74 * dx));
+      if (i === 0 || (i === 4 && key === 'home' && tier >= 2))
+        b.add(P.sphere(.062, 0), { color: bloom }, M.t(x + dx * .16, y + .15 + h, z + dz * .16));
+    }
   }
   return { geo: b.vertexCount ? b.build() : null, cloths };
 }

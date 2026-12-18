@@ -1386,6 +1386,13 @@ export class BuildingSystem {
       }
       props.geo?.dispose();
       model.cloths = props.cloths;
+    } else if (b.key === 'market') {
+      // Woven samples hang from the front beams of the rear stalls. Reuse
+      // the village cloth batch, including its wind and distance controls.
+      model.cloths = [-1.5, 0, 1.5].flatMap((x, i) => [-1, 1].map(side => ({
+        x: x + side * .385, y: 1.05, z: -1.39, ry: 0, w: .17,
+        h: side < 0 ? .31 : .23, color: [0xbb442e, 0xefae41, 0x258784][i],
+      })));
     }
     // Worn: a damaged building is cracked, patchy and leaning until it is repaired. Everything
     // that rides on the model (flames, lit windows, doors, washing) leans with it.
