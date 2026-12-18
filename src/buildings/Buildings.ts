@@ -416,11 +416,11 @@ const GLOW_MAT = new THREE.ShaderMaterial({
       if (vKind < 0.5) {
         // The opening: hottest low and central, darker at the frame.
         float h = clamp(1.0 - length(c * vec2(1.3, 1.0)) * 1.5 + (0.5 - vUv.y) * 0.35, 0.0, 1.0);
-        col = mix(ember, flame, h) * (0.55 + 0.6 * h);
+        col = mix(ember, flame, h) * (0.64 + 0.72 * h);
         // A window (not a doorway): the soft shadow of a head and shoulders passing the fire.
         if (vKind > 0.1) {
-          float body = smoothstep(0.34, 0.1, abs(vUv.x - vWho) * (1.0 + 1.6 * smoothstep(0.45, 0.8, vUv.y)));
-          col *= 1.0 - 0.78 * body * smoothstep(1.0, 0.82, vUv.y);
+          float body = 1.0 - smoothstep(0.1, 0.34, abs(vUv.x - vWho) * (1.0 + 1.6 * smoothstep(0.45, 0.8, vUv.y)));
+          col *= 1.0 - 0.78 * body * (1.0 - smoothstep(0.82, 1.0, vUv.y));
         }
       } else if (vKind > 2.5) {
         // A candle: a small white-hot flame drawn upward, inside a soft warm halo.
@@ -431,7 +431,7 @@ const GLOW_MAT = new THREE.ShaderMaterial({
       } else {
         // Halo on the wall, or the pool on the ground: a soft round falloff.
         float f = 1.0 - smoothstep(0.0, 0.5, length(c));
-        col = mix(ember, flame, f * 0.6) * f * f * (vKind < 1.5 ? 0.45 : 0.5);
+        col = mix(ember, flame, f * 0.6) * f * f * (vKind < 1.5 ? 0.56 : 0.68);
       }
       gl_FragColor = vec4(col * vFlick * vOn, 1.0);
     }`,
@@ -465,9 +465,9 @@ function glowParts(g: models.Glow, at: number, phase: number): THREE.BufferGeome
   const foot = g.y - g.h / 2;
   if (foot < 0.25 && g.h > 0.25) {
     // A doorway: firelight falls out across the ground in front.
-    const pool = new THREE.PlaneGeometry(span * 3 + 0.3, 1.1).rotateX(-Math.PI / 2);
+    const pool = new THREE.PlaneGeometry(span * 3.3 + 0.3, 1.38).rotateX(-Math.PI / 2);
     if (side) pool.rotateY(Math.PI / 2);
-    tag(pool.translate(side ? g.x + out * 0.5 : g.x, foot + 0.025, side ? g.z : g.z + out * 0.5), 2);
+    tag(pool.translate(side ? g.x + out * 0.61 : g.x, foot + 0.025, side ? g.z : g.z + out * 0.61), 2);
   }
   return parts;
 }

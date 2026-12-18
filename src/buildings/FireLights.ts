@@ -103,7 +103,7 @@ export class FireLights {
           float k = max(0.0, 1.0 - r);
           // A wide, soft ember-red skirt round a hotter, yellower heart.
           float wide = k * k * (1.0 + .65 * r), core = pow(k, 5.0);
-          vec3 c = vCol * (wide * vec3(1.0, 0.82, 0.62) + core * vec3(0.75, 0.85, 0.9) * vF);
+          vec3 c = vCol * (wide * vec3(0.94, 0.74, 0.53) + core * vec3(0.75, 0.85, 0.9) * vF);
           gl_FragColor = vec4(c * uNight, 1.0);
         }`,
       transparent: true,
@@ -145,7 +145,7 @@ export class FireLights {
       const f = this.still ? 1 : flicker(time, ph);
       // Only ever dimmed, never hidden: changing how many lights are visible makes every lit
       // material recompile its shader (a visible hitch at dusk and dawn).
-      l.light.intensity = dusk * l.level * (l.big ? 3.6 : 2.2) * l.bright * f;
+      l.light.intensity = dusk * l.level * (l.big ? 4.05 : 2.48) * l.bright * f;
       if (l.key === null || dusk === 0) continue;
       // The flame leans and ducks: its light slides over walls and faces rather than only pulsing.
       const sway = this.still ? 0 : l.big ? 0.12 : 0.06;

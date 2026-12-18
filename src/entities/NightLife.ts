@@ -17,9 +17,9 @@ const FIREFLY_VS = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     // Each blinks on its own beat: a slow swell, a bright pulse, then dark for a while.
     float b = fract(uTime * (0.22 + fract(aPhase * 7.1) * 0.18) + aPhase);
-    vGlow = (0.15 + 0.85 * smoothstep(0.0, 0.1, b) * (1.0 - smoothstep(0.3, 0.55, b))) * uVis;
+    vGlow = (0.045 + 0.955 * smoothstep(0.0, 0.1, b) * (1.0 - smoothstep(0.3, 0.55, b))) * uVis;
     // Small: pinpricks of light, a few pixels across even close to the camera.
-    gl_PointSize = clamp(uPx * 0.15 * projectionMatrix[1][1] / max(-mv.z, 0.5) * (0.5 + vGlow * 0.7), 1.5, uPx * 0.012);
+    gl_PointSize = clamp(uPx * 0.15 * projectionMatrix[1][1] / max(-mv.z, 0.5) * (0.5 + vGlow * 0.7), 1.5, uPx * 0.019);
     gl_Position = projectionMatrix * mv;
   }`;
 
@@ -30,7 +30,7 @@ const FIREFLY_FS = /* glsl */ `
     float core = 1.0 - smoothstep(0.0, 0.22, d), halo = (1.0 - smoothstep(0.0, 1.0, d)) * 0.3;
     float a = (core + halo) * vGlow;
     if (a < 0.003) discard;
-    gl_FragColor = vec4(vec3(0.96, 1.0, 0.29) * a * 3.5, 1.0);
+    gl_FragColor = vec4(vec3(1.0, 0.91, 0.21) * a * 3.5, 1.0);
   }`;
 
 /**
@@ -62,10 +62,11 @@ export class Fireflies {
       found++;
       // A swarm of a few, spread round the spot.
       const n = 5 + Math.floor(rng.next() * 6);
-      const spread = edge ? 3.2 : 5;
+      const spread = edge ? 2.4 : 5;
       for (let k = 0; k < n; k++) {
         const hx = x + (rng.next() - 0.5) * spread, hz = z + (rng.next() - 0.5) * spread;
-        homes.push(hx, Math.max(y, world.heightAt(hx, hz)), hz);
+        const ground = world.heightAt(hx, hz);
+        if (ground > .04) homes.push(hx, ground, hz);
       }
     }
     const n = homes.length / 3;
