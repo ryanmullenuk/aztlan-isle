@@ -720,7 +720,7 @@ const waterFrag = /* glsl */ `
     float rebound = smoothstep(0.54, 0.94, sin(shorePhase - hr.g * 4.2 - fn));
     float rock = hr.g * (0.32 + 0.22 * fn + 0.84 * hit + 0.4 * rebound * fn);
     rock *= mix(1.0, 0.72 + 0.48 * exposure, uSwash);
-    float foam = clamp(shore * 0.9 + bands * 0.4 + rock * 0.85 + surfFoam * 0.95 + backwash * 0.6 + bloom * ripFoam * .46, 0.0, 1.0);
+    float foam = clamp(shore * 0.9 + bands * 0.4 + rock * 0.85 + surfFoam * 0.95 + backwash * 0.6, 0.0, 1.0);
     foam *= smoothstep(0.2, 0.5, vnoise(p * 2.6 + vec2(t * 0.3, -t * 0.2)) + shore * 0.8 + rock * 0.4 + surfFoam * 1.6);
     foam *= inside * step(bed, level);
     // The white water round a disturbance, broken into lacy foam (out at sea too, beyond the map).
@@ -779,7 +779,7 @@ const waterFrag = /* glsl */ `
       lit += vec3(0.06, 0.55, 1.6) * lone * habitat * bioNight * 0.16;
       // Stirred water: the surf, swash and backwash light up where they churn.
       float churn = 0.4 + 0.6 * smoothstep(0.3, 0.75, vnoise(p * 1.4 + vec2(t * 0.25, -t * 0.18)));
-      float stir = clamp(surfFoam * 0.8 + shore * 0.55 + backwash * 0.6, 0.0, 1.0) * inside;
+      float stir = clamp(surfFoam * 0.8 + shore * 0.55 + backwash * 0.6 + bloom * ripFoam * .46, 0.0, 1.0) * inside;
       lit += vec3(0.08, 0.7, 1.45) * stir * churn * bioNight * (.45 + bloom);
       // Glowing water is seen, not seen through.
       bioA = clamp(shallowK * 0.5 + stream * 0.5 + stir * 0.6, 0.0, 0.85) * bioNight;
