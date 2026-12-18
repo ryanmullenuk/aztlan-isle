@@ -721,10 +721,11 @@ export class Terrain {
           vec2 wuv = (vWPos.xz + uWorld * 0.5) / uWorld;
           vec4 wr = texture2D(uWear, wuv);
           // Trodden ground is looked up a little off true (a slow wander of up to a quarter of a
-          // cell), so a path's edge meanders instead of following the grid it is stored on. Fields,
-          // paving and swamp keep the straight lookup.
+          // cell), so a path's edge meanders instead of following the grid it is stored on. Fields
+          // and swamp keep the straight lookup.
           vec2 wander = (vec2(vn2(vWPos.xz * 1.1 + 3.0), vn2(vWPos.xz * 1.1 + 31.0)) - 0.5) * 0.55;
-          float wv = texture2D(uWear, wuv + wander / uWorld).r;
+          vec4 worn = texture2D(uWear, wuv + wander / uWorld);
+          float wv = worn.r;
           vec4 dt = texture2D(uDetail, vWPos.xz * 0.3);
           // Smooth noise (not per-cell hash) so dirt paths have soft, organic edges.
           float grain = vn2(vWPos.xz * 2.3) * 0.65 + vn2(vWPos.xz * 7.0) * 0.35;
@@ -950,12 +951,16 @@ export class Terrain {
             }
           }
           // Stone paths: irregular flagstones with dark joints, ragged edges into the grass.
-          float pv = wr.b * step(-0.02, vWPos.y);
+          float pv = mix(wr.b, worn.b, .72) * step(-0.02, vWPos.y) * (1.0 - soil);
+          // Packed earth beneath the outer course, with grass growing back between stones.
+          float apron = smoothstep(.045, .46, pv) * (1.0 - smoothstep(.48, .96, pv));
+          diffuseColor.rgb = mix(diffuseColor.rgb, dirt, apron * .72);
           float pathK = smoothstep(0.42 + (grain - 0.5) * 0.25, 0.6 + (grain - 0.5) * 0.25, pv);
           if (pathK > 0.001) {
-            vec3 fl = flags(vWPos.xz * 2.4);
-            float gap = smoothstep(0.03, 0.1, fl.x);
-            vec3 stone = mix(lin(vec3(0.74, 0.66, 0.54)), lin(vec3(0.9, 0.84, 0.72)), fl.z) * (0.9 + 0.12 * vn2(vWPos.xz * 11.0));
+            vec3 fl = flags(vWPos.xz * 2.4 + wander * .42);
+            float gap = smoothstep(.025, .085 + .035 * (1.0 - pv), fl.x);
+            pathK *= smoothstep(.25, .68, pv + .26 * (fl.z - .5));
+            vec3 stone = mix(lin(vec3(0.64, 0.54, 0.41)), lin(vec3(0.82, 0.75, 0.61)), fl.z) * (0.9 + 0.12 * vn2(vWPos.xz * 11.0));
             stone *= 0.9 + 0.12 * smoothstep(0.06, 0.35, fl.x);
             vec3 joint = mix(lin(vec3(0.34, 0.29, 0.22)), lin(vec3(0.33, 0.42, 0.2)), smoothstep(0.4, 0.8, vn2(vWPos.xz * 3.0)));
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(joint, stone, gap), pathK);
