@@ -1,5 +1,5 @@
 import { replaceObstacles, type Footprint } from '../entities/WaterObstacles';
-import { leafMask } from './LeafMask';
+import { maskedMaterial, setLeafMask } from './LeafMask';
 import * as THREE from 'three';
 import { DetailBlend, DETAIL_SECONDS } from '../render/DetailBlend';
 import { View } from '../render/View';
@@ -181,21 +181,14 @@ export class Vegetation {
   private foliageMaterial(base: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
     let mat = this.masked.get(base);
     if (!mat) {
-      mat = base.clone();
-      mat.onBeforeCompile = base.onBeforeCompile;
-      mat.customProgramCacheKey = () => base.customProgramCacheKey() + '|cut-leaf';
+      mat = maskedMaterial(base);
       this.masked.set(base, mat);
     }
     return mat;
   }
 
   setLeafMasks(enabled: boolean): void {
-    for (const mat of this.masked.values()) {
-      if (!!mat.map === enabled) continue;
-      mat.map = enabled ? leafMask() : null;
-      mat.alphaTest = enabled ? .39 : 0;
-      mat.needsUpdate = true;
-    }
+    for (const mat of this.masked.values()) setLeafMask(mat, enabled);
   }
 
   /** Plants from the seed (and islets); any after these were planted by the player, in order. */

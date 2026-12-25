@@ -1512,7 +1512,7 @@ export class Game {
       this.wildlife?.reef.refreshTerrain(0,0,this.world.N-1,this.world.N-1);
     this.terrain.uniforms.uUltra.value = Number(ultra);
     this.water.shared.uUltra.value = Number(ultra);
-    this.water.shared.uCurrentDetail.value = FX.uSurfaceDetail.value;
+    this.water.setSurfaceDetail(FX.uSurfaceDetail.value);
     this.water.setReflections(this.preset);
     this.lighting.ultra = ultra;
     const was = this.applied;
@@ -3935,7 +3935,7 @@ export class Game {
     FX.uCamPos.value.copy(this.rig.camera.position);
     FX.uFocus.value.copy(this.rig.target);
     // Trees and awnings in the way thin out only when zoomed right in (from further out they stay whole).
-    FX.uCut.value = 1 - THREE.MathUtils.smoothstep(this.rig.cur.dist, 7, 15);
+    FX.uCut.value = this.photoMode ? 0 : 1 - THREE.MathUtils.smoothstep(this.rig.cur.dist, 7, 15);
     setCanopyFade(FX.uCut.value);
 
     const growth = [1.2, 1.0, 0.85, 0.5][this.time.seasonIndex] * (this.raining ? 1.6 : 1);

@@ -2,6 +2,7 @@ import { CAUSTIC_GLSL, causticTexture } from './Caustics';
 import { shoreSample } from '../terrain/BeachProfile';
 import { DeepSeaShadow, DEEP_SHADOW_GLSL } from './DeepSeaShadow';
 import * as THREE from 'three';
+import { maskedMaterial, setLeafMask } from '../vegetation/LeafMask';
 import { FlowMap } from './FlowMap';
 import { buildShoreField, SHORE_SURF_GLSL } from './Shoreline';
 import { IslandReflection, reflectionModeFor, type ReflectionMode } from './Reflection';
@@ -1147,6 +1148,13 @@ export class Water {
   readonly canalMat: THREE.ShaderMaterial;
   readonly heightTex: THREE.DataTexture;
   readonly shoreTex: THREE.DataTexture;
+  private fallFoliage?: THREE.MeshStandardMaterial;
+
+  setSurfaceDetail(detail: number): void {
+    this.shared.uCurrentDetail.value = detail;
+    if (this.fallFoliage) setLeafMask(this.fallFoliage, detail > 0);
+  }
+
   private readonly currents: FlowMap;
   private shoreData: Uint8Array;
   private heightData: Uint16Array;
@@ -1680,7 +1688,7 @@ export class Water {
     // moss on the crowns and ferns, bushes and vines growing on the ledges.
     const rng = new RNG(this.world.seed * 17 + 5);
     const b = new GeoBuilder();
-    const plants = new GeoBuilder();
+    const plants = new GeoBuilder(true);
     const leafy: THREE.BufferGeometry[] = [];
     const H0 = f.topY - f.poolY;
     const at = (a: number, l: number): [number, number] => [f.x + px * a + f.dx * l, f.z + pz * a + f.dz * l];
@@ -1688,7 +1696,7 @@ export class Water {
     const rock = (a: number, l: number, y0: number, w: number, h: number, d: number, turn = 0, moss = 0.55, wet = f.poolY + 0.08) => {
       const [x, z] = at(a, l);
       const seed = Math.floor(rng.next() * 1e6);
-      b.add(fractureStone(angularRockGeometry(seed), seed), { facet: true, color: rockColor(moss, wet), ao: { y0: y0 - 0.2, y1: y0 + h * 0.6, min: 0.6 } }, M.t(x, y0, z, 0, yaw + turn, 0, w / 2, h, d / 2));
+      b.add(fractureStone(angularRockGeometry(seed), seed, h > 2 && w > 1.2), { facet: true, color: rockColor(moss, wet), ao: { y0: y0 - 0.2, y1: y0 + h * 0.6, min: 0.6 } }, M.t(x, y0, z, 0, yaw + turn, 0, w / 2, h, d / 2));
       // Solid: nobody walks through a boulder.
       this.world.blockCircle(x, z, Math.max(w, d) * 0.42);
       return { x, z, top: y0 + h * 1.02, w, d };
@@ -1796,7 +1804,8 @@ export class Water {
       }
     }
     // Plants on the ledges: ferns and bushes on the crowns, vines hanging down the faces.
-    const fern = fernGeometry(false, 31), bush = bushGeometry(false, false, 41), flower = bushGeometry(true, false, 42);
+    const fern = fernGeometry(false, 31, true), bush = bushGeometry(false, false, 41, false, true);
+    const flower = bushGeometry(true, false, 42, false, true);
     const vine = new THREE.Color(0x4c702f), vineLeaf = new THREE.Color(0x7aa83f);
     for (const L of ledges) {
       const n = rng.int(2, 4);
@@ -1828,7 +1837,13 @@ export class Water {
     rocks.receiveShadow = true;
     rocks.name = 'waterfallRocks';
     this.group.add(rocks);
-    const green = new THREE.Mesh(mergeGeometries([plants.build(), ...leafy])!, treeMaterial());
+    const foliage = maskedMaterial(treeMaterial());
+    const greenery = [plants.build(), ...leafy];
+    for (const part of greenery) {
+      if (!part.hasAttribute('uv')) part.setAttribute('uv', new THREE.BufferAttribute(new Uint8Array(part.attributes.position.count * 2), 2, true));
+    }
+    this.fallFoliage = foliage;
+    const green = new THREE.Mesh(mergeGeometries(greenery)!, foliage);
     green.castShadow = true;
     green.receiveShadow = true;
     green.name = 'waterfallPlants';

@@ -37,3 +37,17 @@ export function bladeUV(g: THREE.BufferGeometry, strip: number, width: number, l
   }
   g.setAttribute('leafUV', new THREE.Float32BufferAttribute(uv, 2));
 }
+
+export function maskedMaterial(base: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const material = base.clone();
+  material.onBeforeCompile = base.onBeforeCompile;
+  material.customProgramCacheKey = () => base.customProgramCacheKey() + '|cut-leaf';
+  return material;
+}
+
+export function setLeafMask(material: THREE.MeshStandardMaterial, enabled: boolean): void {
+  if (!!material.map === enabled) return;
+  material.map = enabled ? leafMask() : null;
+  material.alphaTest = enabled ? .39 : 0;
+  material.needsUpdate = true;
+}
