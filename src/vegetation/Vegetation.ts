@@ -158,6 +158,12 @@ export class Vegetation {
   private fineDirty = false;
   private C = VEG.chunks;
   private lodTimer = 0;
+  private readonly lastLodCamera = new THREE.Vector3();
+  private lastTargetY = NaN;
+  private lastRange = NaN;
+  private lastShape = NaN;
+  private lastUltra = false;
+  private lodDirty = true;
   private blend = new DetailBlend();
   private previous = new Map<number, 'near' | 'mid' | 'far'>();
   private readyToBlend = false;
@@ -303,6 +309,7 @@ export class Vegetation {
     // Sea rocks poke out of the water so foam can curl around them.
     if (kind === 'searock') p.y = Math.max(w.heightAt(x, z) - 0.05, -0.32);
     this.plants.push(p);
+    this.lodDirty = true;
     const list = this.byCell.get(cell);
     if (list) list.push(p.id);
     else this.byCell.set(cell, [p.id]);
@@ -841,6 +848,7 @@ export class Vegetation {
   }
 
   private boundsOf(p: Plant): void {
+    this.lodDirty = true;
     for (const key of Object.keys(p.slots)) {
       const cm = this.chunks.get(`${key}|${p.chunk}`);
       if (cm) cm.bounds = true;
@@ -1203,29 +1211,39 @@ export class Vegetation {
   private pickNear(camPos: THREE.Vector3, range: number): void {
     const per = new Map<string, { id: number; d: number }[]>();
     const r2 = range * range;
-    for (const p of this.plants) {
-      if (p.state === PlantState.Gone || p.state === PlantState.Stump) continue;
-      const dx = p.x - camPos.x, dy = p.y - camPos.y, dz = p.z - camPos.z;
-      const d = dx * dx + dy * dy + dz * dz;
-      if (d > r2) continue;
-      const key = this.mainKey(p);
-      if (!this.fine.has(key)) continue;
-      let list = per.get(key);
-      if (!list) per.set(key, (list = []));
-      // Keep the current detailed tree until a newcomer is clearly closer.
-      // Enter at 94% of range, leave at 100%, with the original hard cap.
-      const tree = p.kind === 'broadleaf' || p.kind === 'palm' || p.kind === 'banana' || (p.kind === 'apple' && p.variant === 1);
-      const score = tree && !this.nearIds.has(p.id) ? d / (0.94 * 0.94) : d;
-      if (score <= r2) list.push({ id: p.id, d: score });
+    const half = this.world.N / (2 * this.C);
+    for (const chunk of this.chunks.values()) {
+      const key = chunk.def.key;
+      if (!chunk.def.mid || !this.fine.has(key)) continue;
+      const x = Math.max(0, Math.abs(camPos.x - chunk.center.x) - half);
+      const z = Math.max(0, Math.abs(camPos.z - chunk.center.z) - half);
+      if (x * x + z * z > r2) continue;
+      for (const id of chunk.ids) {
+        const p = this.plants[id];
+        if (p.state === PlantState.Gone || p.state === PlantState.Stump) continue;
+        const dx = p.x - camPos.x, dy = p.y - camPos.y, dz = p.z - camPos.z;
+        const d = dx * dx + dy * dy + dz * dz;
+        if (d > r2) continue;
+        let list = per.get(key);
+        if (!list) per.set(key, (list = []));
+        // Keep the current detailed tree until a newcomer is clearly closer.
+        // Enter at 94% of range, leave at 100%, with the original hard cap.
+        const tree = p.kind === 'broadleaf' || p.kind === 'palm' || p.kind === 'banana' || (p.kind === 'apple' && p.variant === 1);
+        const score = tree && !this.nearIds.has(p.id) ? d / (0.94 * 0.94) : d;
+        if (score <= r2) list.push({ id: p.id, d: score });
+      }
     }
     const next = new Set<number>();
     for (const [key, list] of per) {
-      list.sort((a, b) => a.d - b.d);
-      const ids = list.slice(0, VEG.fineCap * (this.ultra ? 3 : 1)).map((e) => e.id);
+      const cap = VEG.fineCap * (this.ultra ? 3 : 1);
+      if (list.length > cap) list.sort((a, b) => a.d - b.d || a.id - b.id);
+      const ids = this.fine.get(key)!.ids;
+      ids.length = 0;
+      for (let i = 0; i < Math.min(list.length, cap); i++) ids.push(list[i].id);
       ids.forEach((id) => next.add(id));
-      this.fine.get(key)!.ids = ids;
+
     }
-    for (const [key, f] of this.fine) if (!per.has(key)) f.ids = [];
+    for (const [key, f] of this.fine) if (!per.has(key)) f.ids.length = 0;
     // Plants that joined or left the layer: their chunk meshes need rewriting.
     let changed = false;
     for (const id of next) if (!this.nearIds.has(id)) { this.switching(this.plants[id]); this.touchMain(this.plants[id]); changed = true; }
@@ -1293,6 +1311,7 @@ export class Vegetation {
 
   /** Mark all meshes containing this plant for re-upload. */
   touch(p: Plant): void {
+    this.lodDirty = true;
     for (const key of Object.keys(p.slots)) {
       if (key === 'contact') {
         this.contactDirty = true;
@@ -1586,8 +1605,18 @@ export class Vegetation {
 
     // LOD: swap to low-detail geometry and hide small plants in distant chunks.
     this.lodTimer -= realDt;
-    const sweep = this.lodTimer <= 0;
-    if (this.lodTimer <= 0) {
+    // Finish both halves of a cross-fade even if the camera just stopped.
+    // Rotation alone does not change the distance-based detail selection.
+    const sweep = this.lodTimer <= 0 && (this.lodDirty || this.previous.size > 0 ||
+      this.lastLodCamera.distanceToSquared(camPos) > .0025 || this.lastTargetY !== camTarget.y ||
+      this.lastRange !== lodDist || this.lastShape !== shapeLod || this.lastUltra !== this.ultra);
+    if (sweep) {
+      this.lodDirty = false;
+      this.lastLodCamera.copy(camPos);
+      this.lastTargetY = camTarget.y;
+      this.lastRange = lodDist;
+      this.lastShape = shapeLod;
+      this.lastUltra = this.ultra;
       this.lodTimer = DETAIL_SECONDS;
       for (const [id, old] of this.previous) {
         this.touchMain(this.plants[id]);
@@ -1626,9 +1655,9 @@ export class Vegetation {
     this.blend.advance(this.lodTimer);
 
     let changed = false;
-    for (const [k, cm] of this.chunks) {
+    for (const cm of this.chunks.values()) {
       if (!cm.dirty) continue;
-      this.writeChunk(cm, k.split('|')[0]);
+      this.writeChunk(cm, cm.def.key);
       changed = true;
     }
     if (sweep || changed) this.overviewBatches(camPos.y - camTarget.y > Math.max(120, lodDist * 1.5), changed);
