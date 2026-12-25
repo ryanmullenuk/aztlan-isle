@@ -96,7 +96,7 @@ export class LightShafts {
         uniform vec3 uAxis;
         uniform float uK, uTime;
         varying vec2 vUv;
-        varying float vA, vGap;
+        varying float vA, vGap, vPath, vPhase;
         void main() {
           vUv = uv;
           // Offset the narrower stream of light for each gap in the canopy.
@@ -107,6 +107,11 @@ export class LightShafts {
           vec3 toCam = normalize(cameraPosition - c);
           // Seen end-on a ribbon is nothing but its edge: let it go.
           float along = abs(dot(toCam, uAxis));
+          // Approximate optical path through a cylinder of suspended mist.
+          // Cap the path looking along the beam and fade before the lens enters it.
+          vPath = min(1.85, inversesqrt(max(.1, 1.0 - along * along)));
+          vPhase = aShape.z + .31 * uTime;
+          show *= smoothstep(.45, 2.5, distance(cameraPosition, c));
           vA = show * (1.0 - along * along * along * along) * (0.72 + 0.28 * sin(uTime * 0.5 + aShape.z));
           vec3 side = normalize(cross(uAxis, toCam) + 1e-5);
           // Spreading a little toward the ground.
@@ -116,7 +121,7 @@ export class LightShafts {
       fragmentShader: /* glsl */ `
         uniform vec3 uCol;
         varying vec2 vUv;
-        varying float vA, vGap;
+        varying float vA, vGap, vPath, vPhase;
         void main() {
           float across = 1.0 - abs(vUv.x - 0.5) * 2.0;
           across = across * across * (3.0 - 2.0 * across);
@@ -124,7 +129,11 @@ export class LightShafts {
           float along = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.5, 1.0, vUv.y));
           float slit = 1.0 - smoothstep(.025, .16, abs(vUv.x - vGap));
           float split = 1.0 - smoothstep(.0, .09, abs(vUv.x - (1.0 - vGap)));
-          vec3 beam = uCol * (.76 + .87 * slit + .35 * split);
+          float chord = sqrt(max(0., 4. * vUv.x * (1. - vUv.x)));
+          float haze = .5 + .5 * sin(vPhase + 8. * vUv.y + 1.3 * sin(vPhase + vUv.y * 5.));
+          float density = chord * vPath * (.76 + .32 * haze);
+          float scatter = 1. - exp(-density);
+          vec3 beam = uCol * scatter * (1.10 + 1.65 * slit + .65 * split);
           gl_FragColor = vec4(beam * across * along * vA, 1.0);
         }`,
       transparent: true,
@@ -132,6 +141,7 @@ export class LightShafts {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
+    this.mat.forceSinglePass = true; // Flat ribbons have no back layer.
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 17;
