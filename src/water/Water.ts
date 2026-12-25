@@ -2,6 +2,7 @@ import { CAUSTIC_GLSL, causticTexture } from './Caustics';
 import { shoreSample } from '../terrain/BeachProfile';
 import { DeepSeaShadow, DEEP_SHADOW_GLSL } from './DeepSeaShadow';
 import * as THREE from 'three';
+import { FlowMap } from './FlowMap';
 import { buildShoreField, SHORE_SURF_GLSL } from './Shoreline';
 import { IslandReflection, reflectionModeFor, type ReflectionMode } from './Reflection';
 import { COLORS, WORLD } from '../config';
@@ -70,6 +71,8 @@ const waterFrag = /* glsl */ `
   ${DEEP_SHADOW_GLSL}
   uniform float uDeepPatchSurface;
   uniform sampler2D uShore;
+  uniform sampler2D uCurrent;
+  uniform float uCurrentDetail;
   uniform sampler2D uCloudShade;
   uniform float uShadeScale;
   uniform float uShadeStrength;
@@ -353,6 +356,22 @@ const waterFrag = /* glsl */ `
     // Far away the surface settles into a smooth sheen; glassy in very shallow water.
     float gK = mix(1.0, 0.5, smoothstep(0.15, 0.8, fw)) * mix(0.3, 1.0, smoothstep(0.05, 0.9, depth));
     grad *= gK;
+    // Cross-fade two short journeys down the same flow field. Each phase
+    // resets at zero weight so the pattern never snaps or stretches forever.
+    float currentLace = 0.;
+    float drift = 0.;
+    if (uCurrentDetail > .0 && fw < .24 && depth < 4. && inMap > .0) {
+      vec4 field = (texture2D(uCurrent, uv) * 255. - 128.) / 126.;
+      vec2 velocity = uSwash > .5 ? field.rg + field.ba * .52 : field.ba * uFlow;
+      drift = min(length(velocity), 1.) * (1. - smoothstep(.06,.24,fw))
+        * (1. - smoothstep(2.,4.,depth)) * uCurrentDetail;
+      float f = fract(t * .28);
+      vec2 track = p * 1.07;
+      float first = texture2D(uLightNet, track - velocity * f + .37).r;
+      float second = texture2D(uLightNet, track - velocity * fract(f + .5)).r;
+      currentLace = mix(second, first, 1. - abs(2. * f - 1.)) * drift;
+      grad += vec2(-velocity.y, velocity.x) * currentLace * .22;
+    }
     if (uSwash > .5 && uDeepPressure.x > .0001) {
       vec3 pressure = deepSeaPressure(p);
       float deep = smoothstep(5.5, 7.0, max(uSurface - bed, 0.0));
@@ -678,7 +697,7 @@ const waterFrag = /* glsl */ `
       // and flecks the further the wave has left it.
       // Carry foam shoreward and stretch the trailing fragments back out.
       vec2 washUV = p + outward * (0.26 * sin(shorePhase) + 0.12 * pr);
-      float n1 = vnoise(washUV * 2.4 + vec2(t * 0.3, -t * 0.22));
+      float n1 = mix(vnoise(washUV * 2.4 + vec2(t * 0.3, -t * 0.22)), .48, drift * .5) + currentLace * .52;
       float n2 = mix(vnoise(washUV * 6.5 - vec2(t * 0.45, t * 0.3)), 0.5, smoothstep(0.055, 0.22, fw));
       float tip = smoothstep(0.0, 0.14, pr);
       float aa = fw / lamS;
@@ -724,6 +743,7 @@ const waterFrag = /* glsl */ `
     foam *= smoothstep(0.2, 0.5, vnoise(p * 2.6 + vec2(t * 0.3, -t * 0.2)) + shore * 0.8 + rock * 0.4 + surfFoam * 1.6);
     foam *= inside * step(bed, level);
     // The white water round a disturbance, broken into lacy foam (out at sea too, beyond the map).
+    foam = max(foam, currentLace * (.22 + .56 * rock + .34 * uFlow));
     foam = max(foam, clamp(ripFoam, 0.0, 1.0) * smoothstep(0.3, 0.7, vnoise(p * 4.6 + vec2(t * 0.2, -t * 0.15)) * 0.7 + vnoise(p * 1.3 - t * 0.1) * 0.3 + ripFoam * 0.4));
     foam *= step(bed, level);
     lit = mix(lit, cFoam * mix(0.3, 1.05, uDay) * foamTone, foam);
@@ -1127,6 +1147,7 @@ export class Water {
   readonly canalMat: THREE.ShaderMaterial;
   readonly heightTex: THREE.DataTexture;
   readonly shoreTex: THREE.DataTexture;
+  private readonly currents: FlowMap;
   private shoreData: Uint8Array;
   private heightData: Uint16Array;
   private res: number;
@@ -1141,6 +1162,7 @@ export class Water {
   private plungeAt = new THREE.Vector3();
   private sprayAcc = 0;
   readonly shared = {
+    uCurrentDetail: { value: 1 },
     uUltra: { value: 0 },
     uTime: { value: 0 },
     uWorld: { value: WORLD.size },
@@ -1177,6 +1199,7 @@ export class Water {
 
   constructor(private world: World) {
     this.deepShadow = new DeepSeaShadow(world);
+    this.currents = new FlowMap(world);
     this.res = world.N * 2;
     this.heightData = new Uint16Array(this.res * this.res * 4);
     this.shoreData = new Uint8Array(this.res * this.res * 4);
@@ -1210,6 +1233,7 @@ export class Water {
           ...colorUniforms(),
           uHeight: { value: this.heightTex },
           uShore: { value: this.shoreTex },
+          uCurrent: { value: this.currents.texture },
           uCloudShade: { value: null as THREE.Texture | null },
           uShadeScale: { value: 0 },
           uShadeStrength: { value: 0 },
@@ -1433,6 +1457,7 @@ export class Water {
     this.shoreDistance();
     // Exposure rays reach 16 units; active surf reaches 12. Refresh their combined influence only.
     buildShoreField(this.heightF, this.shoreD, this.res, this.shoreData, [x0 - 58, z0 - 58, x1 + 58, z1 + 58]);
+    this.currents.refresh(this.shoreData, this.heightF, [cx0 - 34, cz0 - 34, cx1 + 34, cz1 + 34]);
     this.shoreTex.needsUpdate = true;
     this.heightTex.needsUpdate = true;
   }

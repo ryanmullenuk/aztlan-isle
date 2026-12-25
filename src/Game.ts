@@ -1512,6 +1512,7 @@ export class Game {
       this.wildlife?.reef.refreshTerrain(0,0,this.world.N-1,this.world.N-1);
     this.terrain.uniforms.uUltra.value = Number(ultra);
     this.water.shared.uUltra.value = Number(ultra);
+    this.water.shared.uCurrentDetail.value = FX.uSurfaceDetail.value;
     this.water.setReflections(this.preset);
     this.lighting.ultra = ultra;
     const was = this.applied;
