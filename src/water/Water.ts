@@ -980,9 +980,11 @@ const poolVert = /* glsl */ `
   attribute float aIn;
   varying vec2 vUv;
   varying float vIn;
+  varying vec3 vPoolWorld;
   void main() {
     vUv = uv;
     vIn = aIn;
+    vPoolWorld = (modelMatrix * vec4(position, 1.)).xyz;
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
@@ -995,8 +997,12 @@ const poolFrag = /* glsl */ `
   uniform float uTime;
   uniform float uDay;
   uniform float uR;
+  uniform sampler2D uReflect;
+  uniform mat4 uReflectMat;
+  uniform float uReflectK;
   varying vec2 vUv;
   varying float vIn;
+  varying vec3 vPoolWorld;
   float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   vec2 hsh2(vec2 p){ return vec2(hsh(p), hsh(p + 17.31)); }
   float vnoise(vec2 p){
@@ -1030,7 +1036,19 @@ const poolFrag = /* glsl */ `
     col = mix(col, vec3(0.85, 0.95, 0.9), rim * 0.35);
     float a = mix(0.38, 0.84, depth);
     a = max(a, rim * 0.8);
-    gl_FragColor = vec4(col * mix(0.3, 1.0, uDay), a);
+    col *= mix(.3, 1., uDay);
+    if (uReflectK > .001) {
+      vec4 proj = uReflectMat * vec4(vPoolWorld, 1.);
+      vec2 uvMirror = proj.xy / max(.001, proj.w);
+      uvMirror += (vec2(current, shelf) - .5) * vec2(.014, .027);
+      vec2 edge = min(uvMirror, 1. - uvMirror);
+      float fade = smoothstep(.0, .045, min(edge.x, edge.y));
+      vec4 image = texture2D(uReflect, clamp(uvMirror, .0, 1.));
+      float grazing = 1. - abs(normalize(cameraPosition - vPoolWorld).y);
+      float weight = (.12 + .55 * grazing * grazing) * depth * fade * uReflectK;
+      col = mix(col, image.rgb, weight * image.a);
+    }
+    gl_FragColor = vec4(col, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -1329,6 +1347,8 @@ export class Water {
   /** Which mirror the sea uses; until setReflections() says, only ultra gets one (the real one). */
   private mirror: ReflectionMode | null = null;
   private frameNo = 0;
+  private poolMirror: IslandReflection | null = null;
+  private mirrorPool = false;
 
   /**
    * How the sea mirrors the island, by graphics preset: a mirrored render of the scene on high and
@@ -1346,6 +1366,8 @@ export class Water {
       this.deepPatch.geometry.computeBoundingSphere();
       this.deepPatch.geometry.boundingSphere!.radius += 2;
     }
+    this.mirrorPool = preset === 'ultra';
+    if (!this.mirrorPool) this.poolMirror?.dispose();
     this.mirror = reflectionModeFor(preset);
     this.reflection.every = preset === 'ultra' ? 1 : 2;
     this.oceanMat.uniforms.uMirror.value = this.mirror === 'cheap' ? 1 : 0;
@@ -1545,8 +1567,13 @@ export class Water {
       const f = w.waterfall;
       // Covers the whole basin (a capsule from the foot of the cliff to the pool); clipped to it below.
       const R = Math.hypot(f.poolR + 0.6, f.poolR + 1.2) + 0.4;
+      const mirrorUniforms = {
+        uReflect: { value: null as THREE.Texture | null },
+        uReflectMat: { value: new THREE.Matrix4() },
+        uReflectK: { value: 0 },
+      };
       const poolMat = new THREE.ShaderMaterial({
-        uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.shared.uTime, uDay: this.shared.uDay, uR: { value: R }, uLightNet: {value: causticTexture()} },
+        uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.shared.uTime, uDay: this.shared.uDay, uR: { value: R }, ...mirrorUniforms, uLightNet: {value: causticTexture()} },
         vertexShader: poolVert,
         fragmentShader: poolFrag,
         transparent: true,
@@ -1587,6 +1614,23 @@ export class Water {
       pool.position.set(cx0, f.poolY + 0.004, cz0);
       pool.renderOrder = 11;
       this.group.add(pool);
+      // Different water heights need distinct clipping planes. Exclude both
+      // surfaces from each other's pass to prevent recursive mirror draws.
+      this.reflection.exclude(pool);
+      const mirror = this.poolMirror = new IslandReflection(mirrorUniforms, pool.position.y,
+        [pool, this.ocean, this.deepPatch]);
+      mirror.maxSize = 512;
+      mirror.scale = .35;
+      mirror.every = 3;
+      const eye = new THREE.Vector3();
+      pool.name = 'waterfallPool';
+      pool.onBeforeRender = (renderer, scene, camera) => {
+        if (!this.mirrorPool) return;
+        const distance = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(pool.position);
+        if (distance >= 32) return mirror.off();
+        mirror.render(renderer, scene as THREE.Scene, camera, this.frameNo);
+        mirrorUniforms.uReflectK.value *= 1 - THREE.MathUtils.smoothstep(distance, 20, 32);
+      };
     }
   }
 

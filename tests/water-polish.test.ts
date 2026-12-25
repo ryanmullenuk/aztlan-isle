@@ -215,3 +215,27 @@ test('a wake has a second, slower pair of arms inside the first, and swimmers le
   assert.ok(g.drawRange.count > 0);
   assert.ok(Array.from(pos.slice(0, used * 3)).every(Number.isFinite));
 });
+
+test('plunge pool mirrors only nearby Ultra views and releases the texture on downgrade', () => {
+  const world = new World();
+  world.waterfall = { x: 4, z: -4.2, dx: 0, dz: 1, topY: 5, bottomY: 0, poolY: 1, poolR: 3 };
+  const water = new Water(world);
+  const pool = water.group.getObjectByName('waterfallPool') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  const r = fakeRenderer(), scene = new THREE.Scene();
+  r.watch = [pool, water.ocean];
+  const draw = (d: number) => pool.onBeforeRender(r as unknown as THREE.WebGLRenderer,
+    scene, view(35, d), pool.geometry, pool.material, new THREE.Group());
+  water.setReflections('high');
+  draw(12);
+  water.setReflections('ultra');
+  draw(60);
+  assert.equal(r.drawn.length, 0);
+  draw(12);
+  assert.equal(r.drawn.length, 1);
+  assert.deepEqual(r.drawn[0].hidden, [true, true]);
+  const u = pool.material.uniforms;
+  assert.ok(u.uReflect.value && u.uReflectK.value > .9);
+  water.setReflections('medium');
+  assert.equal(u.uReflect.value, null);
+  assert.equal(u.uReflectK.value, 0);
+});
