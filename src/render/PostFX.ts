@@ -561,7 +561,7 @@ export class PostFX {
     // EffectComposer keeps its own pixel ratio. It must follow quality changes,
     // otherwise lowering quality leaves every post-processing pass at the old resolution.
     if (pr !== this.pixelRatio) this.composer.setPixelRatio(pr);
-    this.composer.setSize(w, h);
+    if (w !== this.width || h !== this.height) this.composer.setSize(w, h);
     this.width = w;
     this.height = h;
     this.pixelRatio = pr;

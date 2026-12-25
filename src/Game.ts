@@ -1,3 +1,4 @@
+import { FramePacing, MotionWindow } from './render/FramePacing';
 import { WildlifeEncounters, type EncounterKind, type WildlifeEncounter } from './entities/WildlifeEncounters';
 import { buildingNotice, QUIET_BUILDINGS } from './ui/buildingNotice';
 import { BuildingThumbs } from './render/BuildingThumb';
@@ -3765,7 +3766,7 @@ export class Game {
     this.slowSeconds = this.fps.value < target * .94 ? this.slowSeconds + 1 : 0;
     // Comfortably fast for a good while after a cut in resolution: win a step of it back.
     this.fastSeconds = this.fps.value > Math.min(58, target * 1.25) ? this.fastSeconds + 1 : 0;
-    if (this.fastSeconds >= 30 && scale < 1) {
+    if (this.fastSeconds >= 30 && !this.pacing.sustained && scale < 1) {
       this.fastSeconds = 0;
       s.renderScale = Math.min(1, Math.round((scale + 0.1) * 100) / 100);
       this.applySettings();
@@ -4219,6 +4220,9 @@ export class Game {
   }
 
   /** Drawing at the lower moving resolution, and how long the camera has been still. */
+  private readonly pacing = new FramePacing();
+  private readonly rendererSize = new THREE.Vector2();
+  private readonly motionWindow = new MotionWindow();
   private lowRes = false;
   private motionScale = MOTION_RES;
   private stillFor = 0;
@@ -4241,16 +4245,24 @@ export class Game {
     // Translation is in world units: compare it against how far out the camera is.
     const moved = change > 0.0015 * Math.max(1, cam.position.distanceTo(this.rig.target) * 0.05);
     this.stillFor = moved ? 0 : this.stillFor + realDt;
-    const want = this.settings.motionRes && !this.settings.pixel && this.playing && (moved || (this.lowRes && this.stillFor < 0.25));
+    const auto = this.settings.autoQuality;
+    const idleCap = this.settings.batterySaver && this.stillFor > 1.5;
+    if (auto && this.playing && !idleCap) this.pacing.sample(realDt, FRAME_BUDGET[this.preset]);
+    const stressed = auto && this.pacing.constrained;
+    const want = this.motionWindow.update(this.settings.motionRes && !this.settings.pixel && this.playing,
+      moved, this.stillFor, realDt, stressed);
     if (want === this.lowRes) return;
     // Pick once per camera gesture, avoiding repeated render-target allocations.
     if (want) {
       const underLoad = this.settings.autoQuality && this.slowSeconds > 0 && this.fps.value < FRAME_BUDGET[this.preset] * .8;
-      this.motionScale = underLoad ? .62 : MOTION_RES;
+      this.motionScale = stressed || underLoad ? .62 : MOTION_RES;
     }
     this.lowRes = want;
+    // setPixelRatio already resizes the drawing buffer. The CSS size, camera
+    // projection and layout are unchanged during a gesture.
     this.renderer.setPixelRatio(this.pixelRatio());
-    this.resize();
+    this.renderer.getSize(this.rendererSize);
+    this.post.setSize(this.rendererSize.x, this.rendererSize.y);
   }
 
   private flareTurn = 0;
