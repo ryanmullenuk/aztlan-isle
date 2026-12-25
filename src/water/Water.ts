@@ -9,7 +9,7 @@ import { COLORS, WORLD } from '../config';
 import { World } from '../world/World';
 import { GeoBuilder, M, P, lumpy } from '../render/GeoBuilder';
 import { rockMaterial, treeMaterial } from '../render/materials';
-import { angularRockGeometry, rockColor } from '../render/rocks';
+import { angularRockGeometry, fractureStone, rockColor } from '../render/rocks';
 import { bushGeometry, fernGeometry } from '../vegetation/models';
 import { hangingVine } from '../vegetation/detail';
 import { Particles } from '../render/Particles';
@@ -1687,7 +1687,8 @@ export class Water {
     /** A rock: across / along the fall, base height, size (across, height, along), turn, moss. */
     const rock = (a: number, l: number, y0: number, w: number, h: number, d: number, turn = 0, moss = 0.55, wet = f.poolY + 0.08) => {
       const [x, z] = at(a, l);
-      b.add(angularRockGeometry(Math.floor(rng.next() * 1e6)), { facet: true, color: rockColor(moss, wet), ao: { y0: y0 - 0.2, y1: y0 + h * 0.6, min: 0.6 } }, M.t(x, y0, z, 0, yaw + turn, 0, w / 2, h, d / 2));
+      const seed = Math.floor(rng.next() * 1e6);
+      b.add(fractureStone(angularRockGeometry(seed), seed), { facet: true, color: rockColor(moss, wet), ao: { y0: y0 - 0.2, y1: y0 + h * 0.6, min: 0.6 } }, M.t(x, y0, z, 0, yaw + turn, 0, w / 2, h, d / 2));
       // Solid: nobody walks through a boulder.
       this.world.blockCircle(x, z, Math.max(w, d) * 0.42);
       return { x, z, top: y0 + h * 1.02, w, d };

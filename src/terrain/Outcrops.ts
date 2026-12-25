@@ -2,7 +2,7 @@ import { replaceObstacles } from '../entities/WaterObstacles';
 import * as THREE from 'three';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { rockMaterial } from '../render/materials';
-import { angularRockGeometry, boulderGeometry, rockColor } from '../render/rocks';
+import { angularRockGeometry, boulderGeometry, fractureStone, rockColor } from '../render/rocks';
 import { SEA_SURFACE } from '../water/Water';
 import { World } from '../world/World';
 
@@ -26,14 +26,14 @@ function rand(i: number, salt: number): number {
   return s - Math.floor(s);
 }
 
-function shapeGeometry(kind: Kind, k: number): THREE.BufferGeometry {
+function shapeGeometry(kind: Kind, k: number, refine: boolean): THREE.BufferGeometry {
   const b = new GeoBuilder();
   const seed = 9100 + kind * 97 + k * 13;
   if (kind === Kind.Crag) {
     // Columns and blocks of cliff rock: angular prisms with tilted, broken tops (unit size: about 2
     // across, 1 tall), or fractured boulders for the chunkier ledges.
     const g = k < 4 ? angularRockGeometry(seed, { taper: 0.84 + (k % 2) * 0.08, tilt: 0.1 + k * 0.02 }) : boulderGeometry(seed, { height: 1, sink: 0.25, fractures: 3, flat: 0.8 });
-    b.add(g, { facet: true, color: rockColor(0.4), ao: { y0: -0.2, y1: 0.7, min: 0.62 } });
+    b.add(fractureStone(g, seed, refine), { facet: true, color: rockColor(0.4), ao: { y0: -0.2, y1: 0.7, min: 0.62 } });
   } else if (kind === Kind.Slab) {
     // Bedrock breaking through the turf: low, wide, flat-topped.
     // Weathered darker than loose stone, with moss in the hollows.
@@ -201,7 +201,9 @@ export class Outcrops {
     }));
     const byKey = new Map<string, Piece[]>();
     for (const pc of pieces) {
-      const key = `${pc.kind}:${pc.shape}`;
+      // Refine only the two largest column variants on Ultra.
+      const refine = this.ultra && pc.kind === Kind.Crag && pc.shape < 2;
+      const key = `${pc.kind}:${pc.shape}${refine ? ':fine' : ''}`;
       let l = byKey.get(key);
       if (!l) byKey.set(key, (l = []));
       l.push(pc);
@@ -216,7 +218,7 @@ export class Outcrops {
         let geo = this.geos.get(key);
         if (!geo) {
           const [k, sh] = key.split(':').map(Number);
-          geo = shapeGeometry(k as Kind, sh);
+          geo = shapeGeometry(k as Kind, sh, key.endsWith(':fine'));
           this.geos.set(key, geo);
         }
         mesh = new THREE.InstancedMesh(geo, rockMaterial(), Math.ceil(list.length * 1.3) + 8);

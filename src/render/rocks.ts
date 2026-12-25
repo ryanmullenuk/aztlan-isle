@@ -163,6 +163,34 @@ export function subdivideFacets(g: THREE.BufferGeometry, levels = 1): THREE.Buff
   return r;
 }
 
+/**
+ * Displace along radial joint lines in local stone space. Coincident vertices
+ * must see exactly the same height even where the face normals disagree.
+ * Inset only, retaining the footprint and the lip supporting plants.
+ */
+export function fractureStone(source: THREE.BufferGeometry, seed: number, refine = false): THREE.BufferGeometry {
+  const g = refine ? subdivideFacets(source.index ? source.toNonIndexed() : source) : source;
+  const p = g.getAttribute('position');
+  const phase = seed * 2.39996;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const t = THREE.MathUtils.smoothstep(y, -.08, .32);
+    const seam = Math.abs(Math.sin(x * 4.9 - z * 3.7 + .54 * y + phase));
+    const layer = Math.abs(Math.sin(y * 7.2 + .82 * x + phase * .3));
+    const inset = t * (.115 * (1 - seam) ** 3 + .074 * (1 - layer) ** 2);
+    p.setXYZ(i, x * (1 - inset), y - .035 * t * seam * Math.min(1, x*x + z*z), z * (1 - inset));
+  }
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  return g;
+}
+
+export function coastalStone(seed: number, opts: Parameters<typeof angularRockGeometry>[1], levels: number): THREE.BufferGeometry {
+  const base = angularRockGeometry(seed, opts);
+  return fractureStone(levels ? subdivideFacets(base, levels) : base, seed);
+}
+
 /** Sea moss: weed and algae growing on a rock round the waterline (y0 to y1), on this share of it. */
 export interface SeaMoss {
   y0: number;
