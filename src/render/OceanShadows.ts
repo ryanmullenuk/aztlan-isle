@@ -8,7 +8,26 @@ export function oceanShadowStrength(y: number): number {
   return (1 - THREE.MathUtils.smoothstep(depth, 0, .3) * .55) * (1 - THREE.MathUtils.smoothstep(depth, .25, 1.5));
 }
 
-export function patchOceanShadows(mat: THREE.MeshStandardMaterial): void {
+// r186 uses a comparison sampler. Estimate blocker separation in three depth
+// bands rather than binding the sun map a second time as an unfiltered texture.
+// The directional shadow frustum spans 399 world units (see Lighting).
+const contactChunk = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
+  'float radius = shadowRadius * texelSize.x;',
+  `float radius = shadowRadius * texelSize.x;
+   if (uContactSun > 0.0) {
+     float coverage = 0.0, separation = 0.0;
+     for (int j = 0; j < 4; ++j) {
+       vec2 probe = shadowCoord.xy + vogelDiskSample(j, 4, 0.7) * radius * .78;
+       coverage += 1.0 - texture(shadowMap, vec3(probe, shadowCoord.z));
+       separation += .45 * (1.0 - texture(shadowMap, vec3(probe, shadowCoord.z - .75 / 399.0)));
+       separation += .55 * (1.0 - texture(shadowMap, vec3(probe, shadowCoord.z - 3.0 / 399.0)));
+     }
+     float distant = separation / max(coverage, .25);
+     radius = mix(radius, mix(.85 * texelSize.x, radius * 1.28, distant), uContactSun);
+   }`
+);
+
+export function patchOceanShadows(mat: THREE.MeshStandardMaterial, contact = { value: 0 }): void {
   if (patched.has(mat)) return;
   patched.add(mat);
   const previous = mat.onBeforeCompile, cacheKey = mat.customProgramCacheKey();
@@ -33,6 +52,9 @@ export function patchOceanShadows(mat: THREE.MeshStandardMaterial): void {
         float depth = max(0.0, ${SEA_SURFACE} - vOceanShadowY);
         return (1.0 - smoothstep(0.0, 0.3, depth) * 0.55) * (1.0 - smoothstep(0.25, 1.5, depth));
       }`);
+    shader.uniforms.uContactSun = contact;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',
+      'uniform float uContactSun;\n' + contactChunk);
     const lights = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= ([^;]+);/g,
       (_match, factor: string) => `directLight.color *= mix(1.0, (${factor}), oceanShadowStrength());`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', lights);
@@ -41,12 +63,12 @@ export function patchOceanShadows(mat: THREE.MeshStandardMaterial): void {
   mat.needsUpdate = true;
 }
 
-export function fadeOceanShadows(scene: THREE.Object3D): void {
+export function fadeOceanShadows(scene: THREE.Object3D, contact?: THREE.IUniform<number>): void {
   scene.traverse(object => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh || !mesh.receiveShadow) return;
     for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-      if (mat instanceof THREE.MeshStandardMaterial) patchOceanShadows(mat);
+      if (mat instanceof THREE.MeshStandardMaterial) patchOceanShadows(mat, contact);
     }
   });
 }

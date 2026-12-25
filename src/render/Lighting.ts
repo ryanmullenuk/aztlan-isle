@@ -114,6 +114,8 @@ export class Lighting {
   eclipse = 0;
   ultra = false;
 
+  readonly contactSun = { value: 0 };
+
   constructor(scene: THREE.Scene, shadowSize: number) {
     this.sun = new THREE.DirectionalLight(COLORS.sunWarm, 3.2);
     this.sun.castShadow = true;
@@ -295,6 +297,8 @@ export class Lighting {
       sc.bottom = -r;
       sc.updateProjectionMatrix();
     }
+    // Only pay for blocker probes in close Ultra views where contact is visible.
+    this.contactSun.value = this.ultra ? 1 - THREE.MathUtils.smoothstep(viewRadius, 20, 42) : 0;
     const texel = (2 * r) / this.sun.shadow.mapSize.x;
     const dir = _dir.copy(s.sunDir).normalize();
     const right = _right.crossVectors(UP, dir);
