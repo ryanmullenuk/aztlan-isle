@@ -1169,6 +1169,7 @@ export class Water {
   private rapidAcc = 0;
   private plungeAt = new THREE.Vector3();
   private sprayAcc = 0;
+  private sprayRate = 125;
   readonly shared = {
     uCurrentDetail: { value: 1 },
     uUltra: { value: 0 },
@@ -1336,6 +1337,7 @@ export class Water {
    */
   setReflections(preset: string): void {
     this.deepShadow.setPreset(preset);
+    this.sprayRate = preset === 'low' ? 38 : preset === 'medium' ? 80 : preset === 'high' ? 125 : 165;
     const segments = preset === 'low' ? 24 : preset === 'medium' ? 36 : 48;
     if (segments !== this.deepSegments) {
       this.deepSegments = segments;
@@ -1950,17 +1952,25 @@ export class Water {
     if (f && this.spray && this.fallMist && dt > 0) {
       const px = -f.dz, pz = f.dx;
       const P0 = this.plungeAt;
-      this.sprayAcc += dt;
-      // Droplets: a steady fountain of small splashes along the line where the curtain lands.
-      while (this.sprayAcc > 0.008) {
-        this.sprayAcc -= 0.008;
-        const across = (Math.random() - 0.5) * 2.0;
-        const out = 0.4 + Math.random() * 1.6;
-        const a = (Math.random() - 0.5) * 1.6;
-        this.spray.spawn(P0.x + px * across, P0.y, P0.z + pz * across, f.dx * out * Math.cos(a) + px * Math.sin(a) * out * 0.6, 1.4 + Math.random() * 2.4, f.dz * out * Math.cos(a) + pz * Math.sin(a) * out * 0.6, 0.55 + Math.random() * 0.55, 0.05 + Math.random() * 0.07);
-        if (Math.random() < 0.09) {
-          // Mist: slow soft billows drifting downstream and rising, growing as they go.
-          this.fallMist.spawn(P0.x + px * (Math.random() - 0.5) * 2.4, P0.y + 0.1 + Math.random() * 0.4, P0.z + pz * (Math.random() - 0.5) * 2.4, f.dx * (0.3 + Math.random() * 0.5), 0.25 + Math.random() * 0.45, f.dz * (0.3 + Math.random() * 0.5), 2.2 + Math.random() * 1.6, 0.7 + Math.random() * 0.5, 0.9);
+      // Pulses of falling water throw a fan of short droplets and occasional
+      // taller jets. Cap catch-up after a paused tab or a frame hitch.
+      const surge = .5 + .3 * Math.sin(time * 3.4) + .2 * Math.sin(time * 7.7);
+      this.sprayAcc += Math.min(dt, .1) * this.sprayRate * (.78 + .44 * surge);
+      while (this.sprayAcc >= 1) {
+        this.sprayAcc--;
+        const across = (Math.random() - .5) * 2.1;
+        const jet = Math.random() < .16 + .16 * surge;
+        const lift = (jet ? 2.9 + surge : 1.1) + Math.random() * 1.35;
+        const out = .45 + Math.random() * (jet ? 1.35 : 2.2);
+        const side = across * .65 + (Math.random() - .5) * 1.8;
+        const x = P0.x + px * across, z = P0.z + pz * across;
+        this.spray.spawn(x, P0.y, z, f.dx * out + px * side, lift, f.dz * out + pz * side,
+          2 * lift / 6.5, (jet ? .045 : .075) + Math.random() * .055);
+        if (Math.random() < .09) {
+          const drift = .26 + Math.random() * .48, eddy = .27 * Math.sin(time * 1.7 + across);
+          this.fallMist.spawn(x, P0.y + .12 + Math.random() * .28, z,
+            f.dx * drift + px * eddy, .18 + .34 * surge, f.dz * drift + pz * eddy,
+            2.1 + Math.random() * 1.2, .65 + Math.random() * .55, .78);
         }
       }
       this.spray.update(dt, 6.5);
