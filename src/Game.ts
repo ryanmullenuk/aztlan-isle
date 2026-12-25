@@ -1582,6 +1582,7 @@ export class Game {
 
   start(onReady: () => void, onError: (error: unknown) => void): void {
     this.clock.connect(document);
+    const cadence = new PowerCadence();
     let ready = false;
     this.canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
@@ -1598,7 +1599,7 @@ export class Game {
       const saver = this.settings?.batterySaver && this.playing;
       const resting = this.stillFor > 1.5 && !this.input.navigating && !this.input.touching &&
         !this.explorer?.active && !this.wildlifeView?.active;
-      if (!this.cadence.due(now, !saver ? 0 : resting ? 30 : 60)) return;
+      if (!cadence.due(now, !saver ? 0 : resting ? 30 : 60)) return;
       try {
         if (this.frame() && !ready) {
           ready = true;
@@ -4241,8 +4242,6 @@ export class Game {
   private lowRes = false;
   private motionScale = MOTION_RES;
   private stillFor = 0;
-  /** When the last frame was drawn (for the battery saver's frame cap). */
-  private readonly cadence = new PowerCadence();
   private lastCam = new THREE.Matrix4();
 
   /**
@@ -4309,6 +4308,9 @@ export class Game {
   private render(realDt: number): void {
     this.motionResolution(realDt);
     const pressure = this.settings.autoQuality && (this.pacing.constrained || this.pacing.sustained);
+    // Lighting recomputes the close-view shadow weight every update. Avoid
+    // the extra blocker probes during prolonged load and retain photo detail.
+    if (pressure && this.pacing.sustained && !this.photoMode) this.lighting.contactSun.value = 0;
     this.post.reduceFocusCost = !this.photoMode && (this.lowRes || (pressure && this.pacing.sustained));
     this.water.paceReflections(this.lowRes && !this.photoMode, pressure && !this.photoMode);
     this.lensFlare(realDt);
