@@ -482,6 +482,8 @@ export class PostFX {
   dofStrength = RENDER.dof.strength;
   private pixel = false;
   private preset: PresetName = 'high';
+  private focusWeight = 1;
+  reduceFocusCost = false;
   private width = 0;
   private height = 0;
   private pixelRatio = 0;
@@ -607,8 +609,11 @@ export class PostFX {
     const u = this.dof.material.uniforms;
     u.uFocus.value = focusDistance;
     u.uAperture.value = RENDER.dof.aperture * Math.pow(RENDER.dof.refDistance / focusDistance, 0.6);
-    u.uStrength.value = this.dofStrength;
-    this.dof.enabled = this.dofEnabled && this.dofStrength > 0.01;
+    // Ease out of the blur pass during sustained motion, avoiding a hard
+    // focus jump or a new shader variant on every gesture.
+    this.focusWeight = dt > 0 ? THREE.MathUtils.damp(this.focusWeight, this.reduceFocusCost ? 0 : 1, 13, dt) : 1;
+    u.uStrength.value = this.dofStrength * this.focusWeight;
+    this.dof.enabled = this.dofEnabled && u.uStrength.value > .01;
     u.uNear.value = this.camera.near;
     u.uFar.value = this.camera.far;
     const g = this.grade.material.uniforms, ls = Lighting.current;

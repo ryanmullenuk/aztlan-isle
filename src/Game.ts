@@ -3780,7 +3780,8 @@ export class Game {
       this.applySettings();
       return;
     }
-    if (this.slowSeconds < (this.fps.value < target * .65 ? 2 : 4)) return;
+    // Let temporary reductions settle before changing any stored preference.
+    if (this.slowSeconds < (this.fps.value < target * .65 ? 2 : this.pacing.sustained ? 3 : 4)) return;
     this.slowSeconds = 0;
     this.fastSeconds = 0;
     this.qualityChecks = 0;
@@ -4307,10 +4308,10 @@ export class Game {
   private render(realDt: number): void {
     this.motionResolution(realDt);
     const pressure = this.settings.autoQuality && (this.pacing.constrained || this.pacing.sustained);
+    this.post.reduceFocusCost = !this.photoMode && (this.lowRes || (pressure && this.pacing.sustained));
     this.water.paceReflections(this.lowRes && !this.photoMode, pressure && !this.photoMode);
     this.lensFlare(realDt);
-    // A moving shadow camera must stay in sync with its texture. Only reuse
-    // the map when the camera is settled, including during an idle flyover.
+    // Refresh on camera movement, including automatic flyovers.
     const reuse = this.preset === 'low' || this.preset === 'medium' || (pressure && !this.photoMode);
     const fresh = this.stillFor === 0 || this.input.navigating || this.lighting.flash > .01 || !this.playing;
     frameShadows(this.renderer, realDt, reuse ? 1 / 30 : 0, fresh);
