@@ -56,7 +56,8 @@ export class Outcrops {
   private meshes = new Map<string, THREE.InstancedMesh>();
   private geos = new Map<string, THREE.BufferGeometry>();
   private ultra = false;
-  private timer = 0;
+  // Offset the first background scan from the other scenery batches.
+  private timer = .12;
   private stamp = '';
   /** How many of each kind are placed (for tests and tuning). */
   counts = { crag: 0, slab: 0, scree: 0 };

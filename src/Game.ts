@@ -341,6 +341,8 @@ export class Game {
   private moodMarkers = new MoodMarkers();
   private moodIds: { id: number; kind: MarkerKind }[] = [];
   private moodTimer = 0;
+  private readonly moodPoints: { x: number; y: number; z: number; seed: number; kind: MarkerKind }[] = [];
+  private readonly drawnPeople: Islander[] = [];
   /** Growth time-lapse: this island's key, the last day pictured (null until read), and a picture due this frame. */
   private lapseIsland = '';
   private lapseDay: number | null = null;
@@ -352,7 +354,7 @@ export class Game {
   private chestTimer = 6;
   private chestOffered = '';
   /** Seconds to the next look round the view for sounds (fires, the village, damp ground). */
-  private soundScan = 0;
+  private soundScan = .2;
   post: PostFX;
   input: Input;
   ui: UI;
@@ -3313,7 +3315,7 @@ export class Game {
     this.moodTimer -= realDt;
     if (this.moodTimer <= 0) {
       this.moodTimer = 0.5;
-      this.moodIds = [];
+      this.moodIds.length = 0;
       // A couple who wish to marry: a red heart over each, at any zoom, so they can be found and tapped.
       const wish = this.weddings?.wish, lovers = new Set(wish ? [wish.a, wish.b] : []);
       if (!this.photoMode && !this.wildlifeView?.active) for (const id of lovers) this.moodIds.push({ id, kind: 'love' });
@@ -3328,11 +3330,17 @@ export class Game {
         }
       }
     }
-    const list = [];
+    const list = this.moodPoints;
+    let used = 0;
     for (const m of this.moodIds) {
+      if (this.rig.cur.dist >= 38 && m.kind !== 'love') continue;
       const i = this.colony.byId(m.id);
-      if (i && !i.hidden) list.push({ x: i.x, y: i.y, z: i.z, kind: m.kind, seed: i.id });
+      if (!i || i.hidden) continue;
+      const point = list[used++] ??= { x: 0, y: 0, z: 0, seed: 0, kind: m.kind };
+      point.x = i.x; point.y = i.y; point.z = i.z;
+      point.kind = m.kind; point.seed = i.id;
     }
+    list.length = used;
     this.moodMarkers.update(realDt, list, this.rig.cur.dist);
   }
 
@@ -4033,7 +4041,12 @@ export class Game {
     // How the people carry themselves: afraid (an eclipse, the volcano), or gathered in grief at a funeral.
     this.rig3d.afraid = this.rare.afraid || this.eruptionFear;
     this.rig3d.mournAt = this.passings.mourningAt;
-    this.rig3d.update(healers.length ? [...this.colony.list, ...healers] : this.colony.list, this.selectedIslander, realDt, this.selectedIslanders, this.explorer?.active ? this.rig.camera.position : undefined);
+    if (healers.length) {
+      this.drawnPeople.length = 0;
+      for (const person of this.colony.list) this.drawnPeople.push(person);
+      for (const healer of healers) this.drawnPeople.push(healer);
+    } else if (this.drawnPeople.length) this.drawnPeople.length = 0;
+    this.rig3d.update(healers.length ? this.drawnPeople : this.colony.list, this.selectedIslander, realDt, this.selectedIslanders, this.explorer?.active ? this.rig.camera.position : undefined);
     this.updateMoods(realDt);
     this.scheduleLapse(realDt);
 

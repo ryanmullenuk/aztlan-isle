@@ -155,7 +155,8 @@ export class Wildflowers {
   readonly group = new THREE.Group();
   private chunks: Chunk[] = [];
   private variants: THREE.BufferGeometry[][] = [];
-  private timer = 0;
+  // Offset the first background scan from the other scenery batches.
+  private timer = .74;
   private C = 8;
 
   constructor(private world: World, density: number) {

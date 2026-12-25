@@ -165,7 +165,8 @@ export class GrassTufts {
   readonly group = new THREE.Group();
   private tufts: Tuft[] = [];
   private meshes: THREE.InstancedMesh[] = [];
-  private timer = 0;
+  // Offset the first background scan from the other scenery batches.
+  private timer = .38;
   private ultra = false;
   private C = VEG.chunks;
 
