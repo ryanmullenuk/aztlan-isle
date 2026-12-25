@@ -343,8 +343,17 @@ export class Wildlife {
     }
     this.fishMesh.count = hi;
     this.fishMeshLo.count = lo;
-    this.fishMesh.instanceMatrix.needsUpdate = true;
-    this.fishMeshLo.instanceMatrix.needsUpdate = true;
+    this.uploadFish(this.fishMesh, hi);
+    this.uploadFish(this.fishMeshLo, lo);
+  }
+
+  private uploadFish(mesh: THREE.InstancedMesh, count: number): void {
+    mesh.visible = count > 0;
+    if (!count) return;
+    const matrices = mesh.instanceMatrix;
+    matrices.clearUpdateRanges();
+    matrices.addUpdateRange(0, count * matrices.itemSize);
+    matrices.needsUpdate = true;
   }
 
   private shownCount = new Int32Array(0);

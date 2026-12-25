@@ -403,7 +403,7 @@ export class Animals {
   /** Their own random stream, so adding them changes nothing about the livestock. */
   private arng: RNG;
   /** Rigged models, one per animal drawn by one (made the first time it is seen). */
-  private rigs = new Map<object, { rig: CreatureRig; acc: number }>();
+  private rigs = new Map<object, { rig: CreatureRig; acc: number; tick?: number; frame?: number }>();
 
 
   constructor(private world: World) {
@@ -1813,7 +1813,7 @@ export class Animals {
   }
 
   /** This thing's rig, made the first time it's needed (null until its model has loaded). */
-  private rigFor(key: object, name: CreatureName, size: number, tint: THREE.Color | null): { rig: CreatureRig; acc: number } | null {
+  private rigFor(key: object, name: CreatureName, size: number, tint: THREE.Color | null): { rig: CreatureRig; acc: number; tick?: number; frame?: number } | null {
     let r = this.rigs.get(key);
     if (r) return r;
     const asset = creatureNow(name);
@@ -1827,8 +1827,8 @@ export class Animals {
     return r;
   }
 
-  /** Place and show a rig, animating it (far from the camera: every third frame, catching up the time). */
-  private showRig(r: { rig: CreatureRig; acc: number }, key: { tempo: number }, x: number, y: number, z: number, heading: number, scale: number, dt: number): void {
+  /** Place and show a rig, staggering distant poses by elapsed time independently of refresh rate. */
+  private showRig(r: { rig: CreatureRig; acc: number; tick?: number; frame?: number }, key: { tempo: number }, x: number, y: number, z: number, heading: number, scale: number, dt: number): void {
     const root = r.rig.root;
     root.position.set(x, y, z);
     root.rotation.set(0, heading, 0);
@@ -1836,8 +1836,12 @@ export class Animals {
     root.visible = true;
     r.acc += dt;
     const d2 = View.dist2(x, y, z);
-    const stride = d2 > 75 * 75 ? 5 : d2 > 36 * 36 ? 3 : d2 > 24 * 24 ? 2 : 1;
-    if ((this.drawFrame + Math.floor(key.tempo * 97)) % stride === 0) {
+    const hz = d2 > 75 * 75 ? 12 : d2 > 36 * 36 ? 20 : 30;
+    const tick = Math.floor(View.seconds * hz + key.tempo * 97);
+    const reentered = r.frame !== this.drawFrame - 1;
+    r.frame = this.drawFrame;
+    if (d2 <= 24 * 24 || tick !== r.tick || reentered) {
+      r.tick = tick;
       r.rig.update(Math.min(r.acc, 0.25));
       r.acc = 0;
     }

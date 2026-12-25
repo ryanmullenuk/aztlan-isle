@@ -3874,7 +3874,7 @@ export class Game {
     else this.rig.update(realDt);
     this.quake(realDt);
     // What the camera sees this frame: off-screen entities skip posing and drawing.
-    View.update(this.rig.camera);
+    View.update(this.rig.camera, realDt);
     // Islanders smaller than about 14 screen pixels are drawn as simple far-away figures.
     this.rig3d.lodDist = 0.62 * this.canvas.clientHeight / (2 * Math.tan(this.rig.camera.fov * Math.PI / 360)) / 14;
     this.terrain.setDetail(this.rig.cur.dist, RENDER.presets[this.preset].lodDist);

@@ -638,6 +638,7 @@ export class IslanderRig {
   };
   /** Posed bone frames for the islander being drawn (model space, metres). */
   private W = Array.from({ length: BONE_COUNT }, () => new THREE.Matrix4());
+  private skinSets?: SkinSet[];
   private skins: Partial<Record<CharacterModelKey, SkinSet>> = {};
   private carryPose: CarryPose;
   private skin = new THREE.Color();
@@ -672,6 +673,7 @@ export class IslanderRig {
           if (!made.has(glb[g])) made.set(glb[g], this.makeSkin(glb[g]));
           this.skins[g] = made.get(glb[g]);
         }
+        this.skinSets = [...made.values()];
       })
       .catch((err) => console.error('Islander models failed to load.', err));
     // The shader warm-up waits for the characters, so theirs are compiled behind the splash too.
@@ -868,7 +870,7 @@ export class IslanderRig {
   /** The pose each islander is posed into this frame (reused). */
   private pose = blankPose();
   /** Per islander: the clip playing (null: procedural), its time, and a fade from the last frame shown. */
-  private clipStates = new Map<number, { name: ClipName | null; t: number; fade: number; from: Float32Array; last: Float32Array }>();
+  private clipStates = new Map<number, { sample?: number; name: ClipName | null; t: number; fade: number; from: Float32Array; last: Float32Array }>();
   /** Fireworks are lighting the sky (islanders standing about dance). */
   celebrate = false;
   /** The village is frightened (an eruption, a darkened sun): people out of doors cower, or run looking back. */
@@ -989,7 +991,7 @@ export class IslanderRig {
     this.count.clear();
     const M = this.m;
     const skinned = !!this.skins.m && !!this.skins.f;
-    if (skinned) for (const set of new Set(Object.values(this.skins))) if (set) set.n = 0;
+    if (skinned) for (const set of this.skinSets ?? new Set(Object.values(this.skins))) if (set) set.n = 0;
     let pawns = 0;
     this.contact.begin();
     const contact = (x: number, y: number, z: number, sc: number) => this.contact.add(x, y, z, sc * 1.35);
@@ -1098,7 +1100,7 @@ export class IslanderRig {
       if (acc) this.upload(acc, n);
     }
     if (skinned) {
-      for (const s of new Set(Object.values(this.skins))) {
+      for (const s of this.skinSets ?? new Set(Object.values(this.skins))) {
         if (!s) continue;
         s.mesh.count = s.n;
         if (!s.n) continue;
@@ -1228,14 +1230,30 @@ export class IslanderRig {
     // A clip the model doesn't have: its stand-in (the man has no sway dance, the woman no punch).
     const clip = name ? set.model.clips?.[name] ?? (name === 'dance_sway' ? set.model.clips?.dance_long : undefined) : undefined;
     let gripping = false;
-    if (clip) this.playClip(isl, clip, hs, sc, plan && plan.speed >= 0 ? plan.speed : isl.speed);
+    // Only settled, unselected idle poses can be held. Root motion, hands,
+    // walking, work clips and the quarter-second blends stay at render rate.
+    let held = false;
+    if (clip && name === 'idle' && !plan && !isl.carry && !isl.flung) {
+      const state = this.clipState(isl.id);
+      const hz = View.dist2(x, isl.y, z) > 45 * 45 ? 12 : 24;
+      const sample = Math.floor(this.clock * hz + isl.id * .618);
+      held = state.name === name && state.fade >= 1 && state.sample === sample;
+      state.sample = sample;
+      if (held) {
+        state.t += this.frameDt;
+        for (let b = 0; b < BONE_COUNT; b++) W[b].fromArray(state.last, b * 16);
+      }
+    }
+    if (clip) {
+      if (!held) this.playClip(isl, clip, hs, sc, plan && plan.speed >= 0 ? plan.speed : isl.speed);
+    }
     else {
       const [gL, gR] = this.feetGround(isl, set.model, p, sc);
       this.poseSkeleton(set.model, p, hs, gL, gR);
       const load = isl.task?.kind === 'firefight' && isl.task.water ? 'water' : isl.carry?.kind ? LOADS[isl.carry.kind] : undefined;
       gripping = !!load && !p.lying && this.carryPose.apply(load, set.model, W, hs);
     }
-    this.crossfade(isl, clip ? name : null, clip);
+    if (!held) this.crossfade(isl, clip ? name : null, clip);
     // Acting laid over the body (after the fade, so it is never blended twice): a weary slump, the
     // gesture of the moment, and the head turned to whoever they are looking at. Hands holding a
     // load stay on it.

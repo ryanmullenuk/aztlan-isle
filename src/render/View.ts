@@ -12,9 +12,11 @@ export const View = {
   frustum: new THREE.Frustum(),
   cam: new THREE.Vector3(),
   frame: 0,
+  seconds: 0,
   ready: false,
 
-  update(camera: THREE.Camera): void {
+  update(camera: THREE.Camera, dt = 1 / 60): void {
+    this.seconds += Math.max(0, dt);
     camera.updateMatrixWorld();
     _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(_m);
