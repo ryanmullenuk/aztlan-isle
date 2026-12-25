@@ -192,7 +192,7 @@ export class CoastRocks {
     const C = COAST_ROCKS;
     for (const s of this.sites) {
       s.cool -= dt;
-      if (this.calm || !View.sees(s.x, SEA_SURFACE + 0.3, s.z, 2.5)) {
+      if (this.calm || (View.ready && View.dist2(s.x, SEA_SURFACE, s.z) > 92 * 92) || !View.sees(s.x, SEA_SURFACE + 0.3, s.z, 2.5)) {
         s.rising = false;
         continue;
       }

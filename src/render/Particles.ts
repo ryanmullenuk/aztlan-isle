@@ -3,6 +3,7 @@ import * as THREE from 'three';
 /** Particle pool with per-particle alpha, used for wakes and splashes. */
 export class Particles {
   readonly points: THREE.Points;
+  private readonly streams: THREE.BufferAttribute[];
   private pos: Float32Array;
   private vel: Float32Array;
   private life: Float32Array;
@@ -25,7 +26,8 @@ export class Particles {
     g.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1));
     g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1));
     g.setDrawRange(0, 0);
-    for (const name of ['position', 'aAlpha', 'aSize']) (g.getAttribute(name) as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+    this.streams = ['position', 'aAlpha', 'aSize'].map(name =>
+      (g.getAttribute(name) as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage));
     const mat = new THREE.ShaderMaterial({
       uniforms: { uColor: { value: new THREE.Color(color) }, uScale: { value: 600 }, uOpacity: { value: opacity } },
       vertexShader: `attribute float aAlpha; attribute float aSize; varying float vA; uniform float uScale;
@@ -83,8 +85,7 @@ export class Particles {
     this.count = count;
     this.points.geometry.setDrawRange(0, count);
     if (this.count === 0) return;
-    for (const name of ['position', 'aAlpha', 'aSize']) {
-      const attr = this.points.geometry.getAttribute(name) as THREE.BufferAttribute;
+    for (const attr of this.streams) {
       attr.clearUpdateRanges();
       attr.addUpdateRange(0, this.count * attr.itemSize);
       attr.needsUpdate = true;

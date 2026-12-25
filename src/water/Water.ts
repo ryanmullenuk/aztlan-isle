@@ -13,6 +13,7 @@ import { rockMaterial, treeMaterial } from '../render/materials';
 import { angularRockGeometry, fractureStone, rockColor } from '../render/rocks';
 import { bushGeometry, fernGeometry } from '../vegetation/models';
 import { hangingVine } from '../vegetation/detail';
+import { View } from '../render/View';
 import { Particles } from '../render/Particles';
 import { RNG } from '../world/rng';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -1191,6 +1192,7 @@ export class Water {
   private plungeAt = new THREE.Vector3();
   private sprayAcc = 0;
   private sprayRate = 125;
+  private sprayBudget = 1;
   readonly shared = {
     uCurrentDetail: { value: 1 },
     uUltra: { value: 0 },
@@ -1356,6 +1358,7 @@ export class Water {
   /** Reproject the last mirror between draws. Keep texture caps stable so
    * switching between moving and resting never reallocates a second time. */
   paceReflections(moving: boolean, stressed: boolean): void {
+    this.sprayBudget = stressed ? .52 : moving ? .78 : 1;
     if (this.mirror !== 'planar') return;
     const base = this.mirrorPool ? 1 : 2;
     this.reflection.every = base + (moving ? 1 : 0) + (stressed ? 1 : 0);
@@ -2011,7 +2014,10 @@ export class Water {
       // Pulses of falling water throw a fan of short droplets and occasional
       // taller jets. Cap catch-up after a paused tab or a frame hitch.
       const surge = .5 + .3 * Math.sin(time * 3.4) + .2 * Math.sin(time * 7.7);
-      this.sprayAcc += Math.min(dt, .1) * this.sprayRate * (.78 + .44 * surge);
+      const visible = View.sees(P0.x, P0.y + 1, P0.z, 5);
+      const range = View.ready ? View.dist2(P0.x, P0.y, P0.z) : 0;
+      const density = visible ? 1 - THREE.MathUtils.smoothstep(range, 24 * 24, 74 * 74) : 0;
+      this.sprayAcc += Math.min(dt, .1) * this.sprayRate * (.78 + .44 * surge) * density * this.sprayBudget;
       while (this.sprayAcc >= 1) {
         this.sprayAcc--;
         const across = (Math.random() - .5) * 2.1;
@@ -2032,10 +2038,11 @@ export class Water {
       this.spray.update(dt, 6.5);
       this.fallMist.update(dt, -0.05);
       if (this.rapidSpray && this.rapidFoam) {
-        this.rapidAcc += dt;
+        this.rapidAcc += Math.min(.1, dt) * this.sprayBudget;
         while (this.rapidAcc > 0.03) {
           this.rapidAcc -= 0.03;
           const r = this.rapids[Math.floor(Math.random() * this.rapids.length)];
+          if (!View.sees(r.x, r.y, r.z, 3) || (View.ready && View.dist2(r.x, r.y, r.z) > 70 * 70)) continue;
           // Across the stream, mostly where it breaks against the banks.
           const side = Math.random() < 0.5 ? -1 : 1, across = side * (0.3 + Math.random() * 1.0);
           const x = r.x - r.tz * across, z = r.z + r.tx * across, flow = 0.3 + Math.random() * 0.4;
