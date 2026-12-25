@@ -1,3 +1,4 @@
+import { bladeUV } from './LeafMask';
 import * as THREE from 'three';
 import { GeoBuilder, M, P, lumpy, tube } from '../render/GeoBuilder';
 import { RNG } from '../world/rng';
@@ -114,6 +115,7 @@ export function leafGeometry(len: number, w: number, fold = 0.35): THREE.BufferG
   const tris = [base, l, tip, base, tip, r, base, tip, lb, base, rb, tip];
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
+  bladeUV(g, 1, w, len);
   g.computeVertexNormals();
   return g;
 }
@@ -378,6 +380,10 @@ export function frondGeometry(len: number, up: number, down: number, pairs: numb
   [pos[n - 9], pos[n - 6]] = [pos[n - 6], pos[n - 9]];
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const uv = [];
+  for (let i = 0; i < pairs; i++) uv.push(.753, 0, .875, 1, .997, 0, .753, 0, .997, 0, .875, 1);
+  uv.push(.753, 0, .997, 0, .875, 1);
+  g.setAttribute('leafUV', new THREE.Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
   return g;
 }

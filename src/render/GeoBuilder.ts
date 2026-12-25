@@ -37,9 +37,20 @@ export class GeoBuilder {
   private col: number[] = [];
   private veg: number[] = [];
   private mat: number[] = [];
+  private maskUV?: number[];
   private idx: number[] = [];
 
   add(src: THREE.BufferGeometry, opts: AddOptions, matrix?: THREE.Matrix4): this {
+    const blade = src.getAttribute('leafUV');
+    if (blade) {
+      const uv = this.maskUV ??= [];
+      while (uv.length < this.vertexCount * 2) uv.push(0);
+      const index = opts.facet ? src.index : null;
+      for (let i = 0; i < (index?.count ?? blade.count); i++) {
+        const j = index ? index.getX(i) : i;
+        uv.push(blade.getX(j), blade.getY(j));
+      }
+    }
     if (opts.facet) return this.addFaceted(src, opts, matrix);
     const g = src.index ? src : src.clone();
     if (!g.index) {
@@ -152,6 +163,12 @@ export class GeoBuilder {
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('aVeg', new THREE.Float32BufferAttribute(this.veg, 2));
     g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.mat, 1));
+    if (this.maskUV) {
+      // Pack mask coordinates into two normalised bytes per vertex.
+      const uv = new Uint8Array(this.vertexCount * 2);
+      for (let i = 0; i < this.maskUV.length; i++) uv[i] = Math.round(this.maskUV[i] * 255);
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true));
+    }
     g.setIndex(this.idx);
     g.computeBoundingSphere();
     g.computeBoundingBox();

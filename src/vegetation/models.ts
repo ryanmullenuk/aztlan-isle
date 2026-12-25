@@ -1,3 +1,4 @@
+import { bladeUV } from './LeafMask';
 import * as THREE from 'three';
 import { COLORS } from '../config';
 import { GeoBuilder, M, P, doubleSide, lumpy, outward, ribbon, tube, type ColorFn } from '../render/GeoBuilder';
@@ -40,6 +41,9 @@ palmBlade.setAttribute('position', new THREE.Float32BufferAttribute([
   -.65, .01, .72, .45, -.17, 1,
 ], 3));
 palmBlade.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]);
+bladeUV(palmBlade, 2, 1, 1);
+// The trailing tip curls sideways but the texture spine still ends at the tip.
+palmBlade.getAttribute('leafUV').setX(5, .625);
 palmBlade.computeVertexNormals();
 
 /**

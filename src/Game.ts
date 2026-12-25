@@ -1505,6 +1505,7 @@ export class Game {
     this.tubeCoral?.setPreset(this.preset);
     const ultra = this.preset === 'ultra';
     this.veg.ultra = ultra;
+    this.veg.setLeafMasks(this.preset !== 'low');
     this.tufts.setUltra(ultra);
     this.outcrops?.setUltra(ultra);
     if (this.applied.preset !== s.preset)

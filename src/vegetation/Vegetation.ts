@@ -1,4 +1,5 @@
 import { replaceObstacles, type Footprint } from '../entities/WaterObstacles';
+import { leafMask } from './LeafMask';
 import * as THREE from 'three';
 import { DetailBlend, DETAIL_SECONDS } from '../render/DetailBlend';
 import { View } from '../render/View';
@@ -175,6 +176,27 @@ export class Vegetation {
   private contactDirty = false;
   private density: number;
   ultra = false;
+  private readonly masked = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+
+  private foliageMaterial(base: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+    let mat = this.masked.get(base);
+    if (!mat) {
+      mat = base.clone();
+      mat.onBeforeCompile = base.onBeforeCompile;
+      mat.customProgramCacheKey = () => base.customProgramCacheKey() + '|cut-leaf';
+      this.masked.set(base, mat);
+    }
+    return mat;
+  }
+
+  setLeafMasks(enabled: boolean): void {
+    for (const mat of this.masked.values()) {
+      if (!!mat.map === enabled) continue;
+      mat.map = enabled ? leafMask() : null;
+      mat.alphaTest = enabled ? .39 : 0;
+      mat.needsUpdate = true;
+    }
+  }
 
   /** Plants from the seed (and islets); any after these were planted by the player, in order. */
   private baseCount = 0;
@@ -591,7 +613,8 @@ export class Vegetation {
       if (!def.mid) continue;
       const tall = /^(palm|broadleaf|banana|apple1)/.test(def.key);
       const mat = tall ? contactTreeMaterial(!!def.double) : def.double ? stylisedMaterialDouble() : stylisedMaterial();
-      const mesh = new THREE.InstancedMesh(def.hi, tall ? this.blend.material(mat, 'trees') : mat, VEG.fineCap * (tall ? 6 : 3));
+      const base = tall ? this.blend.material(mat, 'trees') : mat;
+      const mesh = new THREE.InstancedMesh(def.hi, def.hi.hasAttribute('uv') ? this.foliageMaterial(base) : base, VEG.fineCap * (tall ? 6 : 3));
       mesh.receiveShadow = true;
       mesh.count = 0;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -628,7 +651,10 @@ export class Vegetation {
     // Plants hidden with distance shrink away one by one rather than a whole chunk vanishing.
     if (/^(rock|searock|reef)/.test(key)) mat = rockMaterial();
     if (tall) mat = this.blend.material(mat, 'trees');
-    if (def.cull > 0) mat = fadingMaterial(mat, `cull${def.cull}`);
+    if (key === 'fern0') {
+      mat = fadingMaterial(mat, 'fern-mask');
+      this.masked.set(mat, mat);
+    } else if (def.cull > 0) mat = fadingMaterial(mat, `cull${def.cull}`);
     const mesh = new THREE.InstancedMesh(def.hi, mat, Math.max(1, cap));
     mesh.castShadow = def.shadow && !def.lo;
     mesh.receiveShadow = true;
