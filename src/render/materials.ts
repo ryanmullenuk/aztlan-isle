@@ -638,7 +638,7 @@ export function fireMaterial(): THREE.ShaderMaterial {
         #include <fog_pars_vertex>
         attribute float aH;
         uniform float uTime;
-        varying float vH;
+        varying float vH, vHeat;
         varying vec3 vNw;
         varying vec3 vVw;
         void main() {
@@ -657,6 +657,7 @@ export function fireMaterial(): THREE.ShaderMaterial {
           vNw = normalize(mat3(modelMatrix) * normal);
           vVw = normalize(cameraPosition - wp.xyz);
           vH = h;
+          vHeat = .91 + .09 * sin(ph + uTime * 4.3);
           vec4 mvPosition = viewMatrix * wp;
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
@@ -664,9 +665,10 @@ export function fireMaterial(): THREE.ShaderMaterial {
       fragmentShader: /* glsl */ `
         #include <common>
         #include <fog_pars_fragment>
-        varying float vH;
+        varying float vH, vHeat;
         varying vec3 vNw;
         varying vec3 vVw;
+        uniform float uNight;
         void main() {
           float facing = abs(dot(normalize(vNw), normalize(vVw)));
           vec3 base = vec3(2.1, 0.86, 0.13), mid = vec3(1.95, 0.46, 0.05), tip = vec3(1.35, 0.19, 0.02);
@@ -674,6 +676,8 @@ export function fireMaterial(): THREE.ShaderMaterial {
           c = mix(c, tip, smoothstep(0.4, 1.0, vH));
           // The heart of the flame (seen face-on) burns a little hotter and yellower.
           c = mix(c * 0.72, c * 1.03 + vec3(0.16, 0.1, 0.0) * (1.0 - vH), pow(facing, 1.6));
+          float core = (1. - smoothstep(.06, .67, vH)) * facing;
+          c += vec3(1.55, .88, .24) * core * vHeat * uNight;
           float a = (0.22 + 0.58 * pow(facing, 0.9)) * (1.0 - 0.65 * smoothstep(0.5, 1.0, vH));
           gl_FragColor = vec4(c, a);
           #include <tonemapping_fragment>
@@ -685,6 +689,7 @@ export function fireMaterial(): THREE.ShaderMaterial {
       fog: true,
     });
     fire.uniforms.uTime = FX.uTime;
+    fire.uniforms.uNight = FX.uNight;
   }
   return fire;
 }

@@ -612,6 +612,11 @@ export class PostFX {
     u.uNear.value = this.camera.near;
     u.uFar.value = this.camera.far;
     const g = this.grade.material.uniforms, ls = Lighting.current;
+    // Ease the highlight threshold through dusk so small fires bloom even
+    // after their cores shrink below a pixel in the village overview.
+    const duskGlow = THREE.MathUtils.smoothstep(night, .08, .88);
+    this.bloom.threshold = RENDER.bloom.threshold - .095 * duskGlow;
+    this.bloom.strength = RENDER.bloom.strength * (1 + .18 * duskGlow);
     g.uNight.value = night;
     g.uGolden.value = ls ? ls.golden : 0;
     g.uDusk.value = ls ? ls.dusk : 0;
