@@ -609,6 +609,7 @@ function leafOf(len: number, w: number, fold = 0.35): THREE.BufferGeometry {
 const _bladeSide = new THREE.Vector3(), _bladeUp = new THREE.Vector3(), _frame = new THREE.Matrix4();
 const _d = new THREE.Vector3(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _ax = new THREE.Vector3(), _lp = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
 const _z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1);
 
 /**
@@ -814,9 +815,23 @@ function limb(b: GeoBuilder, from: THREE.Vector3, to: THREE.Vector3, r0: number,
   const tw = mid.clone().lerp(to, 0.4);
   const tip = tw.clone().add(new THREE.Vector3(rng.range(-0.4, 0.4), rng.range(0.1, 0.35), rng.range(-0.4, 0.4)));
   const fine = FINE.on && !lo;
-  b.add(outward(tube([from, mid, to], (t) => r0 * (1 - 0.6 * t), lo ? 3 : fine ? 5 : 4, fine ? 4 : 2)), { color: (p) => barkColor(p, h), sway: (p) => 0.05 + Math.max(0, p.y - from.y) * 0.08 });
+  b.add(outward(tube([from, mid, to], (t) => r0 * (1 - 0.6 * t), lo ? 3 : 4, fine ? 3 : 2)), { color: (p) => barkColor(p, h), sway: (p) => 0.05 + Math.max(0, p.y - from.y) * 0.08 });
   if (!fine) return;
-  b.add(tube([tw, tw.clone().lerp(tip, 0.5).add(new THREE.Vector3(0, 0.05, 0)), tip], (t) => r0 * 0.35 * (1 - 0.7 * t), 4, 2), { color: BARK.mid, sway: 0.2 });
+  // Spend the original 56 triangles on a bent limb and up to five
+  // tapered offshoots. Branch shape never consumes the placement RNG.
+  const fork = (root: THREE.Vector3, delta: THREE.Vector3, radius: number, depth: number) => {
+    const end = root.clone().add(delta);
+    b.add(outward(tube([root, end], t => radius * (1 - .54 * t), 3, 1)),
+      { color: p => barkColor(p, h), sway: p => .05 + Math.max(0, p.y - from.y) * .08 });
+    if (!depth) return;
+    for (const side of [-1, 1]) {
+      const child = delta.clone().applyAxisAngle(UP_AXIS, side * (.66 + .18 * depth));
+      child.multiplyScalar(side < 0 ? .62 : .79);
+      child.y += side < 0 ? .064 : -.038;
+      fork(end, child, radius * .52, depth === 2 && side > 0 ? 1 : 0);
+    }
+  };
+  fork(tw, tip.sub(tw), r0 * .46, r0 >= .065 ? 2 : 1);
 }
 
 /** A vine spiralling up a trunk, following its lean, with small leaves (cord only at mid distance). */
