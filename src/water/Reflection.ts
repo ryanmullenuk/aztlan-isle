@@ -48,6 +48,7 @@ export class IslandReflection {
   private busy = false;
   private lastStamp = -1;
   private lastDrawn = -1e9;
+  private readonly shown: boolean[] = [];
   private lastCam: THREE.Camera | null = null;
 
   /**
@@ -95,7 +96,9 @@ export class IslandReflection {
 
     _eye.setFromMatrixPosition(main.matrixWorld);
     main.getWorldDirection(_fwd);
-    const k = _eye.y > this.level + 0.05 ? IslandReflection.strength(_fwd.y, _eye.y) : 0;
+    // Highest upward tilt at which the bottom edge can still see the sea.
+    const horizon = Math.sin(THREE.MathUtils.degToRad(main.getEffectiveFOV() * .5));
+    const k = _fwd.y < horizon && _eye.y > this.level + 0.05 ? IslandReflection.strength(_fwd.y, _eye.y) : 0;
     // (Never on before there is a picture to read: an empty texture would mirror as black.)
     this.uniforms.uReflectK.value = this.uniforms.uReflect.value ? k : 0;
     if (k <= 0) return;
@@ -145,8 +148,10 @@ export class IslandReflection {
     v.projectionMatrixInverse.copy(v.projectionMatrix).invert();
 
     // Draw it: no sea, no backdrop (transparent where nothing stands), shadows as the frame left them.
-    const shown = this.hide.map((o) => o.visible);
-    for (const o of this.hide) o.visible = false;
+    for (let i = 0; i < this.hide.length; i++) {
+      this.shown[i] = this.hide[i].visible;
+      this.hide[i].visible = false;
+    }
     const prevTarget = renderer.getRenderTarget();
     const prevXr = renderer.xr.enabled;
     const prevAuto = renderer.shadowMap.autoUpdate, prevNeeds = renderer.shadowMap.needsUpdate;
@@ -171,7 +176,7 @@ export class IslandReflection {
       renderer.shadowMap.needsUpdate = prevNeeds;
       renderer.xr.enabled = prevXr;
       renderer.setRenderTarget(prevTarget);
-      this.hide.forEach((o, i) => (o.visible = shown[i]));
+      for (let i = 0; i < this.hide.length; i++) this.hide[i].visible = this.shown[i];
     }
     this.uniforms.uReflect.value = this.target.texture;
     this.uniforms.uReflectK.value = k;

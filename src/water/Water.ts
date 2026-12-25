@@ -1353,6 +1353,15 @@ export class Water {
   private poolMirror: IslandReflection | null = null;
   private mirrorPool = false;
 
+  /** Reproject the last mirror between draws. Keep texture caps stable so
+   * switching between moving and resting never reallocates a second time. */
+  paceReflections(moving: boolean, stressed: boolean): void {
+    if (this.mirror !== 'planar') return;
+    const base = this.mirrorPool ? 1 : 2;
+    this.reflection.every = base + (moving ? 1 : 0) + (stressed ? 1 : 0);
+    if (this.poolMirror) this.poolMirror.every = stressed ? 6 : moving ? 4 : 3;
+  }
+
   /**
    * How the sea mirrors the island, by graphics preset: a mirrored render of the scene on high and
    * ultra (every frame on ultra, every other on high), a cheap dark mirror of the land close inshore

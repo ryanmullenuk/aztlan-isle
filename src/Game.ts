@@ -4293,8 +4293,14 @@ export class Game {
 
   private render(realDt: number): void {
     this.motionResolution(realDt);
+    const pressure = this.settings.autoQuality && (this.pacing.constrained || this.pacing.sustained);
+    this.water.paceReflections(this.lowRes && !this.photoMode, pressure && !this.photoMode);
     this.lensFlare(realDt);
-    frameShadows(this.renderer,realDt,this.preset==='low'||this.preset==='medium'?1/30:0,this.input.navigating||this.lighting.flash>.01||!this.playing);
+    // A moving shadow camera must stay in sync with its texture. Only reuse
+    // the map when the camera is settled, including during an idle flyover.
+    const reuse = this.preset === 'low' || this.preset === 'medium' || (pressure && !this.photoMode);
+    const fresh = this.stillFor === 0 || this.input.navigating || this.lighting.flash > .01 || !this.playing;
+    frameShadows(this.renderer, realDt, reuse ? 1 / 30 : 0, fresh);
     if (this.lapsePending) this.captureLapse();
     const focus = this.rig.camera.position.distanceTo(this.rig.target);
     this.post.render(realDt, focus, this.lighting.state.night);
