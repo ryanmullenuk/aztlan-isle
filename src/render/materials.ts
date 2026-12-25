@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { islandDetailTexture } from '../terrain/groundDetail';
+import { barkTexture } from './Bark';
 import { leafDetail } from './LeafDetail';
 import { FOLIAGE_FX } from './FoliageReactions';
 import { GROUND_FX, TRAMPLERS } from '../terrain/groundFx';
@@ -101,13 +102,15 @@ function patchTreeStyle(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMate
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     prev.call(mat, shader, renderer);
+    shader.uniforms.uBark = { value: barkTexture() };
     shader.uniforms.uLeafTile = { value: leafDetail() };
     // Keep the interpolated model normal for the silhouette while the lighting
     // uses flat face normals. Otherwise whole grazing facets turn into black bands.
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTreeEdgeNormal; varying vec2 vLeafUV;')
       .replace('#include <color_vertex>', `#include <color_vertex>
-        vLeafUV = (position.xz + position.y * vec2(0.41, -0.60)) * 0.25;
+        vLeafUV = aVeg.y > .5 ? (position.xz + position.y * vec2(0.41, -0.60)) * 0.25
+          : vec2(position.x + .73 * position.z, position.y * .53);
         #ifdef USE_INSTANCING_COLOR
           // Restore normal bark tint and map leaf brightness to rose and blush.
           if (instanceColor.b > 1.5) {
@@ -120,10 +123,15 @@ function patchTreeStyle(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMate
         #endif`)
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvTreeEdgeNormal = normalize(transformedNormal);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uLeafTile; uniform float uSurfaceDetail; varying vec3 vTreeEdgeNormal; varying vec2 vLeafUV;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uBark; uniform sampler2D uLeafTile; uniform float uSurfaceDetail; varying vec3 vTreeEdgeNormal; varying vec2 vLeafUV;')
       .replace('#include <opaque_fragment>', `
         {
-          if (uSurfaceDetail > 0.0) {
+          if (uSurfaceDetail > 0.0 && vLeaf < .5) {
+            vec2 bark = texture2D(uBark, vLeafUV).rg;
+            float moss = smoothstep(.6, .86, bark.y) * (1. - smoothstep(.05, .65, vLeafUV.y));
+            vec3 tint = mix(vec3(1.), vec3(.73, 1.27, .61), moss);
+            outgoingLight *= mix(vec3(1.), tint * (.5 + bark.x), uSurfaceDetail);
+          } else if (uSurfaceDetail > 0.0) {
             // The mip chain averages to 113/255. Subtract it to keep
             // the same canopy brightness when the detail fades.
             float dapple = texture2D(uLeafTile, vLeafUV).r - .444;
@@ -539,7 +547,11 @@ function patchBuilding(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMater
           if (wdW > 0.01) {
             vec2 wc = ny > 0.55 ? vBldW.zx : vec2(uT, vBldW.y);
             float g1 = bNoise(vec2(wc.x * 26.0, wc.y * 1.3));
-            float g2 = bNoise(vec2(wc.x * 45.0 + g1 * 3.0, wc.y * 0.8));
+            // Grain bends round knots, with the tightest rings fading first.
+            vec2 cell = fract(wc * vec2(2.3, 1.1)) - .5;
+            float knot = max(0., 1. - dot(cell,cell) * 14.);
+            float g2 = bNoise(vec2(wc.x * 45.0 + g1 * 3.0 + knot * knot * 3., wc.y * 0.8));
+            m *= 1. - .15 * knot * knot * wdW * fadeFine;
             m *= 1.0 + ((g1 - 0.5) * 0.12 * fadeFine + (g2 - 0.5) * 0.08 * fadeMicro) * wdW;
           }
 
@@ -978,9 +990,9 @@ export function rockMaterial(): THREE.MeshStandardMaterial {
         // Dry ledges catch warm light. Green growth follows the crevices
         // and gives way to darker, cool stone at the waterline.
         tone *= mix(vec3(1.0), vec3(1.17, 1.09, .96), ledge);
-        float moss = smoothstep(.51, .73, grain.a + .14 * fissure + .15 * (grain.r - .5));
+        float moss = smoothstep(.49, .72, grain.a + .21 * fissure + .21 * (grain.r - .5));
         moss *= (.21 + .79 * ledge) * (1.0 - splash);
-        tone *= mix(vec3(1.0), vec3(.77, 1.21, .46), moss);
+        tone *= mix(vec3(1.0), vec3(.72, 1.24, .43) * (.82 + grain.g * .38), moss);
         tone *= mix(vec3(1.0), vec3(.62, .75, .79), splash);
         diffuseColor.rgb *= mix(vec3(1.0), tone, uSurfaceDetail);
       }`);
