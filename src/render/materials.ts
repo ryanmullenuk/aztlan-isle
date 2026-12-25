@@ -983,15 +983,25 @@ export function rockMaterial(): THREE.MeshStandardMaterial {
       varying vec4 vStone;`).replace('#include <color_fragment>', `#include <color_fragment>
       if (uSurfaceDetail > 0.0) {
         vec4 grain = texture2D(uStone, vStone.xy * .49);
-        float fissure = 1.0 - smoothstep(.12, .39, grain.b);
+        float fissure = 1.0 - smoothstep(.21, .42, grain.b);
+        // A second, coarser set of joints, stretching down the rock.
+        // Filter away thin seams before they can shimmer at grazing angles.
+        float closeStone = 1. - smoothstep(.028, .105, length(fwidth(vStone.xy)));
+        if (uSurfaceDetail > .8 && closeStone > .001) {
+          vec2 jointUV = vec2(vStone.x + .39 * vStone.y, vStone.y - .24 * vStone.z);
+          vec4 strata = texture2D(uStone, jointUV * vec2(.31,.19));
+          float crack = 1. - smoothstep(.27,.44,strata.b);
+          fissure = max(fissure, crack * closeStone);
+          grain.a += closeStone * ((strata.a - .5) * .83 + .12 * crack);
+        }
         float ledge = smoothstep(.04, .82, vStone.w);
         float splash = 1.0 - smoothstep(.02, .27, vStone.z + (grain.b - .5) * .26);
-        vec3 tone = vec3(1.0 + (grain.b - .5) * .76 + (grain.g - .5) * .44 - fissure * .32);
+        vec3 tone = vec3(1.0 + (grain.b - .5) * .76 + (grain.g - .5) * .44 - fissure * .42);
         // Dry ledges catch warm light. Green growth follows the crevices
         // and gives way to darker, cool stone at the waterline.
         tone *= mix(vec3(1.0), vec3(1.17, 1.09, .96), ledge);
         float moss = smoothstep(.49, .72, grain.a + .21 * fissure + .21 * (grain.r - .5));
-        moss *= (.21 + .79 * ledge) * (1.0 - splash);
+        moss *= (.36 + .64 * ledge) * (1.0 - splash);
         tone *= mix(vec3(1.0), vec3(.72, 1.24, .43) * (.82 + grain.g * .38), moss);
         tone *= mix(vec3(1.0), vec3(.62, .75, .79), splash);
         diffuseColor.rgb *= mix(vec3(1.0), tone, uSurfaceDetail);
