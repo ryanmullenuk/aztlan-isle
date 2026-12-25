@@ -1,4 +1,4 @@
-import { FramePacing, MotionWindow } from './render/FramePacing';
+import { FramePacing, MotionWindow, PowerCadence } from './render/FramePacing';
 import { WildlifeEncounters, type EncounterKind, type WildlifeEncounter } from './entities/WildlifeEncounters';
 import { buildingNotice, QUIET_BUILDINGS } from './ui/buildingNotice';
 import { BuildingThumbs } from './render/BuildingThumb';
@@ -1593,11 +1593,12 @@ export class Game {
       // One preview frame is enough behind the opaque splash. Do not keep
       // simulating/drawing the entire island at 60 Hz while waiting for PLAY.
       if (this.stopped || (ready && !this.playing)) return;
-      // Battery saver: while the view is still, draw every other frame (30 a second). The island
-      // keeps moving, just in slightly bigger steps; the moment the camera moves it is back to full rate.
-      if (this.settings?.batterySaver && this.playing && this.stillFor > 1.5 && !this.input.navigating && !this.explorer?.active
-          && !this.wildlifeView?.active && now - this.lastDrawn < 1000 / 30 - 4) return;
-      this.lastDrawn = now;
+      // Battery saver avoids rendering 120 frames per second on ProMotion.
+      // Respond to touches immediately, even before the first camera delta.
+      const saver = this.settings?.batterySaver && this.playing;
+      const resting = this.stillFor > 1.5 && !this.input.navigating && !this.input.touching &&
+        !this.explorer?.active && !this.wildlifeView?.active;
+      if (!this.cadence.due(now, !saver ? 0 : resting ? 30 : 60)) return;
       try {
         if (this.frame() && !ready) {
           ready = true;
@@ -4241,7 +4242,7 @@ export class Game {
   private motionScale = MOTION_RES;
   private stillFor = 0;
   /** When the last frame was drawn (for the battery saver's frame cap). */
-  private lastDrawn = 0;
+  private readonly cadence = new PowerCadence();
   private lastCam = new THREE.Matrix4();
 
   /**
@@ -4261,7 +4262,7 @@ export class Game {
     this.stillFor = moved ? 0 : this.stillFor + realDt;
     const auto = this.settings.autoQuality;
     const idleCap = this.settings.batterySaver && this.stillFor > 1.5;
-    if (auto && this.playing && !idleCap) this.pacing.sample(realDt, FRAME_BUDGET[this.preset]);
+    if (auto && this.playing) this.pacing.sample(realDt, idleCap ? 30 : FRAME_BUDGET[this.preset]);
     const stressed = auto && this.pacing.constrained;
     const want = this.motionWindow.update(this.settings.motionRes && !this.settings.pixel && this.playing,
       moved, this.stillFor, realDt, stressed);

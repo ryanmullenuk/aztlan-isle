@@ -44,3 +44,22 @@ export class MotionWindow {
     return this.active;
   }
 }
+
+/** Carry fractional refresh intervals forward on 60, 90 and 120 Hz displays.
+ * A change of pace or a resume always draws immediately, with no catch-up burst. */
+export class PowerCadence {
+  private deadline = 0;
+  private rate = 0;
+  due(now: number, rate: 0 | 30 | 60): boolean {
+    if (!rate) { this.rate = 0; return true; }
+    const period = 1000 / rate;
+    if (rate !== this.rate || now >= this.deadline + period) {
+      this.rate = rate;
+      this.deadline = now + period;
+      return true;
+    }
+    if (now + 1.5 < this.deadline) return false;
+    this.deadline += period;
+    return true;
+  }
+}
