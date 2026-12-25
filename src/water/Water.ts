@@ -958,9 +958,12 @@ const plungeFrag = /* glsl */ `
     vec2 bf = fract(bq) - 0.5 - (vec2(hsh(bc + 1.3), hsh(bc + 7.1)) - 0.5) * 0.6;
     float bubbles = step(0.72, hsh(bc)) * (1.0 - smoothstep(0.12, 0.22, length(bf))) * (1.0 - smoothstep(0.35, 0.95, r));
     // Broken wavelets move beyond the plunge foam and dissipate in the pool.
-    float pulse = smoothstep(.58,.98,sin(27. * r - 5.6 * t + 2.8 * churn));
+    float pulse = smoothstep(.65,.99,sin(27. * r - 5.6 * t + 4.1 * churn));
+    pulse *= smoothstep(.31,.72, .7 * churn + .3 * spray) * (.25 + .75 * lace);
     froth += pulse * smoothstep(.31,.54,r) * (1. - smoothstep(.55,.94,r)) * churn * .53;
     float a = clamp(core * (0.19 + churn * 0.73) + froth * 0.84 + bubbles * 0.55 * (1.0 - core), 0.0, 1.0);
+    vec2 border = abs(vUv * 2. - 1.);
+    a *= 1. - smoothstep(.73, .99, max(border.x, border.y));
     if (a < 0.02) discard;
     gl_FragColor = vec4(vec3(0.95, 0.99, 1.0) * mix(0.32, 1.0, uDay), a * 0.92);
     #include <tonemapping_fragment>
