@@ -530,6 +530,14 @@ export class PostFX {
     this.preset = p;
     const cfg = RENDER.presets[p];
     this.gtao.enabled = cfg.ssao;
+    // Shorter, better sampled occlusion keeps gaps between steps and roots
+    // defined without dark halos across the open sand behind them.
+    const ao = RENDER.ssao;
+    this.gtao.updateGtaoMaterial({
+      radius: ao.radius * (p === 'ultra' ? .76 : .88),
+      thickness: ao.thickness * .72,
+      samples: p === 'ultra' ? 16 : 12,
+    });
     // Without GTAO the better phones get the cheap contact shading; the lowest preset gets neither.
     this.contact.enabled = !cfg.ssao && p === 'medium' && this.contactShadows;
     // Shafts walk the depth buffer twenty times a pixel: for the presets that can afford it.
