@@ -359,17 +359,17 @@ const waterFrag = /* glsl */ `
     // Cross-fade two short journeys down the same flow field. Each phase
     // resets at zero weight so the pattern never snaps or stretches forever.
     float currentLace = 0.;
-    float drift = 0.;
+    float currentSpeed = 0.;
     if (uCurrentDetail > .0 && fw < .24 && depth < 4. && inMap > .0) {
       vec4 field = (texture2D(uCurrent, uv) * 255. - 128.) / 126.;
       vec2 velocity = uSwash > .5 ? field.rg + field.ba * .52 : field.ba * uFlow;
-      drift = min(length(velocity), 1.) * (1. - smoothstep(.06,.24,fw))
+      currentSpeed = min(length(velocity), 1.) * (1. - smoothstep(.06,.24,fw))
         * (1. - smoothstep(2.,4.,depth)) * uCurrentDetail;
       float f = fract(t * .28);
       vec2 track = p * 1.07;
       float first = texture2D(uLightNet, track - velocity * f + .37).r;
       float second = texture2D(uLightNet, track - velocity * fract(f + .5)).r;
-      currentLace = mix(second, first, 1. - abs(2. * f - 1.)) * drift;
+      currentLace = mix(second, first, 1. - abs(2. * f - 1.)) * currentSpeed;
       grad += vec2(-velocity.y, velocity.x) * currentLace * .22;
     }
     if (uSwash > .5 && uDeepPressure.x > .0001) {
@@ -697,7 +697,7 @@ const waterFrag = /* glsl */ `
       // and flecks the further the wave has left it.
       // Carry foam shoreward and stretch the trailing fragments back out.
       vec2 washUV = p + outward * (0.26 * sin(shorePhase) + 0.12 * pr);
-      float n1 = mix(vnoise(washUV * 2.4 + vec2(t * 0.3, -t * 0.22)), .48, drift * .5) + currentLace * .52;
+      float n1 = mix(vnoise(washUV * 2.4 + vec2(t * 0.3, -t * 0.22)), .48, currentSpeed * .5) + currentLace * .52;
       float n2 = mix(vnoise(washUV * 6.5 - vec2(t * 0.45, t * 0.3)), 0.5, smoothstep(0.055, 0.22, fw));
       float tip = smoothstep(0.0, 0.14, pr);
       float aa = fw / lamS;
