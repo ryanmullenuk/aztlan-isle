@@ -51,11 +51,11 @@ palmBlade.computeVertexNormals();
  * standing round the spear, full ones arching out, old ones hanging below, with coconuts tucked
  * under them. variant 0 near-straight, 1 leaning out and curving back up, 2 curved.
  */
-export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.BufferGeometry {
+export function palmGeometry(variant: number, lo: boolean, seed: number, masked = false): THREE.BufferGeometry {
   const rng = new RNG(seed);
   /** Separate stream for fine detail, so leaving it out (mid LOD) never moves the main shapes. */
   const dr = new RNG(seed * 31 + 7);
-  const b = new GeoBuilder();
+  const b = new GeoBuilder(masked);
   const H = 3.1 + variant * 0.2;
   const pts: THREE.Vector3[] = [];
   const n = 6;
@@ -174,12 +174,12 @@ export function palmGeometry(variant: number, lo: boolean, seed: number): THREE.
  * leafy masses at different heights. Variant 0 carries a low side limb; variant 1 is taller with
  * a wider, flatter crown, a vine up its trunk and more hanging from the crown.
  */
-export function broadleafGeometry(variant: number, lo: boolean, seed: number): THREE.BufferGeometry {
+export function broadleafGeometry(variant: number, lo: boolean, seed: number, masked = false): THREE.BufferGeometry {
   const rng = new RNG(seed);
   /** Separate stream for fine detail, so leaving it out (mid LOD) never moves the main shapes. */
   const dr = new RNG(seed * 31 + 7);
   const br = new RNG(seed * 53 + 1);
-  const b = new GeoBuilder();
+  const b = new GeoBuilder(masked);
   const tall = variant !== 0;
   const trunkH = tall ? 2.5 : 1.9;
   const t = trunk(b, trunkH, 0.2, 0.11, lo, rng, 0.1, 0.95);
@@ -229,9 +229,9 @@ export function broadleafGeometry(variant: number, lo: boolean, seed: number): T
  * Forest-floor fern: a crown of arching fronds, each a row of pointed leaflets tapering to its tip,
  * with a couple of pale young fronds standing in the middle. Faces up only (drawn double-sided).
  */
-export function fernGeometry(lo: boolean, seed: number): THREE.BufferGeometry {
+export function fernGeometry(lo: boolean, seed: number, masked = false): THREE.BufferGeometry {
   const rng = new RNG(seed);
-  const b = new GeoBuilder();
+  const b = new GeoBuilder(masked);
   const deep = c(0x2c5a2a), young = c(0x9dc050);
   const frond = (a: number, L: number, up: number, down: number, pairs: number, w: number, roll: number, fresh: number, tone: number) => {
     const m = new THREE.Matrix4().makeRotationY(Math.PI / 2 - a).multiply(new THREE.Matrix4().makeRotationZ(roll));
@@ -270,11 +270,11 @@ export function fernGeometry(lo: boolean, seed: number): THREE.BufferGeometry {
  * out round it, each its own shade of green) on woody stems, optionally in flower (red, coral and
  * orange blooms sitting on its sunlit side).
  */
-export function bushGeometry(flowers: boolean, lo: boolean, seed: number, apple = false): THREE.BufferGeometry {
+export function bushGeometry(flowers: boolean, lo: boolean, seed: number, apple = false, masked = false): THREE.BufferGeometry {
   const rng = new RNG(seed);
   /** Separate stream for fine detail, so leaving it out (mid LOD) never moves the main shapes. */
   const dr = new RNG(seed * 31 + 7);
-  const b = new GeoBuilder();
+  const b = new GeoBuilder(masked);
   const blobs = 3 + (seed % 2);
   const light = apple ? c(0x669934) : PAL.bushLight;
   // The clumps first (the heart of each hides the leaves of its neighbours that would grow inside it).
@@ -926,8 +926,8 @@ function willowSkirt(): THREE.BufferGeometry {
   return doubleSide(g);
 }
 
-export function treeGeometry(variant: number, lo: boolean, seed: number): THREE.BufferGeometry {
-  const geo = treeBase(variant, lo, seed);
+export function treeGeometry(variant: number, lo: boolean, seed: number, masked = false): THREE.BufferGeometry {
+  const geo = treeBase(variant, lo, seed, masked);
   // Shape the entire crown, including the branches and vine anchors, at every LOD.
   // Dome, windswept, vase, spire, table, two tiers and weeping umbrella.
   if (variant > 6) return geo;
@@ -959,14 +959,14 @@ export function treeGeometry(variant: number, lo: boolean, seed: number): THREE.
   return geo;
 }
 
-function treeBase(variant: number, lo: boolean, seed: number): THREE.BufferGeometry {
-  if (variant < 2) return broadleafGeometry(variant, lo, seed);
+function treeBase(variant: number, lo: boolean, seed: number, masked = false): THREE.BufferGeometry {
+  if (variant < 2) return broadleafGeometry(variant, lo, seed, masked);
   const rng = new RNG(seed);
   /** Separate stream for fine detail, so leaving it out (mid LOD) never moves the main shapes. */
   const dr = new RNG(seed * 31 + 7);
   /** And one for limbs, which far trees mostly leave out. */
   const br = new RNG(seed * 53 + 1);
-  const b = new GeoBuilder();
+  const b = new GeoBuilder(masked);
   switch (variant) {
     case 2:
       // small and round-headed, light green
@@ -1101,8 +1101,8 @@ function treeBase(variant: number, lo: boolean, seed: number): THREE.BufferGeome
 }
 
 /** Fruit tree (apple variant 1): a dense, round, dark-leaved tree whose oranges are a separate, harvestable mesh. */
-export function fruitTreeGeometry(lo: boolean, seed: number): THREE.BufferGeometry {
-  const b = new GeoBuilder();
+export function fruitTreeGeometry(lo: boolean, seed: number, masked = false): THREE.BufferGeometry {
+  const b = new GeoBuilder(masked);
   const rng = new RNG(seed);
   const br = new RNG(seed * 31 + 7);
   // Centred on its trunk, so the fruit (set round the same point) sits in the leaves.

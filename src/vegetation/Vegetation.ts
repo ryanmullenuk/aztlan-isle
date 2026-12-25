@@ -247,14 +247,14 @@ export class Vegetation {
   private makeDefs(): void {
     const d = (key: string, hi: THREE.BufferGeometry, lo: THREE.BufferGeometry | undefined, double: boolean, shadow = true, cull = 0) =>
       this.defs.set(key, { key, hi, lo, double, shadow, cull });
-    for (let v = 0; v < 3; v++) d(`palm${v}`, palmGeometry(v, false, 11 + v), palmGeometry(v, true, 11 + v), true);
-    for (let v = 0; v < CANOPY.length; v++) d(`broadleaf${v}`, treeGeometry(v, false, 21 + v), treeGeometry(v, true, 21 + v), false);
-    d('apple1', fruitTreeGeometry(false, 45), fruitTreeGeometry(true, 45), false);
+    for (let v = 0; v < 3; v++) d(`palm${v}`, palmGeometry(v, false, 11 + v, true), palmGeometry(v, true, 11 + v), true);
+    for (let v = 0; v < CANOPY.length; v++) d(`broadleaf${v}`, treeGeometry(v, false, 21 + v, true), treeGeometry(v, true, 21 + v), false);
+    d('apple1', fruitTreeGeometry(false, 45, true), fruitTreeGeometry(true, 45), false);
     d('fruit_orange', orangeFruitGeometry(46), undefined, false, false, 1.4);
-    d('fern0', fernGeometry(false, 31), fernGeometry(true, 31), true, false, 1.9);
-    d('bush0', bushGeometry(false, false, 41), bushGeometry(false, true, 41), false, true, 2.6);
-    d('flowerbush0', bushGeometry(true, false, 42), bushGeometry(false, true, 42), false, true, 2.6);
-    d('apple0', bushGeometry(false, false, 43, true), bushGeometry(false, true, 43, true), false);
+    d('fern0', fernGeometry(false, 31, true), fernGeometry(true, 31, true), true, false, 1.9);
+    d('bush0', bushGeometry(false, false, 41, false, true), bushGeometry(false, true, 41), false, true, 2.6);
+    d('flowerbush0', bushGeometry(true, false, 42, false, true), bushGeometry(false, true, 42), false, true, 2.6);
+    d('apple0', bushGeometry(false, false, 43, true, true), bushGeometry(false, true, 43, true), false);
     d('fruit_apple', appleFruitGeometry(44), undefined, false, false, 1.4);
     d('banana0', bananaGeometry(false, 51), bananaGeometry(true, 51), true);
     d('fruit_banana', bananaBunchGeometry(), undefined, false, false, 1.4);

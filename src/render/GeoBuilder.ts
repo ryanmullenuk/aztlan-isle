@@ -37,11 +37,14 @@ export class GeoBuilder {
   private col: number[] = [];
   private veg: number[] = [];
   private mat: number[] = [];
+  // Only dedicated foliage draws use UVs. Mixed flower, waterfall and
+  // building batches must keep identical attributes on all their parts.
+  constructor(private readonly maskedLeaves = false) {}
   private maskUV?: number[];
   private idx: number[] = [];
 
   add(src: THREE.BufferGeometry, opts: AddOptions, matrix?: THREE.Matrix4): this {
-    const blade = src.getAttribute('leafUV');
+    const blade = this.maskedLeaves && src.getAttribute('leafUV');
     if (blade) {
       const uv = this.maskUV ??= [];
       while (uv.length < this.vertexCount * 2) uv.push(0);
