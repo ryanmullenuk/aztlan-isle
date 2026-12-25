@@ -52,7 +52,11 @@ test('wild blossom tint excludes garden trees and stumps and survives detail cha
   veg.baseCount = 1;
   veg.plants = [p];
   veg.fine = new Map([['broadleaf1', { ids: [] }]]);
-  veg.chunks = new Map();
+  veg.world = { N: 64 };
+  veg.C = 4;
+  veg.chunks = new Map([['broadleaf1|0', {
+    def: { key: 'broadleaf1', mid: true }, center: new Vector3(), ids: [0],
+  }]]);
   veg.nearIds = new Set();
   const close = (d: number) => {
     veg.pickNear(new Vector3(d, 0, 0), 10);
