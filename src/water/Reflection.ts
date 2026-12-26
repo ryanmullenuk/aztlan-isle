@@ -34,15 +34,19 @@ const _bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5,
  *
  * It runs from the ocean mesh's `onBeforeRender` (as three's own Reflector does), so it needs no
  * place in the frame loop. Because the shader looks the texture up through the matrix it was drawn
- * with, an older texture still lands in the right place on the water: `every` > 1 redraws it only
- * every few frames.
+ * with, an older texture lands in the right place for a view that has not moved: `every` > 1 redraws
+ * it only every few frames then. A moving view always gets a fresh one, because the angle of the
+ * bounce changes with the eye and an old picture visibly trails behind the island. What keeps that
+ * affordable is drawing little: a small texture, simple shapes (`simplify`) and no small life.
  */
 export class IslandReflection {
-  /** Redraw every this many frames (1 = every frame). */
+  /** While the view is still, redraw every this many frames (1 = every frame). */
   every = 1;
+  /** Swaps detailed models for simple ones around the mirrored draw. */
+  simplify: ((on: boolean) => void) | null = null;
   /** Share of the frame's resolution, and the most pixels along the longer side. */
-  scale = 0.5;
-  maxSize = 1024;
+  scale = 0.3;
+  maxSize = 640;
   private target: THREE.WebGLRenderTarget | null = null;
   private cam = new THREE.PerspectiveCamera();
   private busy = false;
@@ -50,6 +54,9 @@ export class IslandReflection {
   private lastDrawn = -1e9;
   private readonly shown: boolean[] = [];
   private lastCam: THREE.Camera | null = null;
+  /** The view and lens the texture was drawn for. */
+  private readonly drawnView = new THREE.Matrix4();
+  private readonly drawnLens = new THREE.Matrix4();
 
   /**
    * @param level height of the water plane
@@ -102,9 +109,12 @@ export class IslandReflection {
     // (Never on before there is a picture to read: an empty texture would mirror as black.)
     this.uniforms.uReflectK.value = this.uniforms.uReflect.value ? k : 0;
     if (k <= 0) return;
-    // The same view a frame or two later: the last texture still maps correctly through its own matrix.
-    if (sameView && this.uniforms.uReflect.value && stamp - this.lastDrawn < this.every) return;
+    // The very same view a frame or two later: the last texture is still right.
+    const still = sameView && this.drawnView.equals(main.matrixWorld) && this.drawnLens.equals(main.projectionMatrix);
+    if (still && this.uniforms.uReflect.value && stamp - this.lastDrawn < this.every) return;
     this.lastDrawn = stamp;
+    this.drawnView.copy(main.matrixWorld);
+    this.drawnLens.copy(main.projectionMatrix);
 
     renderer.getDrawingBufferSize(_size);
     const fit = Math.min(this.scale, this.maxSize / Math.max(_size.x, _size.y, 1));
@@ -158,8 +168,12 @@ export class IslandReflection {
     const prevAlpha = renderer.getClearAlpha();
     renderer.getClearColor(_clear);
     const prevBackground = scene.background;
+    // The frame being drawn has already placed everything.
+    const prevMatrices = scene.matrixWorldAutoUpdate;
     this.busy = true;
     try {
+      this.simplify?.(true);
+      scene.matrixWorldAutoUpdate = false;
       renderer.xr.enabled = false;
       renderer.shadowMap.autoUpdate = false;
       renderer.shadowMap.needsUpdate = false;
@@ -170,6 +184,8 @@ export class IslandReflection {
       renderer.render(scene, v);
     } finally {
       this.busy = false;
+      this.simplify?.(false);
+      scene.matrixWorldAutoUpdate = prevMatrices;
       scene.background = prevBackground;
       renderer.setClearColor(_clear, prevAlpha);
       renderer.shadowMap.autoUpdate = prevAuto;

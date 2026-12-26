@@ -92,7 +92,7 @@ test('the mirrored view shows what a ray bounced off the water would hit, and no
   assert.equal(pass.background, null);
   assert.equal(pass.shadows, false);
   assert.notEqual(pass.target, mainTarget);
-  assert.ok((pass.target as THREE.WebGLRenderTarget).width <= 1024 && (pass.target as THREE.WebGLRenderTarget).width >= 400);
+  assert.ok((pass.target as THREE.WebGLRenderTarget).width <= 640 && (pass.target as THREE.WebGLRenderTarget).width >= 200);
   assert.equal(r.target, mainTarget);
   assert.equal(sea.visible, true);
   assert.ok(scene.background instanceof THREE.Color);
@@ -143,14 +143,24 @@ test('the mirror is drawn once a frame at most, less often when asked, and not a
   assert.ok(uniforms.uReflectK.value > 0.9, 'the older picture still shows');
   refl.render(R, scene, cam, 3);
   assert.equal(r.drawn.length, 2);
+  // A view that has moved never shows an old picture, however rarely a still one is redrawn.
+  refl.every = 6;
+  for (const frame of [4, 5, 6]) {
+    cam.position.x += 0.5;
+    cam.updateMatrixWorld();
+    refl.render(R, scene, cam, frame);
+  }
+  assert.equal(r.drawn.length, 5);
+  refl.render(R, scene, cam, 7);
+  assert.equal(r.drawn.length, 5);
   // Another camera (a time-lapse shot) gets a picture of its own at once.
   const other = view(35, 30);
-  refl.render(R, scene, other, 3);
-  assert.equal(r.drawn.length, 3);
+  refl.render(R, scene, other, 7);
+  assert.equal(r.drawn.length, 6);
   // Looking straight down, or from far above, there is nothing worth mirroring.
   const top = view(88, 60);
-  refl.render(R, scene, top, 4);
-  assert.equal(r.drawn.length, 3);
+  refl.render(R, scene, top, 8);
+  assert.equal(r.drawn.length, 6);
   assert.equal(uniforms.uReflectK.value, 0);
   assert.equal(IslandReflection.strength(-0.8, 50), 1);
   assert.equal(IslandReflection.strength(-0.8, 200), 0);
@@ -159,7 +169,7 @@ test('the mirror is drawn once a frame at most, less often when asked, and not a
   const under = view(50, 60);
   under.position.y = -1;
   under.updateMatrixWorld();
-  refl.render(R, scene, under, 5);
+  refl.render(R, scene, under, 9);
   assert.equal(uniforms.uReflectK.value, 0);
   refl.dispose();
   assert.equal(uniforms.uReflect.value, null);

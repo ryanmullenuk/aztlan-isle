@@ -1355,19 +1355,32 @@ export class Water {
   private poolMirror: IslandReflection | null = null;
   private mirrorPool = false;
 
-  /** Reproject the last mirror between draws. Keep texture caps stable so
-   * switching between moving and resting never reallocates a second time. */
+  /** Leave something out of every mirror in the water (small life, effects, anything submerged). */
+  excludeFromMirrors(...objects: THREE.Object3D[]): void {
+    for (const o of objects) {
+      this.reflection.exclude(o);
+      this.poolMirror?.exclude(o);
+    }
+  }
+
+  /** How detailed models are swapped for simple ones while a mirror is drawn. */
+  simplifyMirrors(simplify: (on: boolean) => void): void {
+    this.reflection.simplify = simplify;
+    if (this.poolMirror) this.poolMirror.simplify = simplify;
+  }
+
+  /** Spray thins out under motion and load. Mirrors redraw less often under load, but only
+   * while the view is still: a moving view always gets a fresh one (see IslandReflection). */
   paceReflections(moving: boolean, stressed: boolean): void {
     this.sprayBudget = stressed ? .52 : moving ? .78 : 1;
     if (this.mirror !== 'planar') return;
-    const base = this.mirrorPool ? 1 : 2;
-    this.reflection.every = base + (moving ? 1 : 0) + (stressed ? 1 : 0);
-    if (this.poolMirror) this.poolMirror.every = stressed ? 6 : moving ? 4 : 3;
+    this.reflection.every = (this.mirrorPool ? 1 : 2) + (stressed ? 1 : 0);
+    if (this.poolMirror) this.poolMirror.every = stressed ? 6 : 3;
   }
 
   /**
    * How the sea mirrors the island, by graphics preset: a mirrored render of the scene on high and
-   * ultra (every frame on ultra, every other on high), a cheap dark mirror of the land close inshore
+   * ultra (every frame on ultra; every other on high while the view is still), a cheap dark mirror of the land close inshore
    * on medium, nothing on low.
    */
   setReflections(preset: string): void {

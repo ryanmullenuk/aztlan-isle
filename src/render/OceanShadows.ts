@@ -55,11 +55,14 @@ export function patchOceanShadows(mat: THREE.MeshStandardMaterial, contact = { v
     shader.uniforms.uContactSun = contact;
     shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',
       'uniform float uContactSun;\n' + contactChunk);
-    const lights = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= ([^;]+);/g,
-      (_match, factor: string) => `directLight.color *= mix(1.0, (${factor}), oceanShadowStrength());`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', lights);
+    // A material that already expanded the light chunk (the terrain, to fade its shadow map's edge)
+    // has no include left to swap, so expand it first and patch the lines themselves.
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin)
+      .replace(/directLight\.color \*= ([^;]+);/g,
+        (_match, factor: string) => `directLight.color *= mix(1.0, (${factor}), oceanShadowStrength());`);
   };
-  mat.customProgramCacheKey = () => `${cacheKey}-ocean-shadow-fade-v1`;
+  mat.customProgramCacheKey = () => `${cacheKey}-ocean-shadow-fade-v2`;
   mat.needsUpdate = true;
 }
 

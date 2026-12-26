@@ -655,6 +655,7 @@ export class Vegetation {
       mat = fadingMaterial(mat, 'fern-mask');
       this.masked.set(mat, mat);
     } else if (def.cull > 0) mat = fadingMaterial(mat, `cull${def.cull}`);
+    this.plainMaterial.set(key, mat);
     const mesh = new THREE.InstancedMesh(def.hi, mat, Math.max(1, cap));
     mesh.castShadow = def.shadow && !def.lo;
     mesh.receiveShadow = true;
@@ -1664,6 +1665,40 @@ export class Vegetation {
     if (this.fineDirty) this.writeFine();
     if (this.contactDirty) this.writeContact();
   }
+  private mirrored: { mesh: THREE.InstancedMesh; geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[]; visible: boolean }[] = [];
+
+  /**
+   * Plants as the water mirrors them: every tree in its far-away shape, and no undergrowth.
+   * Called with true just before a mirror is drawn and false straight after.
+   */
+  simplifyForMirror(on: boolean): void {
+    if (!on) {
+      for (const m of this.mirrored) {
+        m.mesh.geometry = m.geometry;
+        m.mesh.material = m.material;
+        m.mesh.visible = m.visible;
+      }
+      this.mirrored.length = 0;
+      return;
+    }
+    const swap = (mesh: THREE.InstancedMesh, def: BatchDef, material = mesh.material) => {
+      if (!mesh.visible) return;
+      this.mirrored.push({ mesh, geometry: mesh.geometry, material: mesh.material, visible: true });
+      if (def.cull > 0) mesh.visible = false;
+      else if (def.lo) {
+        mesh.geometry = def.lo;
+        mesh.material = material;
+      }
+    };
+    for (const cm of this.chunks.values()) {
+      swap(cm.mesh, cm.def);
+      if (cm.far) swap(cm.far, cm.def);
+    }
+    for (const [key, { mesh }] of this.fine) swap(mesh, this.defs.get(key)!, this.plainMaterial.get(key));
+  }
+  /** Each shape's ordinary (not close-up) material. */
+  private plainMaterial = new Map<string, THREE.Material>();
+
   private overview = new Map<BatchDef, THREE.InstancedMesh>();
   private overhead = false;
 

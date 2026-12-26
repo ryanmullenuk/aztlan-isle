@@ -69,7 +69,7 @@ export class RareEventSystem {
   /** Called each frame after the islanders have moved. */
   update(realDt: number, dt: number): void {
     const g = this.game, day = g.time.day, hour = g.time.hour;
-    this.comet.update(realDt, g.time.elapsed, g.rig.camera, g.rig.target, g.lighting.state, g.lighting.overcast);
+    this.comet.update(realDt, g.time.elapsed, g.rig.camera, g.lighting.state, g.lighting.overcast);
     if (!this.plan) this.plan = planRare(day, Math.random);
     if (this.active) this.run(dt);
     else if (dt > 0) {
@@ -151,7 +151,7 @@ export class RareEventSystem {
     if (this.temple()) g.eco.add('belief', REWARD.cometBelief);
     g.ui?.dialog.push({
       icon: 'star', kicker: 'An omen in the sky', title: 'A comet!', news: true,
-      body: `A star with a burning tail has appeared in the night sky. The islanders gather to watch it, sure that it means good fortune.${this.temple() ? ` (+${REWARD.cometBelief} Belief)` : ''}`,
+      body: `A star with a burning tail has appeared in the night sky. The islanders gather to watch it, sure that it means good fortune. To see it, look out to the horizon at night in Explore, or with a low angle in Photo Mode.${this.temple() ? ` (+${REWARD.cometBelief} Belief)` : ''}`,
       actions: [{ label: 'OK', primary: true }],
     });
   }

@@ -899,6 +899,21 @@ export class Game {
     this.areaLine.renderOrder = 6;
     this.scene.add(this.areaFill, this.areaLine);
 
+    // The water mirrors the lie of the land: ground, trees, rocks, buildings and boats, in simple
+    // shapes. Small life, effects, markers and everything on the seabed stay out, so a fresh
+    // mirror can be drawn for every frame the view moves. (Nothing left out may hold a light:
+    // a changing number of lights rebuilds every shader.)
+    this.water.excludeFromMirrors(...[
+      this.lakeFish.mesh, this.tufts.group, this.flowers.group, this.garden.group, this.breeze.group, this.canopyDrift.mesh,
+      this.clouds.group, this.driftClouds.group, this.atmosphere.group, this.skyBodies.group, this.rainbow.mesh, this.rare.comet.mesh,
+      this.requestMarkers, this.moodMarkers.group, this.beliefOrbs.group, this.blood.group, this.ancestors.ghosts.group,
+      this.rig3d.group, this.wildlife.group, this.dogs.meshes.group, this.jaguars.meshes.group, this.pearls.group,
+      this.eels.group, this.tubeCoral.group, this.octopuses.group, this.waterBirds.meshes.group, this.butterflies.mesh,
+      this.bees.group, this.fireflies.points, this.jumpingFish.group, this.turtles.meshes.group, this.jellies.mesh,
+      this.gators.meshes.group, this.flotsam.group, this.miracleFX.group, this.brush, this.areaFill, this.areaLine,
+    ].filter((o): o is NonNullable<typeof o> => !!o));
+    this.water.simplifyMirrors((on) => this.veg.simplifyForMirror(on));
+
     this.post = new PostFX(this.renderer, this.scene, this.rig.camera);
     this.post.applyPreset(this.preset);
     this.post.setSize(cw, ch);

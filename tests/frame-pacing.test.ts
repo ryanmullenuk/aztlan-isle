@@ -51,15 +51,15 @@ test('power saver observes 30 idle and 60 active, with immediate input and resum
   }
 });
 
-test('motion and pressure reduce mirror redraws without changing the selected preset', () => {
+test('pressure reduces mirror redraws of a still view without changing the selected preset', () => {
   const w = new Water(new World());
   for (const preset of ['high', 'ultra']) {
     w.setReflections(preset);
     const normal = w.reflection.every;
     w.paceReflections(true, false);
-    assert.equal(w.reflection.every, normal + 1);
+    assert.equal(w.reflection.every, normal);
     w.paceReflections(true, true);
-    assert.equal(w.reflection.every, normal + 2);
+    assert.equal(w.reflection.every, normal + 1);
     w.paceReflections(false, false);
     assert.equal(w.reflection.every, normal);
   }
