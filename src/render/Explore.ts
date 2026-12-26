@@ -14,6 +14,11 @@ export class Explore {
   private eyeHeight = 0;
   private pace = 1;
   private ground: number | null = null;
+  /** Corner shading (1 = full) for this height. At eye level the lens looks from a hair's breadth away, which
+   * leaves too little depth precision to shade the far horizon seen from higher up: it came out speckled. */
+  get cornerShade(): number {
+    return this.active ? 1 - Math.min(1, Math.max(0, (this.lift - 4) / 6)) : 1;
+  }
   private heightIn!: HTMLInputElement;
   private heightOut!: HTMLSpanElement;
   private paceBtn!: HTMLButtonElement;

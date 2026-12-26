@@ -191,6 +191,8 @@ export class StormFire {
     return b.repairing ? `Repairing ${Math.round(b.repairProgress * 100)}%.` : 'Damaged: activity is suspended until repaired.';
   }
 
+  /** Whether damaged buildings carry their bars (not in Photo Mode). */
+  showBars = true;
   render(time: number, camera: THREE.Camera): void {
     (this.flames.material as THREE.ShaderMaterial).uniforms.uTime.value = time;
     let flames = 0, bars = 0;
@@ -205,7 +207,7 @@ export class StormFire {
         const width = 1.8 + growth * 4.7, height = (2.5 + growth * 10.5) * (n === 1 ? 1 : .8);
         o.scale.set(width * pulse, height * pulse, width * pulse); o.updateMatrix(); this.flames.setMatrixAt(flames++, o.matrix);
       }
-      if ((b.integrity >= 1 && !b.ruined) || bars >= this.bars.instanceMatrix.count) continue;
+      if (!this.showBars || (b.integrity >= 1 && !b.ruined) || bars >= this.bars.instanceMatrix.count) continue;
       this.position.set(b.x, this.roofY(b) + 2, b.z);
       o.position.copy(this.position); o.quaternion.copy(camera.quaternion); o.scale.set(1.6, .14, 1); o.updateMatrix(); this.backs.setMatrixAt(bars, o.matrix);
       const fraction = b.repairing ? b.repairProgress : b.integrity;

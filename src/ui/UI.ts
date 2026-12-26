@@ -854,6 +854,8 @@ export class UI {
   /** Show a small popup menu next to the button that opened it (toggles if already open). */
   private openPopup(pop: HTMLElement, from: HTMLElement, side: 'above' | 'below'): void {
     const wasOpen = !pop.classList.contains('hidden');
+    // The build menu and a tool's own list would lie on top of each other.
+    if (side === 'above' && this.game.tool === 'build') this.game.setTool('select');
     this.closePopups();
     if (wasOpen) return;
     this.game.audio?.sfx('click');

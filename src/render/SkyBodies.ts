@@ -372,7 +372,9 @@ export class SkyBodies {
 
     // Sunrise and sunset paint the horizon under the sun: a wide, low band of amber that turns to
     // rose as the sun goes under, and lingers a while into the blue hour.
-    const glowK = THREE.MathUtils.smoothstep(elev, -15, -3) * (1 - THREE.MathUtils.smoothstep(elev, 8, 30)) * clouds;
+    // The band is far wider than it is distant, so side-on to the sun it would reach round and cut
+    // through the camera, washing the whole picture pale: it fades out as the view turns off the sun.
+    const glowK = THREE.MathUtils.smoothstep(elev, -15, -3) * (1 - THREE.MathUtils.smoothstep(elev, 8, 30)) * clouds * towardsSun(camera, ls.sunSky);
     this.afterglow.visible = glowK > 0.003;
     if (this.afterglow.visible) {
       _p.set(ls.sunSky.x, 0, ls.sunSky.z);
@@ -407,4 +409,12 @@ export class SkyBodies {
       gm.opacity = moonVis * 0.55;
     }
   }
+}
+
+const _view = new THREE.Vector3();
+/** How far the camera looks towards the sun's side of the sky: 0 side-on or facing away, 1 well towards it. */
+export function towardsSun(camera: THREE.Camera, sun: THREE.Vector3): number {
+  camera.getWorldDirection(_view);
+  const flat = Math.hypot(sun.x, sun.z);
+  return flat < 1e-3 ? 0 : THREE.MathUtils.smoothstep((_view.x * sun.x + _view.z * sun.z) / flat, 0.1, 0.3);
 }

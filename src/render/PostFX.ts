@@ -495,7 +495,7 @@ export class PostFX {
     this.scenePass = new ScenePass(scene, camera, size.x, size.y);
     this.gtao = new HalfGTAOPass(scene, camera, size.x, size.y);
     this.gtao.updateGtaoMaterial({ radius: RENDER.ssao.radius, thickness: RENDER.ssao.thickness, scale: RENDER.ssao.scale, samples: 12 });
-    this.gtao.blendIntensity = Math.min(1, RENDER.ssao.blend * 1.09);
+    this.contactShade(1);
     // Use the scene pass's own depth (normals reconstructed from it): it already has the dithered
     // see-through trees cut out and leaves out clouds and spray, so AO never draws their silhouettes.
     // It also saves rendering the whole scene a second time.
@@ -526,6 +526,11 @@ export class PostFX {
     this.composer.addPass(this.flare);
     this.composer.addPass(this.smaa);
     this.composer.addPass(this.fxaa);
+  }
+
+  /** How strongly corners and crevices are shaded (0..1 of the usual). */
+  contactShade(k: number): void {
+    this.gtao.blendIntensity = Math.min(1, RENDER.ssao.blend * 1.09) * k;
   }
 
   applyPreset(p: PresetName): void {

@@ -743,7 +743,7 @@ const waterFrag = /* glsl */ `
     rock *= mix(1.0, 0.72 + 0.48 * exposure, uSwash);
     float foam = clamp(shore * 0.9 + bands * 0.4 + rock * 0.85 + surfFoam * 0.95 + backwash * 0.6, 0.0, 1.0);
     foam *= smoothstep(0.2, 0.5, vnoise(p * 2.6 + vec2(t * 0.3, -t * 0.2)) + shore * 0.8 + rock * 0.4 + surfFoam * 1.6);
-    foam *= inside * step(bed, level);
+    foam *= inMap * step(bed, level);
     // The white water round a disturbance, broken into lacy foam (out at sea too, beyond the map).
     foam = max(foam, currentLace * (.22 + .56 * rock + .34 * uFlow));
     foam = max(foam, clamp(ripFoam, 0.0, 1.0) * smoothstep(0.3, 0.7, vnoise(p * 4.6 + vec2(t * 0.2, -t * 0.15)) * 0.7 + vnoise(p * 1.3 - t * 0.1) * 0.3 + ripFoam * 0.4));

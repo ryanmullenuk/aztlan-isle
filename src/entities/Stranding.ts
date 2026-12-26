@@ -49,6 +49,11 @@ export function findStrandSite(w: World, cx: number, cz: number): StrandSite | n
         const hx = x + ux * L * t, hz = z + uz * L * t, j = w.cellIndexAt(hx, hz);
         if (j < 0 || !w.isLandCell(j) || w.occ[j] || w.blocked(j)) ok = false;
       }
+      // Room for all of it, flippers and flukes too: nothing built anywhere it lies.
+      for (let t = -0.55; ok && t <= 0.56; t += 0.05) for (const side of [-0.18, -0.09, 0, 0.09, 0.18]) {
+        const j = w.cellIndexAt(x + (ux * t - uz * side) * L, z + (uz * t + ux * side) * L);
+        if (j >= 0 && w.occ[j]) ok = false;
+      }
       const tb = w.heightAt(x - ux * L * 0.5, z - uz * L * 0.5);
       if (!ok || tb > SEA_SURFACE - 0.1 || tb < -1.6) continue;
       const score = Math.abs(d - 28) + (1 - w.sandy[i]) * 10;

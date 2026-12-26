@@ -1339,6 +1339,7 @@ export class Game {
       this.encounters?.update(dt > 0 ? realDt : 0, this.settings.wildlifeAlerts);
       this.powers.update(dt, realDt, this.rig.target);
       this.fires.update(dt, this.powers.state);
+      this.fires.showBars = !this.photoMode;
       this.fires.render(this.time.elapsed, this.rig.camera);
       // Add the gentle gust after weather sets its base wind, without accumulating it.
       FX.uWind.value += this.breeze.strength;
@@ -3941,6 +3942,7 @@ export class Game {
     this.flyover.updateIdle(realDt, canTour, () => !this.ui.menuOpen);
     this.flyover.update(realDt);
     this.wildlifeView?.update(realDt);
+    this.post.contactShade(this.explorer?.cornerShade ?? 1);
     if (this.explorer?.active) this.explorer.update(realDt);
     else this.rig.update(realDt);
     this.quake(realDt);
