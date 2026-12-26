@@ -87,7 +87,8 @@ export class Rainbow {
   update(dt: number, camera: THREE.PerspectiveCamera, target: THREE.Vector3, ls: LightState, overcast: number): void {
     const sunUp = THREE.MathUtils.smoothstep(ls.sunSky.y, 0.03, 0.15) * (1 - ls.night);
     this.left = Math.max(0, this.left - dt);
-    const want = this.left > 0 ? sunUp * (1 - Math.min(1, overcast * 1.4)) : 0;
+    // A blessing's rainbow needs no sun: it shines by night and through cloud too.
+    const want = this.left <= 0 ? 0 : this.strength > 1 ? 1 : sunUp * (1 - Math.min(1, overcast * 1.4));
     this.amt += (want - this.amt) * (1 - Math.exp(-dt / (want > this.amt ? 3 : 8)));
     this.mesh.visible = this.amt > 0.004;
     if (!this.mesh.visible) return;

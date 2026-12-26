@@ -31,10 +31,10 @@ export function bubbleCap(b: Building): number {
  * Belief that would gather over a building in a second, about now (for time away): a home's
  * contented residents, a temple's priest at prayer, the Observatory's stargazers, the fires.
  */
-export function bubbleRate(b: Building, happyAt: (id: number) => number): number {
+export function bubbleRate(b: Building, happyAt: (id: number) => number, homes = 1): number {
   if (!b.complete || b.ruined) return 0;
   switch (b.key) {
-    case 'hut': case 'home': return b.residents.reduce((n, id) => n + (happyAt(id) > ISLANDER.happyThreshold ? 1 : 0), 0) * ISLANDER.beliefPerHappyPerSecond * homeMult(b);
+    case 'hut': case 'home': return b.residents.reduce((n, id) => n + (happyAt(id) > ISLANDER.happyThreshold ? 1 : 0), 0) * ISLANDER.beliefPerHappyPerSecond * homeMult(b) * homes;
     case 'temple': return TEMPLE.prayBelief * b.tier * Math.max(1, b.workers.size) * 0.5;
     case 'greattemple': return 1 / TEMPLE.greatPrayerSeconds;
     case 'bonfire': return COMFORTS.bonfireBelief * 0.5;
@@ -81,14 +81,14 @@ export class BeliefBubbles {
 
   /**
    * Away a while: each bubble kept filling at about its usual pace (the islanders rest at night
-   * and nobody is directing them), up to full. Returns how much gathered in all.
+   * and nobody is directing them), up to full. `homes` is what temples and the like multiply homes' Belief by. Returns how much gathered in all.
    */
-  away(list: Building[], seconds: number, pace: number, happyAt: (id: number) => number): number {
+  away(list: Building[], seconds: number, pace: number, happyAt: (id: number) => number, homes = 1): number {
     let total = 0;
     for (const b of list) {
       if (!hasBubble(b)) continue;
       const before = b.belief;
-      b.belief = Math.min(bubbleCap(b), b.belief + bubbleRate(b, happyAt) * seconds * pace);
+      b.belief = Math.min(bubbleCap(b), b.belief + bubbleRate(b, happyAt, homes) * seconds * pace);
       total += b.belief - before;
     }
     return total;

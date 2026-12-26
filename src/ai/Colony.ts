@@ -2690,10 +2690,19 @@ export class Colony {
     isl.think = 0;
   }
 
+  /** The free island has no Healing Centre to build, so there the unwell slowly recover in their own home. */
+  mendsAtHome(isl: Islander): boolean {
+    if (!this.bld.paywall?.('healer') || this.healers().length) return false;
+    const home = isl.home >= 0 ? this.bld.byId(isl.home) : undefined;
+    return !!home && buildingSafe(home);
+  }
+
   /** What happens next, for the notification: care at the Healing Centre, or a deadline. */
   private careNote(isl: Islander): string {
     if (this.healers().length) return 'They are going to the Healing Centre.';
     const within = `within ${Math.ceil(isl.conditionT / 60)} minutes`;
+    if (this.mendsAtHome(isl)) return 'They will recover slowly at home, or at once under the Healing Rain miracle.';
+    if (this.bld.paywall?.('healer')) return `With a home to rest in they will recover; or let the Healing Rain miracle fall on them ${within}.`;
     // Not a building the village can have yet: point to the cure it can.
     if (this.bld.constructionRequirement?.('healer')) return `Let the Healing Rain miracle fall on them ${within} to cure them.`;
     return `Build a Healing Centre to cure them ${within}.`;
@@ -2728,12 +2737,20 @@ export class Colony {
   private ail(isl: Islander, dt: number): boolean {
     if (this.eco.godMode) return false;
     const before = isl.conditionT;
+    if (this.mendsAtHome(isl) && isl.task?.kind === 'heal' && isl.task.phase === 0 && isl.task.stage === 3 && isl.hidden &&
+        HEALTH.deathSeconds - before >= HEALTH.homeMendSeconds) {
+      this.heal(isl);
+      this.hooks.notify?.(`${isl.name} is well again after resting at home.`, () => (isl.hidden ? null : { x: isl.x, z: isl.z }), 'info');
+      return false;
+    }
     const t = isl.task, care = t?.kind === 'heal' && t.phase === 1 && t.stage >= 2 ? this.bld.byId(t.target) : undefined;
     isl.conditionT = Math.max(0, before - dt / lastLonger(this.bld.list, care));
     const at = () => (isl.hidden ? null : { x: isl.x, z: isl.z });
     if (before > HEALTH.warnSeconds && isl.conditionT <= HEALTH.warnSeconds) {
       const left = `${isl.name} will die in ${Math.round(HEALTH.warnSeconds / 60)} minutes`;
-      this.hooks.notify?.(this.healers().length ? `${left} unless cured at the Healing Centre!` : `${left}: build a Healing Centre to cure them!`, at, 'warn');
+      this.hooks.notify?.(this.healers().length ? `${left} unless cured at the Healing Centre!`
+        : this.bld.paywall?.('healer') ? `${left} without a home to rest in, or the Healing Rain miracle!`
+        : `${left}: build a Healing Centre to cure them!`, at, 'warn');
     }
     if (isl.conditionT > 0) return false;
     // Out at sea: they hold on until the boat is back.

@@ -1,3 +1,4 @@
+import { riverCourse } from '../world/riverCourse';
 import { CAUSTIC_GLSL, causticTexture } from './Caustics';
 import { shoreSample } from '../terrain/BeachProfile';
 import { DeepSeaShadow, DEEP_SHADOW_GLSL } from './DeepSeaShadow';
@@ -1086,11 +1087,9 @@ export function makeSoftSprite(size = 64, inner = 'rgba(255,255,255,1)', outer =
  * straight edge across the channel just behind a waterfall's lip (its falling curtain takes over), and
  * round the plunge pool's basin (which has a surface of its own).
  */
-export function riverSurface(points: { x: number; y: number; z: number }[], fall?: { x: number; z: number; dx: number; dz: number; poolR: number } | null): THREE.BufferGeometry | null {
+export function riverSurface(points: { x: number; y: number; z: number }[], fall?: { x: number; z: number; dx: number; dz: number; poolR: number; poolY?: number } | null): THREE.BufferGeometry | null {
   if (points.length < 3) return null;
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)), false, 'centripetal');
-  const pts = curve.getSpacedPoints(points.length * 3);
-  for (let k = 1; k < pts.length; k++) pts[k].y = Math.min(pts[k].y, pts[k - 1].y);
+  const pts = riverCourse(points, fall);
   const half = 1.35, step = 0.25;
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const p of pts) {

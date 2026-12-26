@@ -829,6 +829,8 @@ export const HEALTH = {
   checkSeconds: 10,
   /** Game seconds a sick or mauled islander lives without treatment. */
   deathSeconds: 3600,
+  /** Where a Healing Centre can't be had (the free island), rest at home mends the unwell this long after they fell ill. */
+  homeMendSeconds: 1500,
   /** A warning goes out when this many seconds are left. */
   warnSeconds: 600,
   /** Food to cure each condition. */

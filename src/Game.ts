@@ -24,6 +24,7 @@ import { RequestBoard, REQUESTS } from './economy/Requests';
 import type { Where } from './ui/where';
 import { WORLD, PATHS, BUILDINGS, BuildingKey, CAMERA, ISLANDER, MILESTONES, POWERS, PresetName, RENDER, SAVE, isFarm, SETTLERS, RESEARCH, RESEARCH_UPGRADE_LABEL, TEST_TOOLS, FIXED_HOURS, type FixedTime } from './config';
 import { World } from './world/World';
+import { cutRiver } from './world/riverCourse';
 import { generateIsland, type IslandType } from './world/generator';
 import { GameTime, dayFraction } from './world/Time';
 import { RNG } from './world/rng';
@@ -522,6 +523,7 @@ export class Game {
     if (save) applyWorld(this.world, save);
     // The waterfall's cliff, basin and rim (after the save, so old saves get them too).
     shapeWaterfall(this.world);
+    cutRiver(this.world);
     finishSwamps(this.world);
     // The sea deepens toward the map's edge along a rounded line, so no reef runs into it (old saves too).
     softenMapEdge(this.world, this.veg.plants.filter((p) => p.kind === 'searock' && p.state === PlantState.Alive).map((p) => p.cell));
@@ -3090,7 +3092,9 @@ export class Game {
     if (!(seconds >= WELCOME_AFTER) || this.stopped || this.eco.godMode) return;
     const gains = this.eco.awayGains(seconds);
     // Belief kept gathering in the bubbles over homes and temples, waiting to be collected.
-    this.buildings.bubbles.away(this.buildings.list, Math.min(seconds, 4 * 3600), AWAY_PACE, (id) => this.colony.byId(id)?.happy ?? 0);
+    this.buildings.bubbles.away(this.buildings.list, Math.min(seconds, 4 * 3600), AWAY_PACE, (id) => this.colony.byId(id)?.happy ?? 0,
+      // The temples', decree's and people's love's shares, as when playing (not the Rainbow Blessing's: that is brief).
+      this.colony.sacredFactor() * this.buildings.decreeFactor('gods') * this.devotion.belief);
     this.ui.welcomeBack(seconds, gains);
   }
 

@@ -2113,7 +2113,7 @@ export class UI {
 
   /** Sick or mauled: the condition and the time left untreated (else a limp, if any). */
   private healthText(isl: Islander): string {
-    if (isl.condition !== 'well') return `${CONDITION_LABEL[isl.condition]} · ${this.game.eco.godMode ? 'in no danger' : `${Math.ceil(isl.conditionT / 60)} min left`}`;
+    if (isl.condition !== 'well') return `${CONDITION_LABEL[isl.condition]} · ${this.game.eco.godMode ? 'in no danger' : this.game.colony.mendsAtHome(isl) ? 'recovering at home' : `${Math.ceil(isl.conditionT / 60)} min left`}`;
     return isl.injured > 0 ? `Injured, limping (${Math.ceil(isl.injured)}s)` : '';
   }
 
@@ -2187,7 +2187,7 @@ export class UI {
         ${isl.spouse !== undefined ? `<div class="kv"><span>Married to</span><b>${g.colony.byId(isl.spouse)?.name ?? '—'}</b></div>` : ''}
         ${isl.skilled ? `<div class="kv"><span>Skilled</span><b class="good">Taught by ${isl.teacher ?? 'an elder'}: works faster</b></div>` : ''}
         ${this.healthText(isl) ? `<div class="kv"><span>Health</span><b>${this.healthText(isl)}</b></div>` : ''}
-        ${isl.condition !== 'well' ? `<p class="muted small">${g.buildings.list.some((x) => x.key === 'healer' && x.complete) ? 'Cure them from the Healing Centre’s card.' : 'Build a Healing Centre to cure them.'}</p>` : ''}
+        ${isl.condition !== 'well' ? `<p class="muted small">${g.buildings.list.some((x) => x.key === 'healer' && x.complete) ? 'Cure them from the Healing Centre’s card.' : g.colony.mendsAtHome(isl) ? 'Rest at home will slowly make them well. The Healing Rain miracle does it at once.' : g.buildings.paywall('healer') ? 'They need a home to rest in, or the Healing Rain miracle.' : 'Build a Healing Centre to cure them.'}</p>` : ''}
         ${this.bar('Food', isl.hunger, isl.hunger < 0.3 ? 'low' : '')}
         ${this.bar('Rest', isl.rest, isl.rest < 0.25 ? 'low' : '')}
         ${this.bar('Happiness', isl.happy, isl.happy > 0.6 ? 'good' : '')}

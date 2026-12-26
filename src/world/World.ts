@@ -1,3 +1,4 @@
+import { riverBedAt } from './riverCourse';
 import { WORLD } from '../config';
 import { clamp, smootherstep, smoothstep } from './noise';
 
@@ -109,6 +110,8 @@ export class World {
    * instead of square notches. Derived from `canal` (never saved): see countCanals.
    */
   canalField = new Float32Array(this.N * this.N);
+  /** Stretches of river course near each cell, for cutting its channel (see cutRiver). */
+  riverCut = new Map<number, number[][]>();
   /** Number of canal cells (0 skips the channel carve in height lookups). */
   canalCount = 0;
   /** Swampland 0..1 per cell (wet ground → mud → pools), and how deep each cell is dug into pools. */
@@ -344,6 +347,7 @@ export class World {
   heightAt(x: number, z: number): number {
     let h = this.terrace(this.layerF(x, z));
     if (this.fallSite) h = this.fallShape(x, z, h);
+    if (this.riverCut.size) h = riverBedAt(this, x, z, h);
     if (this.canalCount) h -= this.canalCarve(x, z);
     if (this.swampOn) h -= this.sampleField(this.swampCarve, x, z);
     return h;
@@ -353,6 +357,7 @@ export class World {
   heightNoSwamp(x: number, z: number): number {
     let h = this.terrace(this.layerF(x, z));
     if (this.fallSite) h = this.fallShape(x, z, h);
+    if (this.riverCut.size) h = riverBedAt(this, x, z, h);
     return this.canalCount ? h - this.canalCarve(x, z) : h;
   }
 
