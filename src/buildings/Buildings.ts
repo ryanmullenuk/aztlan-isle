@@ -3,7 +3,9 @@ import { View } from '../render/View';
 import { TRADE_WIND } from '../render/wind';
 import { busyEntrance, withBuildingGround } from './BuildingGround';
 import { buildingOperational, buildingSafe } from './BuildingCondition';
-import { Demolition } from './Demolition';
+import { Demolition, rubbleSample } from './Demolition';
+import { warmWith } from '../render/WarmUp';
+import { SHADOW_LAYER } from '../render/ShadowLayer';
 import { villageFire, fireEmbers } from './VillageFire';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -272,6 +274,7 @@ export class Building {
  * temple tiers, farm growth, storage fill visuals and night-time torches.
  */
 /** Simpler copies of models and crops for buildings far from the camera. */
+const CASTER = new THREE.MeshBasicMaterial();
 const LO_GEOS = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 /** Far-away crops are shared between farms like their full crops. */
 const CROP_LOS = new Set<THREE.BufferGeometry>();
@@ -646,6 +649,8 @@ export class BuildingSystem {
   private shadows = new BuildingShadows(modelLo, (b, used) => { b.finished.castShadow = !used; });
   /** Whether this browser draws batches correctly (not on Apple's WebKit: see batchingWorks). */
   private batching = batchingWorks();
+  /** Without batching, each building has its own simple shadow-caster in place of its detailed model. */
+  private casters = new WeakMap<Building, THREE.Mesh>();
   /** Far, settled buildings are drawn together in one batch from their simple models. */
   private far = new BuildingShadows(modelLo, (b, used) => {
     b.finished.layers.set(used ? BATCHED_LAYER : 0);
@@ -686,6 +691,7 @@ export class BuildingSystem {
     this.group.add(this.villageSmoke.points, this.doors.mesh, this.washing.mesh);
     this.scene.add(this.spaceMesh);
     this.group.add(this.fireLights.group);
+    warmWith(rubbleSample());
   }
 
   byId(id: number): Building | undefined {
@@ -1669,6 +1675,25 @@ export class BuildingSystem {
   }
 
 
+  /** Cast a building's shadow from its simple far model (`on`), or from the building itself. */
+  private castSimply(b: Building, on: boolean): void {
+    let caster = this.casters.get(b);
+    if (on && b.finishedHi) {
+      if (!caster) {
+        caster = new THREE.Mesh(b.finishedHi, CASTER);
+        caster.name = 'Building shadow';
+        caster.layers.set(SHADOW_LAYER);
+        caster.castShadow = true;
+        caster.raycast = () => {};
+        this.casters.set(b, caster);
+      }
+      if (caster.parent !== b.finished) b.finished.add(caster);
+      caster.geometry = modelLo(b.finishedHi);
+    }
+    if (caster) caster.visible = on;
+    b.finished.castShadow = !(on && b.finishedHi);
+  }
+
   /** Buildings far from the camera switch to their simpler models (with some slack, so none flickers). */
   private updateLod(): void {
     const enter = this.lodDist * 0.75, leave = this.lodDist * 0.65;
@@ -2011,7 +2036,7 @@ export class BuildingSystem {
     if (this.batching) {
       this.shadows.sync(this.list, settled);
       this.far.sync(this.list, (b) => b.lodFar && !this.departing.has(b) && settled(b));
-    }
+    } else for (const b of this.list) if (b.finished) this.castSimply(b, settled(b));
     this.demolitions = this.demolitions.filter(effect => !effect.update(dt));
     // Night lights: each building comes on at its own moment as dusk deepens, and goes dark at dawn.
     GLOW_UNIFORMS.uNight.value = night;

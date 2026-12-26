@@ -2,6 +2,18 @@ import * as THREE from 'three';
 import { RNG } from '../world/rng';
 import type { Building } from './Buildings';
 
+/** Shared by every demolition and never freed: a new material each time meant a new shader (and a hitch) each time. */
+const RUBBLE = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true });
+const RUBBLE_STONE = new THREE.IcosahedronGeometry(1, 0);
+
+/** Some rubble, to ready its shader behind the splash. */
+export function rubbleSample(): THREE.InstancedMesh {
+  const sample = new THREE.InstancedMesh(RUBBLE_STONE, RUBBLE, 1);
+  sample.setColorAt(0, new THREE.Color(0xa5967f));
+  sample.castShadow = sample.receiveShadow = true;
+  return sample;
+}
+
 /** Temporary debris: keeps the original footprint occupied until the last stones sink. */
 export class Demolition {
   readonly group = new THREE.Group();
@@ -28,7 +40,7 @@ export class Demolition {
       shell.add(mesh); this.group.add(shell); this.shells.push(mesh);
     }
     const count = Math.min(100, Math.max(12, b.w * b.d * 4));
-    this.rubble = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), count);
+    this.rubble = new THREE.InstancedMesh(RUBBLE_STONE, RUBBLE, count);
     this.rubble.castShadow = this.rubble.receiveShadow = true;
     this.rubble.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const colours = [0xa5967f, 0xc0a17a, 0x827365, 0x75533a];
@@ -64,7 +76,6 @@ export class Demolition {
   private dispose(): void {
     this.group.removeFromParent();
     for (const mesh of this.shells) mesh.geometry.dispose();
-    this.rubble.geometry.dispose();
-    (this.rubble.material as THREE.Material).dispose();
+    this.rubble.dispose();
   }
 }

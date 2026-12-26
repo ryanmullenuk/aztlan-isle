@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { World } from '../world/World';
 
 /** How the sea mirrors the island: a real mirrored render, a cheap guess from the height map, or nothing. */
 export type ReflectionMode = 'planar' | 'cheap' | 'off';
@@ -44,6 +45,9 @@ export class IslandReflection {
   every = 1;
   /** Swaps detailed models for simple ones around the mirrored draw. */
   simplify: ((on: boolean) => void) | null = null;
+  /** Whether any of the water can be on screen (unset: assume so). */
+  inView: ((camera: THREE.PerspectiveCamera) => boolean) | null = null;
+  private unseen = 0;
   /** Share of the frame's resolution, and the most pixels along the longer side. */
   scale = 0.3;
   maxSize = 640;
@@ -109,6 +113,9 @@ export class IslandReflection {
     // (Never on before there is a picture to read: an empty texture would mirror as black.)
     this.uniforms.uReflectK.value = this.uniforms.uReflect.value ? k : 0;
     if (k <= 0) return;
+    // None of this water on screen for a while (deep in the village): nothing would show the mirror.
+    this.unseen = !this.inView || this.inView(main) ? 0 : this.unseen + 1;
+    if (this.unseen > 20) return this.off();
     // The very same view a frame or two later: the last texture is still right.
     const still = sameView && this.drawnView.equals(main.matrixWorld) && this.drawnLens.equals(main.projectionMatrix);
     if (still && this.uniforms.uReflect.value && stamp - this.lastDrawn < this.every) return;
@@ -197,4 +204,27 @@ export class IslandReflection {
     this.uniforms.uReflect.value = this.target.texture;
     this.uniforms.uReflectK.value = k;
   }
+}
+
+const _ray = new THREE.Vector3();
+/**
+ * Whether the sea (or land close enough to it to doubt) is on screen. Looks along a grid of sight
+ * lines to where each meets sea level; the further apart they land, the wider the doubt, so a cove
+ * between two of them still counts. Hills in the way are ignored: it may say yes needlessly, never no.
+ */
+export function seaInView(world: Pick<World, 'distWater' | 'cellIndexAt'>, camera: THREE.PerspectiveCamera, level = 0): boolean {
+  _eye.setFromMatrixPosition(camera.matrixWorld);
+  const cols = 16, rows = 12, high = _eye.y - level;
+  if (high <= 0) return true;
+  const tan = Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
+  const step = 2 * tan * Math.max(camera.aspect / cols, 1 / rows);
+  for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
+    _ray.set((c / cols) * 2 - 1, (r / rows) * 2 - 1, 0.5).unproject(camera).sub(_eye).normalize();
+    if (_ray.y >= 0) continue;
+    const t = high / -_ray.y;
+    const i = world.cellIndexAt(_eye.x + _ray.x * t, _eye.z + _ray.z * t);
+    if (i < 0) return true;
+    if (world.distWater[i] <= 2 + (step * t) / -_ray.y) return true;
+  }
+  return false;
 }

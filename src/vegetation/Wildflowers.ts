@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder, M, tube } from '../render/GeoBuilder';
 import { stylisedMaterial } from '../render/materials';
 import { View } from '../render/View';
@@ -115,6 +114,50 @@ export function plantGeometry(kind: Kind, seed: number): THREE.BufferGeometry {
     flowerHead(b, top, rng.range(0.035, 0.05), c0, c1, rng, kind === 'purple' ? 6 : 5);
   }
   return b.build();
+}
+
+/**
+ * Many small plants as one geometry, each turned, sized and set in place. Written straight into
+ * the final arrays: a chunk is re-made whenever a flower in it is trodden down, mid-play, and
+ * cloning and merging a couple of hundred little geometries was slow enough to be felt.
+ */
+export function plantTogether(plants: { src: THREE.BufferGeometry; x: number; y: number; z: number; rot: number; s: number }[]): THREE.BufferGeometry {
+  let verts = 0, corners = 0;
+  for (const { src } of plants) {
+    verts += src.getAttribute('position').count;
+    corners += src.index?.count ?? 0;
+  }
+  const geo = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(plants[0].src.attributes)) {
+    const out = new (a.array.constructor as Float32ArrayConstructor)(verts * a.itemSize);
+    let o = 0;
+    for (const { src, x, y, z, rot, s } of plants) {
+      const from = src.getAttribute(name).array;
+      if (name === 'position' || name === 'normal') {
+        const place = name === 'position', k = place ? s : 1, cos = Math.cos(rot) * k, sin = Math.sin(rot) * k;
+        const ox = place ? x : 0, oy = place ? y : 0, oz = place ? z : 0;
+        for (let i = 0; i < from.length; i += 3) {
+          out[o + i] = cos * from[i] + sin * from[i + 2] + ox;
+          out[o + i + 1] = from[i + 1] * k + oy;
+          out[o + i + 2] = cos * from[i + 2] - sin * from[i] + oz;
+        }
+      } else out.set(from, o);
+      o += from.length;
+    }
+    geo.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize, a.normalized));
+  }
+  if (corners) {
+    const index = verts > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
+    let o = 0, base = 0;
+    for (const { src } of plants) {
+      const from = src.index!.array;
+      for (let i = 0; i < from.length; i++) index[o++] = from[i] + base;
+      base += src.getAttribute('position').count;
+    }
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
+  }
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 interface Bloom {
@@ -261,7 +304,6 @@ export class Wildflowers {
     const want = seasonDensity();
     // Not the tree material: small plants never dither see-through like trees near the camera.
     const mat = stylisedMaterial();
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     for (const c of this.chunks) {
       if (!c.list.length) continue;
       // A chunk never built takes the season at once; the rest wait their turn.
@@ -285,15 +327,7 @@ export class Wildflowers {
         c.mesh = null;
       }
       if (!show.length) continue;
-      const parts = show.map((b) => {
-        const g = this.variants[b.kind >> 1][b.kind & 1].clone();
-        q.setFromAxisAngle(up, b.rot);
-        g.applyMatrix4(m.compose(p.set(b.x, w.heightAt(b.x, b.z) - 0.01, b.z), q, s.setScalar(b.s)));
-        return g;
-      });
-      const geo = mergeGeometries(parts)!;
-      for (const g of parts) g.dispose();
-      geo.computeBoundingSphere();
+      const geo = plantTogether(show.map((b) => ({ src: this.variants[b.kind >> 1][b.kind & 1], x: b.x, y: w.heightAt(b.x, b.z) - 0.01, z: b.z, rot: b.rot, s: b.s })));
       const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true;
       mesh.castShadow = false;

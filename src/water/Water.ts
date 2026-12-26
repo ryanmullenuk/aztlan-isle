@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { maskedMaterial, setLeafMask } from '../vegetation/LeafMask';
 import { FlowMap } from './FlowMap';
 import { buildShoreField, SHORE_SURF_GLSL } from './Shoreline';
-import { IslandReflection, reflectionModeFor, type ReflectionMode } from './Reflection';
+import { IslandReflection, reflectionModeFor, seaInView, type ReflectionMode } from './Reflection';
 import { COLORS, WORLD } from '../config';
 import { World } from '../world/World';
 import { GeoBuilder, M, P, lumpy } from '../render/GeoBuilder';
@@ -1336,6 +1336,7 @@ export class Water {
     // render (as three's Reflector does), so nothing in the frame loop has to call it.
     const ou = this.oceanMat.uniforms;
     this.reflection = new IslandReflection({ uReflect: ou.uReflect, uReflectMat: ou.uReflectMat, uReflectK: ou.uReflectK }, SEA_SURFACE, [ocean, floor, this.deepPatch]);
+    this.reflection.inView = (camera) => seaInView(this.world, camera, SEA_SURFACE);
     ocean.onBeforeRender = (renderer, scene, camera) => {
       if (this.reflectionMode() === 'planar') this.reflection.render(renderer, scene as THREE.Scene, camera, this.frameNo);
       else this.reflection.off();

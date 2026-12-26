@@ -541,7 +541,8 @@ export function hutModel(): BuildingModel {
   // Thatch: two slopes of overlapping stick shingles. Each course lies over the top of the one
   // below it, so the slope steps down in three ragged rows to the eaves.
   const slopeLen = Math.hypot(hd + eave, rise), ang = Math.atan2(rise, hd + eave);
-  const stick = (l: number) => P.rbox(0.06, 0.04, l, 0.014, 2);
+  // (One bevel step: hundreds of sticks at two made a hut heavier than a temple, and slow to redraw.)
+  const stick = (l: number) => P.rbox(0.06, 0.04, l, 0.014, 1);
   for (const s of [1, -1]) {
     const nrm = new THREE.Vector3(0, Math.cos(ang), s * Math.sin(ang));
     for (let row = 0; row < 3; row++) {
