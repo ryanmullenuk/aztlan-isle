@@ -805,7 +805,7 @@ export class BuildingSystem {
     let n = 0;
     for (let k = 1; k <= JETTY.length; k++) {
       const x = Math.round(fx + dx * k), z = Math.round(fz + dz * k);
-      if (w.inBounds(x, z) && w.layer[w.idx(x, z)] <= 0) n++;
+      if (w.inBounds(x, z) && w.isSea(w.idx(x, z))) n++; // (Boats can't leave an inland lake.)
     }
     return n;
   }
@@ -918,7 +918,7 @@ export class BuildingSystem {
     for(let z=cz-6;z<cz+d+6;z++)for(let x=cx-6;x<cx+w+6;x++) {
       if(!this.world.inBounds(x,z))continue;
       const dx=Math.max(cx-x,0,x-(cx+w-1)),dz=Math.max(cz-z,0,z-(cz+d-1));
-      if(dx*dx+dz*dz<=36 && this.world.layer[this.world.idx(x,z)]<=0)return true;
+      if(dx*dx+dz*dz<=36 && this.world.isSea(this.world.idx(x,z)))return true;
     }
     return false;
   }
@@ -948,7 +948,7 @@ export class BuildingSystem {
       }
       return { ok: false, reason: 'The footprint crosses different ground heights: sculpt it level first' };
     }
-    if ((key === 'jetty' || key === 'tradedock') && this.jettyWater(cx, cz, rot) < JETTY.length - 2) return { ok: false, reason: `A ${key === 'jetty' ? 'jetty' : 'trade dock'} must face open water at the shore` };
+    if ((key === 'jetty' || key === 'tradedock') && this.jettyWater(cx, cz, rot) < JETTY.length - 2) return { ok: false, reason: `A ${key === 'jetty' ? 'jetty' : 'trade dock'} must face the open sea at the shore` };
     if (key === 'boatworkshop' && !this.nearSea(cx,cz,w,d)) return {ok:false,reason:'Build the Boat Workshop on dry land within 6 paces of the sea'};
     if (key === 'ceremony' && !this.seaBehind(cx, cz, w, d, rot)) return { ok: false, reason: 'Build the platform on the beach with its back to the sea (turn it so the arch faces the water)' };
     if (key === 'chinampa' && this.waterAround(cx, cz, w, d) < 4) return { ok: false, reason: 'A chinampa must be built right beside water (river, pool or shore)' };

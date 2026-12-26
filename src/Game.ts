@@ -77,6 +77,7 @@ import { BuildingSystem, Building, turnsFreely } from './buildings/Buildings';
 import { FX as UPGRADE_FX } from './buildings/Upgrades';
 import { upgraded } from './buildings/UpgradeEffects';
 import { Pathfinder } from './ai/Pathfinder';
+import { Reach } from './ai/Reach';
 import { Colony } from './ai/Colony';
 import { IslanderRig } from './entities/IslanderRig';
 import { Healers } from './ai/Healers';
@@ -1393,7 +1394,24 @@ export class Game {
   private loadFrom(save: SaveData): void {
     applyRest(this, save);
     if (Number.isFinite(save.savedAt)) this.awaySince = save.savedAt;
+    this.freeStranded();
     this.terrain.updateWear();
+  }
+
+  /** Bring back anyone saved on a ledge with no way off (swimmers used to climb out under the waterfall). */
+  private freeStranded(): void {
+    const fire = this.buildings.list.find((b) => b.key === 'campfire');
+    if (!fire) return;
+    const reach = new Reach(this.world), home = { x: fire.door.x, z: fire.door.z };
+    if (reach.pocket(home.x, home.z)) return;
+    for (const isl of this.colony.list) {
+      if (!reach.pocket(isl.x, isl.z)) continue;
+      const to = reach.nearestOn(home, isl.x, isl.z);
+      if (!to) continue;
+      isl.x = to.x;
+      isl.z = to.z;
+      isl.y = this.world.groundY(to.x, to.z);
+    }
   }
 
   /** The player's name for their island (saved with the game). */
@@ -1486,7 +1504,8 @@ export class Game {
     // Up to 100 adults (children don't count), however many houses there are.
     const adults = this.colony.list.filter((i) => !i.child).length + this.boats.arriving;
     if (adults >= ISLANDER.maxAdults || this.colony.list.length + this.boats.arriving >= ISLANDER.max) return;
-    if (this.buildings.freeBeds - this.boats.arriving < SETTLERS.minFreeBeds || this.eco.food < SETTLERS.minFood) return;
+    // An island where everyone has died can grow no food: newcomers come anyway, so it can start again.
+    if (adults > 0 && (this.buildings.freeBeds - this.boats.arriving < SETTLERS.minFreeBeds || this.eco.food < SETTLERS.minFood)) return;
     const fire = this.buildings.of('campfire')[0];
     const genders: ('m' | 'f')[] = this.rng.next() < 0.6 ? ['m', 'f'] : this.rng.next() < 0.5 ? ['m', 'm'] : ['f', 'f'];
     const land = this.boats.sendSettlers(genders, fire, (people) => {

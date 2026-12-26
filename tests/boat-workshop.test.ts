@@ -46,7 +46,7 @@ test('workshop is available early, research follows settlement progression, and 
  assert.match(p.upgradeRequirement({key:'boatworkshop',tier:1} as any),/Skilled village/);
  state.milestones.add('progress:stage:3');assert.equal(p.upgradeRequirement({key:'boatworkshop',tier:1} as any),'');
  assert.match(p.upgradeRequirement({key:'boatworkshop',tier:2} as any),/Prosperity/);
- const world={inBounds:(x:number,z:number)=>x>=0&&z>=0&&x<40&&z<40,idx:(x:number,z:number)=>z*40+x,layer:new Int8Array(1600).fill(2)};
+ const world={inBounds:(x:number,z:number)=>x>=0&&z>=0&&x<40&&z<40,idx:(x:number,z:number)=>z*40+x,layer:new Int8Array(1600).fill(2),isSea(i:number){return this.layer[i]<=0;}};
  const b={world} as any;assert.equal(BuildingSystem.prototype.nearSea.call(b,10,10,4,4),false);
  world.layer[10*40+4]=0;assert.equal(BuildingSystem.prototype.nearSea.call(b,10,10,4,4),true);
 });

@@ -526,6 +526,8 @@ export const TRADE = {
     /** Game seconds between visits (20-40 minutes), and how long they stay moored (4-6 minutes). */
     every: [1200, 2400] as [number, number],
     stay: [240, 360] as [number, number],
+    /** Seconds allowed for sailing away before they are taken as gone. */
+    leave: 400,
     /** Bargains per visit; seconds they linger once every deal is done. */
     deals: [1, 3] as [number, number],
     leaveAfterDeals: 6,
@@ -751,6 +753,10 @@ export const JAGUARS = {
   pounceRange: 0.8,
   /** Gives up the stalk after this long. */
   stalkTime: 70,
+  /** Gives up a charge after this long (its prey is somewhere it can't get to). */
+  chargeTime: 25,
+  /** Making for its den this long, it has lost its way: it turns up there (out of sight, or after twice as long). */
+  homeTime: 120,
   /** A caught villager is killed this often (otherwise injured); halved with a dog or warrior close by. */
   killChance: 0.3,
   /** Retreat odds against n dogs: base + perDog * n (capped); warriors count as several dogs. */

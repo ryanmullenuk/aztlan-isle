@@ -302,7 +302,7 @@ export class TradeFleet {
     const w=this.world, island=w.isle[w.cellIndexAt(market.x,market.z)];
     let best:Visitor['landing']|null=null, score=Infinity;
     for(let cz=1;cz<w.N-1;cz++) for(let cx=1;cx<w.N-1;cx++) {
-      const i=w.idx(cx,cz); if(w.layer[i]>0) continue;
+      const i=w.idx(cx,cz); if(w.layer[i]>0||!w.isSea(i)) continue; // (No boat can reach an inland lake.)
       for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
         const j=w.idx(cx-dx,cz-dz);
         if(!w.isLandCell(j)||w.isle[j]!==island||w.occ[j]||w.blocked(j)) continue;
@@ -355,8 +355,9 @@ export class TradeFleet {
       } else {
         v.idx = this.boats.sailPath(v, me, v.path, v.idx, TRADE.boatSpeed * 0.9, dt, traffic);
         moving = true;
-        if (v.idx >= v.path.length) {
-          // Over the horizon.
+        v.timer += dt;
+        if (v.idx >= v.path.length || v.timer > TRADE.visitors.leave) {
+          // Over the horizon (or held up so long that nobody else could visit).
           this.group.remove(v.mesh);
           this.visitors = this.visitors.filter((x) => x !== v);
           continue;
@@ -397,6 +398,7 @@ export class TradeFleet {
     v.path = [at.approach, ...(this.boats.waterPath(at.approach.x, at.approach.z, far.x, far.z, true) ?? [])];
     v.idx = 0;
     v.state = 'leave';
+    v.timer = 0;
     this.notify(`The traders from ${v.from} are setting sail for home.`);
   }
 

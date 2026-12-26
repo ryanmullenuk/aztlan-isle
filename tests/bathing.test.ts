@@ -9,7 +9,7 @@ function pondWorld() {
   const layer = new Int8Array(N * N).fill(1), riverY = new Float32Array(N * N).fill(NaN);
   const inPond = (x: number, z: number) => Math.hypot(x, z) < 6;
   const w: any = {
-    N, version: 1, layer, riverY, occ: new Int32Array(N * N),
+    N, version: 1, layer, riverY, occ: new Int32Array(N * N), bridge: new Uint8Array(N * N), cellOf: (x: number, z: number) => [Math.floor(x + N / 2), Math.floor(z + N / 2)],
     idx: (x: number, z: number) => z * N + x, inBounds: (x: number, z: number) => x >= 0 && z >= 0 && x < N && z < N,
     centerX: (gx: number) => (gx - N / 2 + 0.5) * cell, centerZ: (gz: number) => (gz - N / 2 + 0.5) * cell,
     cellIndexAt: (x: number, z: number) => { const gx = Math.floor(x / cell + N / 2), gz = Math.floor(z / cell + N / 2); return gx >= 0 && gz >= 0 && gx < N && gz < N ? gz * N + gx : -1; },

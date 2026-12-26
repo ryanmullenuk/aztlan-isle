@@ -1,4 +1,5 @@
 import type { Game } from '../Game';
+import type { BuildingKey } from '../config';
 import { haptic } from '../ui/Haptics';
 
 export const RAID = {
@@ -84,7 +85,7 @@ export class Raids {
     g.ui?.dialog.push({
       icon: 'warn', kicker: 'Raiders', important: true, art: 'raiders',
       title: 'Rival canoes are coming!',
-      body: 'Raiders from another island are paddling for your shore. Undefended, they will carry off food, wood and stone. Warriors (Great Hall) and watchtowers keep raiders away.',
+      body: 'Raiders from another island are paddling for your shore. Undefended, they will carry off food, wood and stone. ' + this.advice(),
       actions: [
         { label: 'Show me', primary: true, run: () => g.focusAt(land) },
         { label: 'OK' },
@@ -94,6 +95,13 @@ export class Raids {
     haptic('medium');
   }
 
+  /** How to keep raiders away, as far as the village can yet. */
+  private advice(): string {
+    const b = this.game.buildings, can = (k: BuildingKey) => !b.constructionRequirement(k);
+    const ways = [can('warroom') && 'warriors (Warrior Lodge)', can('watchtower') && 'watchtowers'].filter(Boolean).join(' and ');
+    return ways ? `Build up ${ways} to keep raiders away.` : 'The village can’t defend its shore yet, but they only take a share of what is in store.';
+  }
+
   /** The raiders reach the beach. */
   private land(): void {
     const g = this.game, s = this.strength();
@@ -101,7 +109,7 @@ export class Raids {
     g.eco.spend({ wood: took.wood, stone: took.stone, belief: 0, food: took.food });
     g.colony.moodBoost -= RAID.fright;
     const what = [took.food && `${took.food} food`, took.wood && `${took.wood} wood`, took.stone && `${took.stone} stone`].filter(Boolean).join(', ') || 'little';
-    g.ui?.toast(`Raiders landed and made off with ${what}${s.warriors ? ' (your warriors drove them off before they took more)' : ''}. Train warriors or build a watchtower to keep them away.`, 'warn');
+    g.ui?.toast(`Raiders landed and made off with ${what}${s.warriors ? ' (your warriors drove them off before they took more)' : ''}. ${this.advice()}`, 'warn');
     haptic('medium');
   }
 }

@@ -32,6 +32,9 @@ export interface Jaguar {
   hunt: number;
   target: number;
   stalkT: number;
+  /** Seconds spent charging on this hunt, and making for home. */
+  chargeT?: number;
+  homeT?: number;
   /** Confrontation already decided on this approach (re-checked after a while). */
   resolved: boolean;
   recheck: number;
@@ -228,6 +231,7 @@ export class Jaguars {
   private retreat(j: Jaguar, driven: boolean): void {
     j.state = 'retreat';
     j.driven = driven;
+    j.homeT = 0;
     j.target = -1;
     j.fightDog = -1;
     j.tx = j.den.x + this.rng.range(-3, 3);
@@ -307,6 +311,7 @@ export class Jaguars {
             j.state = 'stalk';
             j.target = t.id;
             j.stalkT = JAGUARS.stalkTime;
+            j.chargeT = 0;
             j.resolved = false;
             j.noticed = false;
             break;
@@ -377,6 +382,12 @@ export class Jaguars {
           steer(w, j, t.x, t.z, JAGUARS.stalkSpeed, dt, true);
           speed = JAGUARS.stalkSpeed;
         } else {
+          // Prey it can see but never reach (across a cliff or a pool): don't besiege the village for ever.
+          j.chargeT = (j.chargeT ?? 0) + dt;
+          if (j.chargeT > JAGUARS.chargeTime) {
+            this.retreat(j, false);
+            break;
+          }
           if (d < JAGUARS.pounceRange) {
             this.pounce(j, t);
             break;
@@ -441,6 +452,14 @@ export class Jaguars {
         break;
       }
       case 'retreat': {
+        // Cut off from its den: rather than pace the same bank for ever, it is home the next time anyone looks.
+        j.homeT = (j.homeT ?? 0) + dt;
+        if (j.homeT > JAGUARS.homeTime && (j.homeT > JAGUARS.homeTime * 2 || !View.sees(j.x, j.y, j.z, 2))) {
+          j.x = j.den.x;
+          j.z = j.den.z;
+          j.tx = j.x;
+          j.tz = j.z;
+        }
         if (steer(w, j, j.tx, j.tz, JAGUARS.retreatSpeed, dt, true, 0.6)) {
           j.state = 'rest';
           j.timer = this.rng.range(30, 70);

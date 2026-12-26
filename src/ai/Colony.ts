@@ -1164,11 +1164,23 @@ export class Colony {
   }
   private startMine(isl: Islander): boolean {
     if (!this.bld.nearestStore(isl.x, isl.z, false) || this.eco.space('stone') < 1) return false;
-    const p = this.veg.findNearest(isl.x, isl.z, 50, (q) => this.veg.isMineable(q) && this.okPlant(q));
+    const p = this.veg.findNearest(isl.x, isl.z, 50, (q) => this.veg.isMineable(q) && this.okPlant(q)) ?? this.farRock(isl);
     if (!p) return false;
     p.reservedBy = isl.id;
     this.setTask(isl, 'mine', p.id, p.x, p.z);
     return true;
+  }
+  private farRockAt = -1;
+  /** Rocks never grow back: once those near the village are used up, miners go further afield. */
+  private farRock(isl: Islander): Plant | null {
+    if (this.clock < this.farRockAt) return null;
+    let best: Plant | null = null, bd = 130 * 130;
+    for (const q of this.veg.plants) {
+      const d = (q.x - isl.x) ** 2 + (q.z - isl.z) ** 2;
+      if (d < bd && this.veg.isMineable(q) && this.okPlant(q)) { bd = d; best = q; }
+    }
+    if (!best) this.farRockAt = this.clock + 30;
+    return best;
   }
   private startGather(isl: Islander): boolean {
     if (!this.bld.nearestStore(isl.x, isl.z, true) || this.eco.space('fruit') < 1) return false;
@@ -2681,7 +2693,10 @@ export class Colony {
   /** What happens next, for the notification: care at the Healing Centre, or a deadline. */
   private careNote(isl: Islander): string {
     if (this.healers().length) return 'They are going to the Healing Centre.';
-    return `Build a Healing Centre to cure them within ${Math.ceil(isl.conditionT / 60)} minutes.`;
+    const within = `within ${Math.ceil(isl.conditionT / 60)} minutes`;
+    // Not a building the village can have yet: point to the cure it can.
+    if (this.bld.constructionRequirement?.('healer')) return `Let the Healing Rain miracle fall on them ${within} to cure them.`;
+    return `Build a Healing Centre to cure them ${within}.`;
   }
 
   /**

@@ -44,7 +44,7 @@ test('canoe exchanges require delivered surplus, retain reserves and spend each 
  b.marketStock.wood=20;e.res.wood=45;assert.match(f.whyNot(deal,b),/reserve/);
 });
 test('inland markets find a clear shore on their own island and cache the berth for the visit',()=>{
- const N=20,w={N,layer:new Int8Array(N*N),isle:new Int8Array(N*N),sandy:new Uint8Array(N*N),occ:new Int32Array(N*N),idx:(x:number,z:number)=>z*N+x,centerX:(x:number)=>x+.5,centerZ:(z:number)=>z+.5,cellIndexAt:(x:number,z:number)=>Math.floor(z)*N+Math.floor(x),isLandCell(i:number){return this.layer[i]>0;},blocked:()=>false};
+ const N=20,w={N,layer:new Int8Array(N*N),isle:new Int8Array(N*N),sandy:new Uint8Array(N*N),occ:new Int32Array(N*N),idx:(x:number,z:number)=>z*N+x,centerX:(x:number)=>x+.5,centerZ:(z:number)=>z+.5,cellIndexAt:(x:number,z:number)=>Math.floor(z)*N+Math.floor(x),isLandCell(i:number){return this.layer[i]>0;},isSea(i:number){return this.layer[i]<=0;},blocked:()=>false};
  for(let z=7;z<=12;z++)for(let x=7;x<=12;x++){const i=w.idx(x,z);w.layer[i]=1;w.isle[i]=1;w.sandy[i]=1;}
  const f=Object.create(TradeFleet.prototype);f.world=w;f.boats={open:(x:number,z:number)=>x>=0&&z>=0&&x<N&&z<N&&w.layer[w.cellIndexAt(x,z)]===0};
  const b=market();b.x=10;b.z=10;const landing=f.marketLanding(b);assert.ok(landing);assert.ok(f.boats.open(landing.x,landing.z));assert.ok(f.boats.open(landing.approach.x,landing.approach.z));

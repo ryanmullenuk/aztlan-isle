@@ -1,6 +1,7 @@
 import type { Islander } from '../entities/Islander';
 import { SEA_SURFACE } from '../water/Water';
 import type { World } from '../world/World';
+import { Reach } from './Reach';
 
 export const BATHE = {
   /** Game seconds between looks for someone who fancies a swim. */
@@ -70,8 +71,11 @@ export class Bathing {
   private timer = BATHE.every[0];
   private spots: SwimSpot[] = [];
   private spotsVersion = -1;
+  readonly reach: Reach;
 
-  constructor(private w: BathingWorld, private rnd: () => number = Math.random) {}
+  constructor(private w: BathingWorld, private rnd: () => number = Math.random) {
+    this.reach = new Reach(w.world);
+  }
 
   /** Every place deep enough to swim, each with its way in (found once per change of the land). */
   swimSpots(): SwimSpot[] {
@@ -90,6 +94,8 @@ export class Bathing {
         const ex = w.centerX(gx + dx), ez = w.centerZ(gz + dz);
         // Dry ground, above the water (not a marshy margin lying under it).
         if (!w.isLandCell(j) || w.layer[j] < 1 || w.blocked(j) || w.occ[j] || freshWater(w, ex, ez) || w.heightAt(ex, ez) < f.y + 0.03) continue;
+        // Not a ledge there is no way off (under the waterfall's cliff): swimmers would be stuck there.
+        if (this.reach.pocket(ex, ez)) continue;
         const d = dx * dx + dz * dz;
         if (d < bd) { bd = d; best = [w.centerX(gx + dx), w.centerZ(gz + dz)]; }
       }
@@ -117,7 +123,9 @@ export class Bathing {
     for (let tries = 0; tries < 6 && idle.length; tries++) {
       const isl = idle.splice(Math.floor(this.rnd() * idle.length), 1)[0];
       let spot: SwimSpot | null = null, bd = BATHE.reach * BATHE.reach;
+      const ground = this.reach.at(isl.x, isl.z);
       for (const s of spots) {
+        if (this.reach.at(s.ex, s.ez) !== ground) continue;
         const d = (s.ex - isl.x) ** 2 + (s.ez - isl.z) ** 2;
         if (d < bd) { bd = d; spot = s; }
       }
