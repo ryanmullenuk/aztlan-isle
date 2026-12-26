@@ -83,7 +83,8 @@ export function parseIslandFile(raw: string): SaveData {
     if (b.marketStock !== undefined && (!obj(b.marketStock) || !Object.entries(b.marketStock).every(([key,n]) => ['wood','stone','grain','fruit','meat','fish'].includes(key) && number(n) && (n as number) >= 0 && (n as number) <= 32))) return fail();
     ids.add(b.id);
   }
-  const islanderKeys = ['id', 'name', 'gender', 'child', 'age', 'x', 'z', 'hunger', 'rest', 'happy', 'role', 'manualRole', 'workplace', 'home', 'skin', 'cloth', 'cloth2', 'headdress', 'appearance', 'jewel', 'warrior', 'heading', 'condition', 'conditionT', 'greatTemplePrayer'];
+  const islanderKeys = ['id', 'name', 'gender', 'child', 'age', 'x', 'z', 'hunger', 'rest', 'happy', 'role', 'manualRole', 'workplace', 'home', 'skin', 'cloth', 'cloth2', 'headdress', 'appearance', 'jewel', 'warrior', 'heading', 'condition', 'conditionT', 'greatTemplePrayer',
+    'spouse', 'grief', 'skilled', 'teacher', 'taught', 'lifeLeft', 'lastFamilyGather', 'lastHallVisit'];
   ids.clear();
   for (const i of d.islanders) {
     if (!fields(i, ['id', 'age', 'x', 'z', 'hunger', 'rest', 'happy', 'workplace', 'home', 'skin', 'cloth', 'cloth2', 'headdress', 'heading']) ||
@@ -95,6 +96,11 @@ export function parseIslandFile(raw: string): SaveData {
     if ((i.condition !== undefined && !['well', 'sick', 'mauled'].includes(i.condition)) ||
         (i.conditionT !== undefined && (!number(i.conditionT) || i.conditionT < 0))) return fail();
     if (i.greatTemplePrayer !== undefined && (!number(i.greatTemplePrayer) || i.greatTemplePrayer < 0 || i.greatTemplePrayer >= TEMPLE.greatPrayerSeconds)) return fail();
+    // Families and skills (optional: older files have none).
+    if ((i.spouse !== undefined && !Number.isInteger(i.spouse)) ||
+        (i.grief !== undefined && (!fields(i.grief, ['left']) || i.grief.left < 0 || !label(i.grief.name))) ||
+        (i.skilled !== undefined && typeof i.skilled !== 'boolean') || (i.teacher !== undefined && !label(i.teacher)) ||
+        ['taught', 'lifeLeft', 'lastFamilyGather', 'lastHallVisit'].some(k => i[k] !== undefined && !number(i[k]))) return fail();
     ids.add(i.id);
     for (const key of Object.keys(i)) if (!islanderKeys.includes(key)) delete i[key];
   }
@@ -102,8 +108,9 @@ export function parseIslandFile(raw: string): SaveData {
   if (d.voyage !== undefined && d.voyage !== null && !obj(d.voyage)) return fail();
   if (d.trees !== undefined && (!list(d.trees, 6 * 20000) || d.trees.length % 6 !== 0 || !d.trees.every(number))) return fail();
   if (d.garden !== undefined && (!list(d.garden, 5 * 5000) || d.garden.length % 5 !== 0 || !d.garden.every(number))) return fail();
-  for (const [rows, width] of [[d.animals, 5], [d.dogs, 13]] as const) {
-    if (rows !== undefined && (!list(rows, 10000) || !rows.every((r: any) => Array.isArray(r) && r.length === width && r.every(number)))) return fail();
+  // Livestock born in a pen carry a sixth number: which kind they are.
+  for (const [rows, min, max] of [[d.animals, 5, 6], [d.dogs, 13, 13]] as const) {
+    if (rows !== undefined && (!list(rows, 10000) || !rows.every((r: any) => Array.isArray(r) && r.length >= min && r.length <= max && r.every(number)))) return fail();
   }
   return d as SaveData;
 }

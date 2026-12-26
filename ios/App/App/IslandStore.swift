@@ -37,6 +37,8 @@ final class IslandStore: NSObject, WKScriptMessageHandlerWithReply {
             for await result in Transaction.updates {
                 guard case .verified(let transaction) = result else { continue }
                 if IslandStore.isPack(transaction.productID) {
+                    // Refunded: nothing to add, and the App Store needn't offer it again.
+                    if transaction.revocationDate != nil { await transaction.finish(); continue }
                     // Pearls: the game adds them first, then says to finish.
                     self?.pushGrant(transaction)
                     continue
@@ -111,7 +113,8 @@ final class IslandStore: NSObject, WKScriptMessageHandlerWithReply {
         }
         var grants: [[String: Any]] = []
         for await result in Transaction.unfinished {
-            if case .verified(let t) = result, Self.isPack(t.productID) { grants.append(grant(t)) }
+            guard case .verified(let t) = result, Self.isPack(t.productID) else { continue }
+            if t.revocationDate != nil { await t.finish() } else { grants.append(grant(t)) }
         }
         var prices: [String: String] = [:]
         for (id, p) in packs { prices[id] = p.displayPrice }

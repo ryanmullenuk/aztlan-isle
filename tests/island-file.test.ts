@@ -130,3 +130,14 @@ test('encounter cooldown and notification preference round-trip without changing
  for(const invalid of [{...saved.encounters,remaining:-1},{...saved.encounters,lastKind:'shark'},{...saved.encounters,boatRemaining:1000}])assert.throws(()=>parseIslandFile(JSON.stringify({format:'aztlan-isle',version:1,save:{...saved,encounters:invalid}})));
  delete saved.encounters;delete saved.wildlifeAlerts;assert.deepEqual(parseIslandFile(await islandFile(saved).text()),saved);
 });
+
+test('families, skills and livestock born in pens survive island sharing', async () => {
+  const saved = snapshot();
+  Object.assign(saved.islanders[0], { spouse: 12, grief: { name: 'Itzel', left: 40 }, skilled: true, teacher: 'Citlali', taught: 2, lifeLeft: 900, lastFamilyGather: 10, lastHallVisit: 20 });
+  saved.animals = [[1, 4, 5, -1, 0], [1, -15.3, 17.7, 9, 0, 2]];
+  assert.deepEqual(parseIslandFile(await islandFile(saved).text()), saved);
+  for (const bad of [{ grief: { name: '<b>', left: 1 } }, { teacher: '<b>' }, { spouse: 'x' }, { lifeLeft: 'x' }]) {
+    const copy = JSON.parse(await islandFile(saved).text()); Object.assign(copy.save.islanders[0], bad);
+    assert.throws(() => parseIslandFile(JSON.stringify(copy)));
+  }
+});

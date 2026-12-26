@@ -17,7 +17,7 @@ import { rareBlock, rareLeft } from '../economy/RareGoods';
 import { settingsMarkup, wireSettingsTabs, chooseGraphics } from './SettingsPanel';
 import { serialize } from '../world/Save';
 import { islandFile, parseIslandFile, downloadIsland, MAX_ISLAND_FILE_BYTES } from '../world/IslandFile';
-import { DEFENCE, DOGS, GOODS, GOOD_KEYS, GoodKey, VOYAGE, FAUNA, PATHS, BUILDINGS, BuildingKey, CAMERA, JETTY, MILESTONES, PresetName, SAVE, SPECIES, WARRIOR, FARM_TYPES, SMOKE, TEST_TOOLS, type FixedTime, STONEMASON, BOAT_WORKSHOP, TRADE, TradeOffer, ResourceKey, FIREWORKS, RARE_GOODS, WONDER_KEYS, WONDERS, isWonder, DECREES, PALACE_RULES, type DecreeKey, RESEARCH, RESEARCH_UPGRADE_LABEL, OBSERVATORY, TIME, DECOR_KEYS, POWERS } from '../config';
+import { TEMPLE, WONDER_EFFECT, DEFENCE, DOGS, GOODS, GOOD_KEYS, GoodKey, VOYAGE, FAUNA, PATHS, BUILDINGS, BuildingKey, CAMERA, JETTY, MILESTONES, PresetName, SAVE, SPECIES, WARRIOR, FARM_TYPES, SMOKE, TEST_TOOLS, type FixedTime, STONEMASON, BOAT_WORKSHOP, TRADE, TradeOffer, ResourceKey, FIREWORKS, RARE_GOODS, WONDER_KEYS, WONDERS, isWonder, DECREES, PALACE_RULES, type DecreeKey, RESEARCH, RESEARCH_UPGRADE_LABEL, OBSERVATORY, TIME, DECOR_KEYS, POWERS } from '../config';
 import { MONKEY_BASE } from '../entities/Monkeys';
 import { DOG_BASE } from '../entities/Dogs';
 import { JAG_BASE } from '../entities/Jaguars';
@@ -26,7 +26,7 @@ import { Building } from '../buildings/Buildings';
 import { HALL, HEAL } from '../buildings/models';
 import { UPGRADES } from '../buildings/Upgrades';
 import { jettyBoats, penRoom, smokeWood } from '../buildings/foodUpgrades';
-import { upgraded } from '../buildings/UpgradeEffects';
+import { fireworksPerJar, upgraded } from '../buildings/UpgradeEffects';
 import { healerBeds, medicineSeconds, towerRange } from '../buildings/SafetyUpgrades';
 import { CONDITION_LABEL, ROLE_LABEL, type Islander } from '../entities/Islander';
 import { islanderLine } from './islanderLines';
@@ -2087,7 +2087,7 @@ export class UI {
     h += `<div class="sec-h">Research · ${r.done} of ${RESEARCH.length}</div>`;
     if (r.active) {
       // Estimated from the staff (priests step away to eat and sleep, so the count on duty flickers).
-      const left = r.remaining(Math.min(2, staff)) / Research.boost(g.observatoryUpgrades, staff);
+      const left = r.remaining(Math.min(2, staff)) / (Research.boost(g.observatoryUpgrades, staff) * (g.wonder('skytower') ? WONDER_EFFECT.research : 1));
       h += this.bar(`${RESEARCH[r.active - 1].name} ${Math.round(r.fraction * 100)}%${Number.isFinite(left) ? ` · ${mins(left / speed)} left` : ' · paused: no priest on staff'}`, r.fraction, 'good');
     }
     h += '<ol class="rs-list">';
@@ -2289,9 +2289,10 @@ export class UI {
     if (b.key === 'stonemason' && b.complete) body += `<div class="kv"><span>Carved stone in store</span><b>${Math.floor(g.eco.goods.carvedstone)}</b></div><p class="muted small">Each stonemason turns 4 raw stone into 2 carved stone per minute of work. Workshop upgrade ${b.tier - 1} / 3. ${b.tier === 1 ? 'Houses and village buildings unlocked.' : b.tier === 2 ? 'Temples unlocked.' : b.tier === 3 ? 'Great Pyramid upgrades unlocked.' : 'Great Temple unlocked.'}</p>`;
     if (b.key === 'herbalist' && b.complete) body += this.bar('Making medicine', b.growth, 'good') + `<div class="kv"><span>Delivered herb bundles</span><b>${Math.floor(g.eco.goods.herbs)}</b></div><div class="kv"><span>Medicine in store</span><b>${Math.floor(g.eco.goods.medicine)}</b></div><p class="muted small">One herb bundle → one medicine every ${medicineSeconds(b) / 60} game minutes. ${b.stock > 0 ? 'Processing a herb bundle.' : g.eco.goods.medicine >= 40 ? 'Medicine store full.' : 'Waiting for herbs from a Herbal Garden.'}</p>`;
     if (b.key === 'firemaker' && b.complete) {
+      const perJar = fireworksPerJar(b, FIREWORKS.perJar);
       const maker = g.colony.list.find((i) => i.task?.kind === 'firework' && i.task.target === b.id && i.task.stage >= 2);
       const progress = maker?.task ? 1 - Math.max(0, maker.task.timer) / FIREWORKS.batchSeconds : 0;
-      body += this.bar('Packing fireworks', progress, 'good') + `<div class="kv"><span>Gunpowder</span><b>${Math.floor(g.eco.goods.gunpowder)} jar${Math.floor(g.eco.goods.gunpowder) === 1 ? '' : 's'}</b></div><div class="kv"><span>Fireworks</span><b>${Math.floor(g.eco.goods.fireworks)} / ${FIREWORKS.cap}</b></div><p class="muted small">One jar of gunpowder → ${FIREWORKS.perJar} fireworks. ${maker ? `${maker.name} is at the workbench.` : g.eco.goods.gunpowder < 1 ? 'Waiting for gunpowder: buy it for pearls at a Trade Dock, or send a voyage.' : g.eco.goods.fireworks > FIREWORKS.cap - FIREWORKS.perJar ? 'The fireworks store is full.' : 'Waiting for a firemaker.'} A display uses ${FIREWORKS.perShow} fireworks and cheers the village.</p>`;
+      body += this.bar('Packing fireworks', progress, 'good') + `<div class="kv"><span>Gunpowder</span><b>${Math.floor(g.eco.goods.gunpowder)} jar${Math.floor(g.eco.goods.gunpowder) === 1 ? '' : 's'}</b></div><div class="kv"><span>Fireworks</span><b>${Math.floor(g.eco.goods.fireworks)} / ${FIREWORKS.cap}</b></div><p class="muted small">One jar of gunpowder → ${perJar} fireworks. ${maker ? `${maker.name} is at the workbench.` : g.eco.goods.gunpowder < 1 ? 'Waiting for gunpowder: buy it for pearls at a Trade Dock, or send a voyage.' : g.eco.goods.fireworks > FIREWORKS.cap - perJar ? 'The fireworks store is full.' : 'Waiting for a firemaker.'} A display uses ${FIREWORKS.perShow} fireworks and cheers the village.</p>`;
     }
     if (b.key === 'herbalgarden' && b.complete) body += `<p class="muted small">Farmers harvest these beds and deliver herbs to a completed Herbalist’s Garden.${g.buildings.of('herbalist').length ? '' : ' Build a Herbalist’s Garden to receive the harvest.'}</p>`;
     if (b.key === 'healer' && b.complete) body += `<p class="muted small">Medicine treatment: 60 seconds for sickness, 90 seconds for wounds. One medicine per patient; treatment pauses when medicine runs out.</p>`;
@@ -2301,7 +2302,7 @@ export class UI {
       const praying = workers.filter(i => i.task?.kind === 'pray' && i.task.target === b.id && i.task.stage === 2 && i.anim === 'pray').length;
       body += `<div class="kv"><span>Praying now</span><b>${praying}</b></div><div class="kv"><span>Belief</span><b>+1 per worshipper / 5 min of prayer</b></div><p>Prayer progress is kept between visits. Assign islanders here to pray.</p>`;
     }
-    if (b.key === 'temple' && b.complete) body += `<div class="kv"><span>Belief</span><b>+${(0.25 * b.tier * 60).toFixed(0)}/min and more from priests</b></div>`;
+    if (b.key === 'temple' && b.complete) body += `<div class="kv"><span>Belief</span><b>Happy islanders give ×${TEMPLE.beliefFactor[b.tier]}, plus more while priests pray</b></div>`;
     if (b.key === 'woodstore' || b.key === 'campfire') body += `<div class="kv"><span>Wood / Stone</span><b>${Math.floor(g.eco.res.wood)} · ${Math.floor(g.eco.res.stone)} of ${g.eco.woodCap}</b></div>`;
     if (b.key === 'grainstore' || b.key === 'campfire') body += `<div class="kv"><span>Food</span><b>${Math.floor(g.eco.food)} of ${g.eco.foodCap}</b></div>`;
     if (b.key === 'jetty' && b.complete) body += `<div class="kv"><span>Boats</span><b>${b.boats.length} / ${jettyBoats(b)}${b.boatBuild > 0 ? ` (building ${Math.round((b.boatBuild / JETTY.boatBuildSeconds) * 100)}%)` : ''}</b></div>`;
@@ -2378,7 +2379,7 @@ export class UI {
     if (b.key === 'palace' && b.complete) {
       const now = b.decree ?? PALACE_RULES.firstDecree;
       for (const k of Object.keys(DECREES) as DecreeKey[]) {
-        if (k === now) continue;
+        if (k === now || k === b.decree2) continue;
         actions += `<button class="btn small" data-a="decree:${k}" ${g.eco.res.belief >= PALACE_RULES.decreeCost ? '' : 'disabled'} title="${DECREES[k].text}">${DECREES[k].name} <span class="c">${icon('belief')}${PALACE_RULES.decreeCost}</span></button>`;
       }
       if (upgraded(b, 3)) for (const k of Object.keys(DECREES) as DecreeKey[]) {

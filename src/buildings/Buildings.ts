@@ -1200,7 +1200,10 @@ export class BuildingSystem {
       return this.eco.canAfford(cost) ? { ok: true, reason: '', cost } : { ok: false, reason: 'Not enough resources', cost };
     }
     if (b.key === 'hut') {
-      const cost = BUILDINGS.home.cost;
+      // The hut is replaced by a new Home, so it costs (and needs) what the next Home would.
+      const cost = this.costFor('home');
+      const reason = this.constructionRequirement('home');
+      if (reason) return { ok: false, reason, cost };
       // The home needs a 3x3 flat area including the hut's cells.
       for (let z = b.cz; z < b.cz + 3; z++) for (let x = b.cx; x < b.cx + 3; x++) {
         if (!this.world.inBounds(x, z)) return { ok: false, reason: 'No room', cost };

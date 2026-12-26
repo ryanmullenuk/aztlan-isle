@@ -31,7 +31,7 @@ test('every pack really holds its 25% bonus', () => {
 test('a bought pack is added once, then finished; it waits until the island is ready', async () => {
  const shop = new PearlShop();
  let pearls = 0;
- shop.credit = (n) => { pearls += n; };
+ shop.credit = (n) => { pearls += n; return true; };
  const sent: unknown[] = [];
  (globalThis as any).window = {webkit: {messageHandlers: {store: {postMessage: async (m: any) => { sent.push(m); return {}; }}}}};
  const store = new Map<string, string>();

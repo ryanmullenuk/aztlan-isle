@@ -2,7 +2,7 @@ import { loadIslanderModels } from './entities/islanderModels';
 import './ui/style.css';
 import { Game, appViewport } from './Game';
 import { PresetName, SAVE, WORLD } from './config';
-import { blockSaves } from './world/Save';
+import { blockSaves, pearlsInSave, PEARL_CARRY_KEY } from './world/Save';
 import { SplashFx } from './ui/SplashFx';
 import { cloudReveal } from './ui/CloudReveal';
 
@@ -129,7 +129,9 @@ function bootFailed(e: unknown): void {
   document.getElementById('play-btn')?.classList.add('hidden');
   console.error('Aztlan Isle failed to start', e);
   (window as unknown as { aztlanBootError: unknown }).aztlanBootError = e;
-  text('Your island could not be loaded.');
+  // A lost graphics context says nothing about the save, so don't suggest giving the island up.
+  const contextLost = e instanceof Error && e.name === 'ContextLost';
+  text(contextLost ? 'The game needs a quick restart.' : 'Your island could not be loaded.');
   document.getElementById('loading-text')?.classList.remove('hidden');
   const ui = document.querySelector('.splash-ui');
   if (!ui || ui.querySelector('.boot-actions')) return;
@@ -151,6 +153,14 @@ function bootFailed(e: unknown): void {
         } catch {
           if (!confirm('There is no room to keep a backup of your saved island. Start a new island anyway? The old one will be lost.')) return;
         }
+        // Pearls (bought or found) go with the player, as they do for any new island.
+        const pearls = pearlsInSave(raw);
+        if (pearls) {
+          const waiting = Number(localStorage.getItem(PEARL_CARRY_KEY)) || 0;
+          try { localStorage.setItem(PEARL_CARRY_KEY, String(waiting + pearls)); } catch {
+            if (!confirm(`There is no room to carry over your ${pearls} pearls. Start a new island anyway?`)) return;
+          }
+        }
         localStorage.removeItem(SAVE.key);
       }
     } catch {
@@ -158,7 +168,8 @@ function bootFailed(e: unknown): void {
     }
     location.href = location.pathname;
   };
-  row.append(retry, fresh);
+  row.append(retry);
+  if (!contextLost) row.append(fresh);
   const msg = document.createElement('p');
   msg.className = 'splash-hint';
   msg.textContent = e instanceof Error ? e.message.slice(0, 140) : String(e).slice(0, 140);

@@ -86,7 +86,7 @@ import { Marine } from './entities/Marine';
 import { Octopuses } from './entities/Octopuses';
 import { Powers } from './economy/Powers';
 import { AudioEngine } from './audio/Audio';
-import { SaveData, applyRest, applyWorld, islandTypeToLoad, islandGenToLoad, readSave, writeSave } from './world/Save';
+import { PEARL_CARRY_KEY, SaveData, applyRest, applyWorld, islandTypeToLoad, islandGenToLoad, readSave, writeSave } from './world/Save';
 import { finishSwamps, generateSwamps } from './world/swamp';
 import { growIslets } from './world/islets';
 import { softenMapEdge } from './world/mapEdge';
@@ -137,7 +137,6 @@ import { lakeDressing } from './render/LilyPads';
 import { LakeFish } from './render/LakeFish';
 
 /** Pearls carried from an island to the next one started from Settings. */
-const PEARL_CARRY_KEY = 'aztlan-pearl-carry';
 
 const _pathP = new THREE.Vector3();
 
@@ -480,7 +479,7 @@ export class Game {
   completeHandler: ((b: Building) => void) | null = null;
   boatHandler: ((b: Building) => void) | null = null;
   boatListHandler: (() => { x: number; z: number }[]) | null = null;
-  saveHandler: (() => void) | null = null;
+  saveHandler: (() => boolean) | null = null;
 
   constructor(private canvas: HTMLCanvasElement, opts: GameOptions) {
     this.settings = this.loadSettings(opts.preset);
@@ -657,7 +656,8 @@ export class Game {
     this.buildings.instantBuild = () => (TEST_TOOLS || (this.islandName.toUpperCase() === GOD_NAME && this.fullIsland.unlocked)) && this.settings.instantBuild;
     this.fullIsland.tester = () => TEST_TOOLS && this.settings?.testFullIsland !== false;
     this.fullIsland.onChange = () => this.onFullIslandChange();
-    this.pearlShop.credit = (n) => { this.eco.goods.pearls += n; this.save(); };
+    this.pearlShop.credit = (n) => this.addSavedPearls(n);
+    this.pearlShop.onHeld = () => this.ui?.toast('Your pearls are safe with the App Store, but couldn’t be saved to your island yet. Close and reopen the game to receive them.', 'warn');
     this.pearlShop.onGranted = (n) => {
       this.ui.notice({ title: `${n} pearls are yours`, line: 'Added to your island’s treasure', benefit: 'Spend them on powers, miracles, rushing builds and rare goods', icon: 'star', important: true, kicker: 'Pearls' });
       this.audio?.sfx('milestone');
@@ -1277,7 +1277,14 @@ export class Game {
       this.audio.applyVolumes();
     };
     this.saveHandler = () => {
-      if (!this.noSave) writeSave(this);
+      if (this.noSave) return false;
+      if (writeSave(this)) { this.saveWarned = false; return true; }
+      // Say so once, while the player can still do something about it.
+      if (this.playing && !this.saveWarned) {
+        this.saveWarned = true;
+        this.ui?.toast('Your island can’t be saved: this device may be out of storage. Free some space, or use Settings → Copy Island to keep a copy.', 'warn');
+      }
+      return false;
     };
     // Autosave, and save when the page is hidden or closed. Writing the island takes a moment, so
     // it waits for a pause in touching and moving the view (at most half a minute longer).
@@ -1287,10 +1294,11 @@ export class Game {
       const busy = this.input.touching || this.input.navigating;
       if (acc >= TIME.autosaveSeconds && (!busy || acc >= TIME.autosaveSeconds + 30)) {
         acc = 0;
-        if (!this.noSave) writeSave(this);
+        this.save();
       }
     });
-    const flush = () => !this.noSave && writeSave(this);
+    // On the title screen a saved island hasn't changed; saving it would only lose the time away.
+    const flush = () => { if (this.playing || !this.awaySince) this.save(); };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
         this.hiddenAt = Date.now();
@@ -1602,8 +1610,12 @@ export class Game {
     this.canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
       if (this.stopped) return;
+      // Only the picture is lost: keep everything up to this moment.
+      if (this.playing) this.save();
       this.stop();
-      onError(new Error('The graphics context was lost. Try again to reload your island.'));
+      const lost = new Error('The graphics had to restart. Try again to carry on with your island.');
+      lost.name = 'ContextLost';
+      onError(lost);
     });
     this.renderer.setAnimationLoop((now: number) => {
       // One preview frame is enough behind the opaque splash. Do not keep
@@ -3004,6 +3016,7 @@ export class Game {
       if (!again) return;
       saveChest({ last: dayKey(new Date()), streak: again.day });
       this.eco.goods.pearls += again.pearls;
+      this.save();
       this.audio?.sfx('milestone');
       this.ui.toast(`+${again.pearls} pearl${again.pearls === 1 ? '' : 's'} from the daily chest`);
     });
@@ -3592,14 +3605,27 @@ export class Game {
   boatList(): { x: number; z: number }[] {
     return this.boatListHandler?.() ?? [];
   }
-  save(): void {
-    this.saveHandler?.();
+  /** Save the island now. False if it couldn't be. */
+  save(): boolean {
+    return this.saveHandler?.() ?? false;
+  }
+  /** The player has been told that saving is failing. */
+  private saveWarned = false;
+
+  /** Add pearls only if the island holding them can be saved. */
+  private addSavedPearls(n: number): boolean {
+    this.eco.goods.pearls += n;
+    if (this.save()) return true;
+    this.eco.goods.pearls -= n;
+    return false;
   }
 
   /** Set when leaving for a new island so the old one isn't saved on unload. */
   private noSave = false;
 
   importIsland(save: SaveData): void {
+    // Pearls belong to the player (they may be bought): loading an island never leaves them with fewer.
+    save.goods = { ...save.goods, pearls: Math.max(Number(save.goods?.pearls) || 0, this.eco.goods.pearls) } as SaveData['goods'];
     // Write first: if storage is full, keep playing the current island unchanged.
     try { localStorage.setItem(SAVE.key, JSON.stringify(save)); }
     catch { throw new Error('Not enough browser storage to load this island. Your current island is unchanged.'); }
@@ -3611,8 +3637,8 @@ export class Game {
   private carryPearls(): void {
     try {
       const n = Math.floor(Number(localStorage.getItem(PEARL_CARRY_KEY) ?? 0));
+      if (n > 0 && !this.addSavedPearls(n)) return;
       localStorage.removeItem(PEARL_CARRY_KEY);
-      if (n > 0) { this.eco.goods.pearls += n; this.save(); }
     } catch { /* storage unavailable */ }
   }
 

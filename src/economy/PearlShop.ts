@@ -44,8 +44,10 @@ function bridge(): StoreBridge | undefined {
 export class PearlShop {
   prices: Record<string, string> = {};
   busy = false;
-  /** Add pearls to the island and save it (the game wires this up). */
-  credit: (pearls: number) => void = () => {};
+  /** Add pearls to the island and save it (the game wires this up). False if they couldn't be saved. */
+  credit: (pearls: number) => boolean = () => false;
+  /** A bought pack couldn't be saved yet: it stays with the App Store and comes back at the next launch. */
+  onHeld: () => void = () => {};
   /** A pack's pearls arrived (to celebrate). */
   onGranted: (pearls: number) => void = () => {};
   onChange: () => void = () => {};
@@ -94,7 +96,8 @@ export class PearlShop {
     if (!this.ready) { if (!this.waiting.some((w) => w.tx === g.tx)) this.waiting.push(g); return; }
     const done = this.credited();
     if (!done.includes(g.tx)) {
-      this.credit(p.pearls);
+      // Not saved: don't finish the transaction, or the pearls the player paid for would be gone.
+      if (!this.credit(p.pearls)) { this.onHeld(); return; }
       this.remember(g.tx);
       this.onGranted(p.pearls);
     }

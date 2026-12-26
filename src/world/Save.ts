@@ -135,16 +135,25 @@ const dq8 = (s: string, f: Float32Array) => {
   for (let i = 0; i < f.length && i < u.length; i++) f[i] = u[i] / 255;
 };
 
+/** The saved island, or null if there is none. Throws if there is one but it is damaged, so it is never quietly replaced. */
 export function readSave(seed: number): SaveData | null {
-  try {
-    const raw = localStorage.getItem(SAVE.key);
-    if (!raw) return null;
-    const d = JSON.parse(raw) as SaveData;
-    if (d.v !== 1 || d.seed !== seed) return null;
-    return d;
-  } catch {
-    return null;
-  }
+  let raw: string | null;
+  try { raw = localStorage.getItem(SAVE.key); } catch { return null; }
+  if (!raw) return null;
+  let d: SaveData;
+  try { d = JSON.parse(raw) as SaveData; } catch { throw new Error('Your saved island is damaged and could not be read.'); }
+  if (d?.v !== 1 || d.seed !== seed) return null;
+  return d;
+}
+
+/** Pearls waiting to be added to the next island the player starts. */
+export const PEARL_CARRY_KEY = 'aztlan-pearl-carry';
+
+/** Pearls held in a saved island, even one too damaged to load. */
+export function pearlsInSave(raw: string): number {
+  let n = 0;
+  try { n = Number((JSON.parse(raw) as SaveData)?.goods?.pearls); } catch { n = Number(/"goods":\{[^{}]*"pearls":(\d+(?:\.\d+)?)/.exec(raw)?.[1]); }
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
 /**
